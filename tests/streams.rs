@@ -111,6 +111,36 @@ fn more_than_8_bits() {
 }
 
 #[test]
+fn facts_from_editing_formats() {
+    let (frames, _) = decode_all("625.dv");
+    let frame = &frames[0];
+    assert_eq!((frame.width(), frame.height()), (720, 576));
+    assert_eq!(frame.pixel_aspect(), Some((16, 15)));
+    assert_eq!(frame.interlaced(), Some(FieldOrder::BottomFirst));
+    assert_eq!(
+        decode_all("525.dv").0[0].chroma_format(),
+        ChromaFormat::Yuv411
+    );
+
+    let (frames, _) = decode_all("random-4.dnxhr");
+    assert_eq!(frames[0].chroma_format(), ChromaFormat::Yuv444);
+    assert_eq!(frames[0].bit_depth(1), 10);
+    // Green, blue and red.
+    let (frames, _) = decode_all("random-12.mjpeg");
+    assert_eq!(frames[0].color().matrix, 0);
+
+    // Gray, with how opaque it is.
+    let (frames, _) = decode_all("random-14.ffv1.avi");
+    assert_eq!(frames[0].chroma_format(), ChromaFormat::Gray);
+    assert_eq!((frames[0].plane_count(), frames[0].bit_depth(1)), (2, 8));
+
+    let mut decoder = Decoder::new(Codec::Ffv1);
+    let packet = stream("random-3.ffv1.avi").packets()[0];
+    let without_size = decoder.decode(packet, None);
+    assert!(matches!(without_size, Err(Error::Missing(_))));
+}
+
+#[test]
 fn decoding_can_start_again() {
     for stream in STREAMS {
         let packets = stream.packets();
@@ -200,6 +230,32 @@ fn lost_macroblocks_are_filled_in() {
     // The B frames before it depend on it, but not the first frame.
     assert!(frames[1].is_damaged() && frames[1].missing_macroblocks() == 0);
     assert!(frames[0] == intact[0]);
+}
+
+#[test]
+fn lost_slices_keep_the_last_frame() {
+    let packets = stream("frames.ffv1.avi").packets();
+    let (intact, _) = decode(stream("frames.ffv1.avi"), packets.iter().copied(), 1);
+    // The last of four slices of the third frame has a wrong bit.
+    let mut changed = packets[2].to_vec();
+    let place = changed.len() - 40;
+    changed[place] ^= 1;
+    let mut damaged = packets.clone();
+    damaged[2] = &changed;
+    let (frames, errors) = decode(stream("frames.ffv1.avi"), damaged, 1);
+    // The following frames need it, up to the next one that is a key frame.
+    assert_eq!(errors.len(), 4);
+    assert_eq!(frames.len(), 7);
+    let all = &intact;
+    for (number, (frame, intact)) in frames.iter().zip(all).enumerate() {
+        assert_eq!(frame.is_damaged(), (2..6).contains(&number));
+        assert_eq!(frame == intact, !frame.is_damaged());
+        let rows = frame.rows_16(0).unwrap().zip(intact.rows_16(0).unwrap());
+        assert!(rows.take(36).all(|(a, b)| a == b));
+        let old = all[1].rows_16(0).unwrap();
+        let mut rows = frame.rows_16(0).unwrap().zip(old).skip(36);
+        assert!(!frame.is_damaged() || rows.all(|(a, b)| a[60..] == b[60..]));
+    }
 }
 
 #[test]

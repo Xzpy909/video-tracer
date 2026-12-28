@@ -1,6 +1,6 @@
 //! The formats, and what containers call them.
 
-use crate::{mpeg2, mpeg4, prores, vc1};
+use crate::{dnxhd, dv, ffv1, mjpeg, mpeg2, mpeg4, prores, vc1};
 
 /// A video format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -18,6 +18,16 @@ pub enum Codec {
     /// VC-1 (SMPTE 421M), and WMV3 (Windows Media Video 9), which is a part of it.
     /// WMV1 and WMV2 are other formats.
     Vc1,
+    /// Motion JPEG (ITU-T T.81), where every frame is a JPEG image, or two of them for
+    /// the fields.
+    MotionJpeg,
+    /// VC-3 (SMPTE ST 2019-1), known as Avid DNxHD and DNxHR.
+    Dnxhd,
+    /// DV with 25, 50 or 100 Mbit/s: DV and DVCAM (IEC 61834), DVCPRO, DVCPRO50 (ITU-R
+    /// BT.1618) and DVCPRO HD (ITU-R BT.1620).
+    Dv,
+    /// FFV1 (RFC 9043), versions 0, 1 and 3, which keeps every sample as it was.
+    Ffv1,
 }
 
 impl Codec {
@@ -37,6 +47,16 @@ impl Codec {
             | b"DXGM" | b"VIDM" | b"M4T3" | b"QMP4" | b"\x04\0\0\0" => Codec::Mpeg4,
             b"APCO" | b"APCS" | b"APCN" | b"APCH" | b"AP4H" | b"AP4X" => Codec::ProRes,
             b"WMV3" | b"WVC1" | b"VC-1" | b"WMVA" | b"WMVP" | b"WVP2" => Codec::Vc1,
+            b"MJPG" | b"JPEG" | b"AVRN" | b"AVDJ" | b"MJPA" | b"DMB1" | b"MJPX" | b"JPGL"
+            | b"MJLS" | b"LJPG" | b"SMJG" | b"JFIF" | b"CJPG" | b"ACDV" | b"QIVG"
+            | b"\x6c\0\0\0" => Codec::MotionJpeg,
+            b"AVDN" | b"AVDH" => Codec::Dnxhd,
+            b"DVSD" | b"DVHD" | b"DVH1" | b"DVSL" | b"DV25" | b"DV50" | b"CDVC" | b"CDV5"
+            | b"DVC " | b"DVCS" | b"DVIS" | b"PDVC" | b"SL25" | b"SLDV" | b"IPMA" => Codec::Dv,
+            // DVCPRO, DVCPRO50 and DVCPRO HD in MOV files, for each size and frame rate.
+            b"DVCP" | b"DVPP" | b"DV5N" | b"DV5P" | b"DVHQ" | b"DVHP" | b"DVH2" | b"DVH3"
+            | b"DVH4" | b"DVH5" | b"DVH6" | b"AVDV" | b"AVD1" => Codec::Dv,
+            b"FFV1" => Codec::Ffv1,
             _ => return None,
         })
     }
@@ -46,6 +66,8 @@ impl Codec {
         match id {
             "V_MPEG1" | "V_MPEG2" => Some(Codec::Mpeg2),
             "V_MPEG4/ISO/SP" | "V_MPEG4/ISO/ASP" | "V_MPEG4/ISO/AP" => Some(Codec::Mpeg4),
+            "V_FFV1" => Some(Codec::Ffv1),
+            "V_MJPEG" => Some(Codec::MotionJpeg),
             "V_PRORES" => Some(Codec::ProRes),
             _ => None,
         }
@@ -54,6 +76,7 @@ impl Codec {
 
 /// Splits a raw stream, such as an `.m2v` file, into packets for
 /// [`Decoder::decode`](crate::Decoder::decode). Each has one frame, or one field.
+/// FFV1 has no raw streams, so everything is taken for one packet there.
 ///
 /// A demuxer for MPEG transport or program streams can use this too, after it
 /// has put together the contents of the packets there.
@@ -63,6 +86,10 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Mpeg4 => mpeg4::packet_starts(stream),
         Codec::ProRes => prores::packet_starts(stream),
         Codec::Vc1 => vc1::packet_starts(stream),
+        Codec::MotionJpeg => mjpeg::packet_starts(stream),
+        Codec::Dnxhd => dnxhd::packet_starts(stream),
+        Codec::Dv => dv::packet_starts(stream),
+        Codec::Ffv1 => ffv1::packet_starts(stream),
     }
     .into_iter()
     .peekable();

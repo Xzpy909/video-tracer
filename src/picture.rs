@@ -14,6 +14,14 @@ pub enum ChromaFormat {
     Yuv422,
     /// 4:4:4: as many as luma.
     Yuv444,
+    /// 4:4:0: as many as luma in each row, in half as many rows.
+    Yuv440,
+    /// 4:1:1: a quarter as many as luma in each row, in as many rows.
+    Yuv411,
+    /// 4:1:0: a quarter as many as luma in each row, in a quarter as many rows.
+    Yuv410,
+    /// There is no color, and so there are no planes for Cb and Cr.
+    Gray,
 }
 
 impl ChromaFormat {
@@ -21,10 +29,26 @@ impl ChromaFormat {
     /// two.
     pub(crate) fn shifts(self, plane: usize) -> (usize, usize) {
         match (plane, self) {
-            (0 | 3, _) | (_, ChromaFormat::Yuv444) => (0, 0),
+            (0 | 3, _) | (_, ChromaFormat::Yuv444 | ChromaFormat::Gray) => (0, 0),
             (_, ChromaFormat::Yuv422) => (1, 0),
             (_, ChromaFormat::Yuv420) => (1, 1),
+            (_, ChromaFormat::Yuv440) => (0, 1),
+            (_, ChromaFormat::Yuv411) => (2, 0),
+            (_, ChromaFormat::Yuv410) => (2, 2),
         }
+    }
+
+    /// Finds the format for the [`shifts`](Self::shifts) of Cb and Cr.
+    pub(crate) fn from_shifts(x: usize, y: usize) -> Option<ChromaFormat> {
+        Some(match (x, y) {
+            (0, 0) => ChromaFormat::Yuv444,
+            (1, 0) => ChromaFormat::Yuv422,
+            (1, 1) => ChromaFormat::Yuv420,
+            (0, 1) => ChromaFormat::Yuv440,
+            (2, 0) => ChromaFormat::Yuv411,
+            (2, 2) => ChromaFormat::Yuv410,
+            _ => return None,
+        })
     }
 }
 

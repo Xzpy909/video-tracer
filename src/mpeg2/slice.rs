@@ -339,7 +339,8 @@ impl SliceDecoder<'_, '_> {
         let count = match self.context.sequence.chroma {
             ChromaFormat::Yuv420 => 6,
             ChromaFormat::Yuv422 => 8,
-            ChromaFormat::Yuv444 => 12,
+            // There is nothing else in MPEG-2.
+            _ => 12,
         };
         let mut pattern = 0;
         if is_intra {

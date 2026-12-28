@@ -93,8 +93,11 @@ pub(crate) enum Samples {
     Words(Arc<Picture<u16>>),
 }
 
-/// A decoded frame: planes in the order Y, Cb, Cr. ProRes can have a fourth one,
-/// which tells how opaque the picture is.
+/// A decoded frame: planes in the order Y, Cb, Cr. Gray video has only the first
+/// one. After these there can be another one, which tells how opaque the picture is.
+///
+/// Some video has red, green and blue instead. Then [`Color::matrix`] is 0, and
+/// the planes are in the order green, blue, red.
 ///
 /// [`Frame::rows`] gives the samples of video with 8 bits, and
 /// [`Frame::rows_16`] those of video with more.
@@ -138,7 +141,8 @@ impl Frame {
         }
     }
 
-    /// 3, or 4 if the last one tells how opaque the picture is.
+    /// 3, or 1 for gray video, and one more if the last one tells how opaque the
+    /// picture is.
     pub fn plane_count(&self) -> usize {
         match &self.samples {
             Samples::Bytes(picture) => picture.planes.len(),
@@ -157,8 +161,8 @@ impl Frame {
 
     /// Bits per sample of a plane.
     pub fn bit_depth(&self, plane: usize) -> u8 {
-        match plane {
-            3 => self.info.alpha_depth,
+        match (plane, self.chroma_format()) {
+            (3, _) | (1, ChromaFormat::Gray) => self.info.alpha_depth,
             _ => self.info.bit_depth,
         }
     }

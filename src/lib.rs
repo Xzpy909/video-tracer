@@ -32,9 +32,13 @@
 mod bits;
 mod codec;
 mod decoder;
+mod dnxhd;
+mod dv;
 mod error;
+mod ffv1;
 mod frame;
 mod idct;
+mod mjpeg;
 mod motion;
 mod mpeg2;
 mod mpeg4;

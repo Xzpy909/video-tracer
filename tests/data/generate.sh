@@ -64,3 +64,15 @@ prores interlaced.prores "$small" -frames:v 2 -c:v prores_ks -profile:v 0 \
     -flags +ildct -top 0
 prores 4444.prores "$small:alpha=128,format=yuva444p10" -frames:v 2 -c:v prores_ks \
     -profile:v 4 -alpha_bits 16
+mpeg frames.mjpeg "$small" -frames:v 3 -c:v mjpeg -pix_fmt yuvj420p -q:v 4 -huffman optimal
+mpeg frames.dnxhr testsrc2=size=258x130:rate=25 -frames:v 2 -c:v dnxhd -profile:v dnxhr_sq \
+    -pix_fmt yuv422p
+FORMAT=dv IDCT=auto mpeg 525.dv testsrc2=size=720x480:rate=30000/1001 -frames:v 1 -c:v dvvideo \
+    -pix_fmt yuv411p
+FORMAT=dv IDCT=auto mpeg 625.dv testsrc2=size=720x576:rate=25 -frames:v 1 -c:v dvvideo \
+    -pix_fmt yuv420p
+FORMAT=dv IDCT=auto mpeg 720p.dv testsrc2=size=960x720:rate=60000/1001 -frames:v 1 \
+    -c:v dvvideo -pix_fmt yuv422p
+# FFV1 has no raw streams.
+FORMAT=avi mpeg frames.ffv1.avi "$small" -frames:v 7 -c:v ffv1 -level 3 -g 6 -slices 4 \
+    -slicecrc 1 -coder range_tab -context 1 -pix_fmt yuv420p10

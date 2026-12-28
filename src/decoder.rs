@@ -1,8 +1,12 @@
 //! The decoder that programs use, which is the same for all formats.
 
 use crate::codec::Codec;
+use crate::dnxhd;
+use crate::dv;
 use crate::error::Result;
+use crate::ffv1;
 use crate::frame::Frame;
+use crate::mjpeg;
 use crate::mpeg2;
 use crate::mpeg4;
 use crate::output::Output;
@@ -61,6 +65,10 @@ impl Decoder {
     /// A decoder that uses up to this many threads, with the same result.
     pub fn with_threads(codec: Codec, threads: usize) -> Decoder {
         let format: Box<dyn Format> = match codec {
+            Codec::Dnxhd => Box::new(dnxhd::Decoder::new(threads)),
+            Codec::Dv => Box::new(dv::Decoder::new(threads)),
+            Codec::Ffv1 => Box::new(ffv1::Decoder::new(threads)),
+            Codec::MotionJpeg => Box::new(mjpeg::Decoder::new()),
             Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
             Codec::Mpeg4 => Box::new(mpeg4::Decoder::new(threads)),
             Codec::ProRes => Box::new(prores::Decoder::new(threads)),
@@ -78,8 +86,9 @@ impl Decoder {
         self.codec
     }
 
-    /// Tells the size of the video in the container. WMV3 needs it, while the other
-    /// formats have it in their own headers and ignore this.
+    /// Tells the size of the video in the container. WMV3 and FFV1 need it. Motion JPEG
+    /// uses it to tell fields from frames. The other formats have it in their own headers
+    /// and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }

@@ -73,6 +73,39 @@ pub const STREAMS: &[Stream] = streams! {
     Vc1 "random-3.rcv"
     Vc1 "random-4.rcv"
     Vc1 "random-5.rcv"
+    MotionJpeg "frames.mjpeg"
+    MotionJpeg "random-0.mjpeg"
+    MotionJpeg "random-3.mjpeg"
+    MotionJpeg "random-10.mjpeg"
+    MotionJpeg "random-12.mjpeg"
+    MotionJpeg "random-20.mjpeg"
+    // Two fields in each packet.
+    MotionJpeg "random-3.mjpeg.avi"
+    MotionJpeg "random-10.mjpeg.avi"
+    MotionJpeg "random-38.mjpeg.avi"
+    Dnxhd "frames.dnxhr"
+    Dnxhd "random-1.dnxhr"
+    Dnxhd "random-4.dnxhr"
+    Dnxhd "random-14.dnxhr"
+    Dnxhd "random-16.dnxhr"
+    Dnxhd "random-32.dnxhr"
+    Dnxhd "random-3.hqx.dnxhr"
+    Dnxhd "random-6.hqx.dnxhr"
+    Dv "525.dv"
+    Dv "625.dv"
+    Dv "720p.dv"
+    Ffv1 "frames.ffv1.avi"
+    Ffv1 "random-1.ffv1.avi"
+    Ffv1 "random-3.ffv1.avi"
+    Ffv1 "random-4.ffv1.avi"
+    Ffv1 "random-8.ffv1.avi"
+    Ffv1 "random-10.ffv1.avi"
+    Ffv1 "random-14.ffv1.avi"
+    Ffv1 "random-19.ffv1.avi"
+    Ffv1 "random-23.ffv1.avi"
+    Ffv1 "random-28.ffv1.avi"
+    Ffv1 "random-31.ffv1.avi"
+    Ffv1 "random-34.ffv1.avi"
 };
 
 /// Decodes packets as an application does. Returns the frames and the errors.
@@ -105,8 +138,19 @@ impl Stream {
         self.name.ends_with(".rcv")
     }
 
+    /// FFV1 has no raw streams either, and Motion JPEG needs the size of the frame if there
+    /// are fields.
+    fn is_avi(&self) -> bool {
+        self.name.ends_with(".avi")
+    }
+
     /// The packets of this stream or of a damaged version.
     pub fn split<'a>(&self, data: &'a [u8]) -> Vec<&'a [u8]> {
+        if self.is_avi() {
+            let chunks = avi_chunks(data).into_iter();
+            let frames = chunks.filter(|(name, _)| name == b"00dc");
+            return frames.map(|(_, contents)| contents).collect();
+        }
         if !self.is_rcv() {
             return packets(self.codec, data).collect();
         }
@@ -129,6 +173,49 @@ impl Stream {
             decoder.set_size(number(16) as usize, number(12) as usize);
             decoder.configure(&self.data[8..12]).unwrap();
         }
+        if self.is_avi() {
+            let format = self.avi_format();
+            let number = |at: usize| u32::from_le_bytes(format[at..at + 4].try_into().unwrap());
+            decoder.set_size(number(4) as usize, number(8) as usize);
+            decoder.set_fourcc(format[16..20].try_into().unwrap());
+            decoder.configure(self.config()).unwrap();
+        }
         decoder
     }
+
+    /// What goes to [`Decoder::configure`], or the start of the stream if there is nothing.
+    #[allow(dead_code)]
+    pub fn config(&self) -> &'static [u8] {
+        if !self.is_avi() {
+            return &self.data[..self.data.len().min(60)];
+        }
+        // The size does not count the byte that makes it even.
+        let format = self.avi_format();
+        let size = u32::from_le_bytes(format[..4].try_into().unwrap());
+        &format[40..size as usize]
+    }
+
+    fn avi_format(&self) -> &'static [u8] {
+        let chunks = avi_chunks(self.data);
+        chunks.iter().find(|(name, _)| name == b"strf").unwrap().1
+    }
+}
+
+/// The names and contents of the parts of an AVI file, except those that only have others
+/// inside.
+fn avi_chunks(data: &[u8]) -> Vec<([u8; 4], &[u8])> {
+    let mut chunks = Vec::new();
+    let mut rest = data.get(12..).unwrap_or_default();
+    while let Some((header, contents)) = rest.split_first_chunk::<8>() {
+        let [a, b, c, d, size @ ..] = *header;
+        let name = [a, b, c, d];
+        if &name == b"LIST" {
+            rest = contents.get(4..).unwrap_or_default();
+            continue;
+        }
+        let size = u32::from_le_bytes(size) as usize;
+        chunks.push((name, &contents[..size.min(contents.len())]));
+        rest = contents.get(size.next_multiple_of(2)..).unwrap_or_default();
+    }
+    chunks
 }

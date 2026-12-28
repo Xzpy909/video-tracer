@@ -133,6 +133,20 @@ pub(crate) fn compare(
     write: impl Fn(u64) -> Vec<u8> + Sync,
     decode: impl Fn(&[u8]) -> Vec<Frame> + Sync,
 ) {
+    for_each_seed(extension, |seed, path| {
+        let stream = write(seed);
+        fs::write(path, &stream).unwrap();
+        let frames = decode(&stream);
+        (frames, ffmpeg(path, options))
+    });
+}
+
+/// Does something for every stream, and then compares the frames with what they should
+/// be. The stream has to be stored at the given path.
+pub(crate) fn for_each_seed(
+    extension: &str,
+    work: impl Fn(u64, &Path) -> (Vec<Frame>, Vec<u8>) + Sync,
+) {
     let number = |name: &str, default: u64| {
         env::var(name).map_or(default, |value| value.parse().expect("a number"))
     };
@@ -143,20 +157,18 @@ pub(crate) fn compare(
     fs::create_dir_all(&folder).unwrap();
     parallel::for_each(4, seeds.collect(), |seed| {
         let path = folder.join(format!("{seed}.{extension}"));
-        let stream = write(seed);
-        fs::write(&path, &stream).unwrap();
-        let frames = decode(&stream);
-        compare_frames(seed, &frames, &ffmpeg(&path, options));
-        fs::remove_file(path).unwrap();
+        let (frames, expected) = work(seed, &path);
+        compare_frames(seed, &frames, &expected);
         if let Some(save) = &save {
             let name = format!("random-{seed}.{extension}");
             let checksums = frames
                 .iter()
                 .map(|frame| format!("{:08x}\n", crc32(&raw(frame))));
-            let path = save.join(format!("{name}.crc32"));
-            fs::write(path, checksums.collect::<String>()).unwrap();
-            fs::write(save.join(name), &stream).unwrap();
+            let checksums = checksums.collect::<String>();
+            fs::write(save.join(format!("{name}.crc32")), checksums).unwrap();
+            fs::copy(&path, save.join(name)).unwrap();
         }
+        fs::remove_file(path).unwrap();
     });
     fs::remove_dir_all(folder).unwrap();
 }
@@ -205,4 +217,103 @@ fn ffmpeg(path: &Path, options: &[&str]) -> Vec<u8> {
     let messages = String::from_utf8_lossy(&output.stderr);
     assert!(messages.is_empty(), "{messages}");
     output.stdout
+}
+
+/// A little AVI file. FFmpeg needs a container for formats without raw streams.
+/// `config` comes after the usual header of the video.
+pub(crate) fn avi(
+    fourcc: [u8; 4],
+    (width, height): (usize, usize),
+    config: &[u8],
+    packets: &[Vec<u8>],
+) -> Vec<u8> {
+    fn chunk(name: &[u8; 4], contents: &[u8]) -> Vec<u8> {
+        let size = (contents.len() as u32).to_le_bytes();
+        let gap = &[0][..contents.len() % 2];
+        [name, &size, contents, gap].concat()
+    }
+    let numbers = |numbers: &[usize]| -> Vec<u8> {
+        let bytes = numbers.iter().map(|&number| (number as u32).to_le_bytes());
+        bytes.flatten().collect()
+    };
+    let count = packets.len();
+    let largest = packets.iter().map(Vec::len).max().unwrap_or(0);
+    let main = numbers(&[
+        40000, 0, 0, 0, count, 0, 1, largest, width, height, 0, 0, 0, 0,
+    ]);
+    let name = u32::from_le_bytes(fourcc) as usize;
+    let stream = [
+        [*b"vids", fourcc].concat(),
+        numbers(&[0, 0, 0, 1, 25, 0, count, largest, 0, 0, 0, 0]),
+    ];
+    let format = numbers(&[
+        40 + config.len(),
+        width,
+        height,
+        24 << 16 | 1,
+        name,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ]);
+    let track = [
+        &b"strl"[..],
+        &chunk(b"strh", &stream.concat()),
+        &chunk(b"strf", &[&format, config].concat()),
+    ];
+    let headers = [
+        &b"hdrl"[..],
+        &chunk(b"avih", &main),
+        &chunk(b"LIST", &track.concat()),
+    ];
+    let mut movie = b"movi".to_vec();
+    movie.extend(packets.iter().flat_map(|packet| chunk(b"00dc", packet)));
+    let file = [
+        &b"AVI "[..],
+        &chunk(b"LIST", &headers.concat()),
+        &chunk(b"LIST", &movie),
+    ];
+    chunk(b"RIFF", &file.concat())
+}
+
+/// Gives a decoder what is in an AVI file, and returns the frames. Any error is a
+/// failure.
+pub(crate) fn decode_avi(codec: Codec, file: &[u8]) -> Vec<Frame> {
+    let number = |at: usize| u32::from_le_bytes(file[at..at + 4].try_into().unwrap()) as usize;
+    let mut decoder = Decoder::new(codec);
+    let mut frames = Vec::new();
+    let mut at = 12;
+    while at + 8 <= file.len() {
+        let size = number(at + 4);
+        let contents = &file[at + 8..at + 8 + size];
+        match &file[at..at + 4] {
+            // Go inside.
+            b"LIST" => {
+                at += 12;
+                continue;
+            }
+            b"strf" => {
+                decoder.set_size(number(at + 12), number(at + 16));
+                decoder.set_fourcc(contents[16..20].try_into().unwrap());
+                // There can be a byte more to make the size even.
+                let end = number(at + 8);
+                if end > 40 {
+                    decoder.configure(&contents[40..end]).unwrap();
+                }
+            }
+            b"00dc" => {
+                if let Err(error) = decoder.decode(contents, None) {
+                    panic!("packet {}: {error}", frames.len());
+                }
+                frames.extend(std::iter::from_fn(|| decoder.next_frame()));
+            }
+            _ => {}
+        }
+        at += 8 + size.next_multiple_of(2);
+    }
+    decoder.flush();
+    frames.extend(std::iter::from_fn(|| decoder.next_frame()));
+    frames
 }

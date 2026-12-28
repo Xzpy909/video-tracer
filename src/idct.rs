@@ -145,6 +145,28 @@ pub(crate) fn prores_12(block: &mut Block) {
     transform(block, &HOW, |first| ((first + 1) >> 1) as i16);
 }
 
+/// The same results as FFmpeg for VC-3 with 10 bits per sample.
+pub(crate) fn vc3_10(block: &mut Block) {
+    const HOW: Rounding = Rounding {
+        weights: [22725, 21407, 19265, 16384, 12873, 8867, 4520],
+        row_shift: 12,
+        column_shift: 19,
+        column_bias: (1 << 18) / 16384,
+    };
+    transform(block, &HOW, |first| (first << 2) as i16);
+}
+
+/// The same with 12 bits per sample.
+pub(crate) fn vc3_12(block: &mut Block) {
+    const HOW: Rounding = Rounding {
+        weights: [45451, 42813, 38531, 32767, 25746, 17734, 9041],
+        row_shift: 16,
+        column_shift: 17,
+        column_bias: (1 << 16) / 32767,
+    };
+    transform(block, &HOW, |first| ((first + 1) >> 1) as i16);
+}
+
 /// The same results as Xvid. Files made with Xvid look best with it.
 ///
 /// Each row is transformed with weights that already have the first factor for
@@ -197,6 +219,41 @@ pub(crate) fn xvid(block: &mut Block) {
         for y in 0..4 {
             block[8 * y + x] = ((even[y] + odd[y]) >> 6) as i16;
             block[8 * (7 - y) + x] = ((even[y] - odd[y]) >> 6) as i16;
+        }
+    }
+}
+
+/// The inverse transform for blocks of DV where the first four rows of coefficients are
+/// for the sum of the two fields, and the others for the difference. Here these rows take
+/// turns. The results are the same as in FFmpeg.
+pub(crate) fn fields_2_4_8(block: &mut Block) {
+    // cos(PI / 8) and cos(3 * PI / 8), divided by the root of 2 and rounded to 12 bits.
+    const C1: i32 = 2676;
+    const C2: i32 = 1108;
+    for rows in block.as_chunks_mut::<16>().0 {
+        for x in 0..8 {
+            let (sum, difference) = (rows[x], rows[8 + x]);
+            rows[x] = sum.wrapping_add(difference);
+            rows[8 + x] = sum.wrapping_sub(difference);
+        }
+    }
+    simple_rows(block);
+    let source = *block;
+    for field in 0..2 {
+        for x in 0..8 {
+            let [a, b, c, d]: [i32; 4] =
+                std::array::from_fn(|y| source[8 * (2 * y + field) + x].into());
+            let even = [a + c, a - c].map(|value| (value << 11) + (1 << 16));
+            let odd = [b * C1 + d * C2, b * C2 - d * C1];
+            let values = [
+                even[0] + odd[0],
+                even[1] + odd[1],
+                even[1] - odd[1],
+                even[0] - odd[0],
+            ];
+            for (y, value) in values.into_iter().enumerate() {
+                block[8 * (2 * y + field) + x] = (value >> 17) as i16;
+            }
         }
     }
 }
