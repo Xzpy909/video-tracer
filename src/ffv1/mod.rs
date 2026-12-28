@@ -1,5 +1,5 @@
 //! FFV1 (RFC 9043), which keeps every sample as it was. Archives and many who edit video
-//! use it.
+//! use it. The RFC leaves version 2 out, which was an experiment, so that follows FFmpeg.
 //!
 //! A frame consists of slices that do not depend on each other. Each one has learned from
 //! the same slice in earlier frames how its samples usually differ from what is expected.
@@ -20,7 +20,7 @@ use crate::parallel;
 use crate::picture::{Picture, Sample, check_size};
 
 use header::{Coding, Header};
-use range::{EVEN, RangeCoder, Transitions};
+use range::{EVEN, RangeCoder, States, Transitions};
 use slice::{Memory, Samples};
 
 /// There are no raw streams, so this is one packet.
@@ -35,6 +35,7 @@ pub(crate) fn packet_starts(stream: &[u8]) -> Vec<usize> {
 type Range = std::ops::Range<usize>;
 
 /// What a slice says about itself.
+#[derive(Clone)]
 struct SliceHeader {
     /// The left and right end, and the top and the bottom, in units of slices.
     columns: [usize; 2],
@@ -46,11 +47,47 @@ struct SliceHeader {
 }
 
 impl SliceHeader {
+    /// Reads what version 3 has at the start of each slice.
     fn read(header: &Header, coder: &mut RangeCoder) -> Result<SliceHeader> {
         let mut states = [EVEN; 32];
+        let mut own = SliceHeader::read_place(header, coder, &mut states)?;
+        own.interlaced = match coder.unsigned(&mut states) {
+            1 => Some(FieldOrder::TopFirst),
+            2 => Some(FieldOrder::BottomFirst),
+            _ => None,
+        };
+        let aspect = (coder.unsigned(&mut states), coder.unsigned(&mut states));
+        own.pixel_aspect = (aspect.0 > 0 && aspect.1 > 0).then(|| reduce(aspect.0, aspect.1));
+        if coder.is_past_end() {
+            return Err(Error::UnexpectedEnd);
+        }
+        Ok(own)
+    }
+
+    /// Reads what version 2 has at the start of a key frame, for all slices until the next
+    /// one.
+    fn read_all(header: &Header, coder: &mut RangeCoder) -> Result<Vec<SliceHeader>> {
+        let mut states = [EVEN; 32];
+        let count = coder.unsigned(&mut states) as usize;
+        if !(1..=header.slices()).contains(&count) {
+            return Err(Error::Invalid("the number of slices"));
+        }
+        let slices = (0..count).map(|_| SliceHeader::read_place(header, coder, &mut states));
+        let slices = slices.collect::<Result<_>>()?;
+        if coder.is_past_end() {
+            return Err(Error::UnexpectedEnd);
+        }
+        Ok(slices)
+    }
+
+    fn read_place(
+        header: &Header,
+        coder: &mut RangeCoder,
+        states: &mut States,
+    ) -> Result<SliceHeader> {
         let mut numbers = [0; 4];
         for number in &mut numbers {
-            *number = coder.unsigned(&mut states) as usize;
+            *number = coder.unsigned(states) as usize;
         }
         let [x, y, width, height] = numbers;
         let columns = [x, x.saturating_add(width).saturating_add(1)];
@@ -60,31 +97,22 @@ impl SliceHeader {
         }
         let mut tables = Vec::new();
         for _ in 0..header.table_count() {
-            let table = coder.unsigned(&mut states) as usize;
+            let table = coder.unsigned(states) as usize;
             if table >= header.contexts.len() {
                 return Err(Error::Invalid("the table of a slice"));
             }
             tables.push(table);
         }
-        let interlaced = match coder.unsigned(&mut states) {
-            1 => Some(FieldOrder::TopFirst),
-            2 => Some(FieldOrder::BottomFirst),
-            _ => None,
-        };
-        let aspect = (coder.unsigned(&mut states), coder.unsigned(&mut states));
-        if coder.is_past_end() {
-            return Err(Error::UnexpectedEnd);
-        }
         Ok(SliceHeader {
             columns,
             rows,
             tables,
-            interlaced,
-            pixel_aspect: (aspect.0 > 0 && aspect.1 > 0).then(|| reduce(aspect.0, aspect.1)),
+            interlaced: None,
+            pixel_aspect: None,
         })
     }
 
-    /// The only slice of older versions.
+    /// The only slice of versions 0 and 1.
     fn whole() -> SliceHeader {
         SliceHeader {
             columns: [0, 1],
@@ -117,6 +145,7 @@ struct SliceState {
 struct Slice<'a> {
     data: &'a [u8],
     coder: RangeCoder<'a>,
+    is_first: bool,
     header: Option<SliceHeader>,
     state: &'a mut Option<SliceState>,
     planes: Vec<Samples>,
@@ -154,12 +183,15 @@ impl<'a> Slice<'a> {
                 samples: vec![gray; width * height],
             });
         }
+        // Other slices of version 2 have only samples.
+        let has_start = self.is_first || header.version > 2;
         let coder = self.coder.clone();
         let memory = &mut state.memory;
         slice::decode(
             header,
             &state.tables,
             coder,
+            has_start,
             self.data,
             memory,
             &mut self.planes,
@@ -174,6 +206,8 @@ pub(crate) struct Decoder {
     config: Option<Arc<Header>>,
     /// That of the last key frame.
     header: Option<Arc<Header>>,
+    /// Those of its slices, unless they have their own in each frame.
+    slice_headers: Vec<SliceHeader>,
     /// Nothing, for slices that wait for a key frame after damage.
     slices: Vec<Option<SliceState>>,
     /// The last frame, for what is lost in the next one.
@@ -187,6 +221,7 @@ impl Decoder {
             size: None,
             config: None,
             header: None,
+            slice_headers: Vec::new(),
             slices: Vec::new(),
             last: None,
         }
@@ -208,6 +243,11 @@ impl Decoder {
             if header.columns > width || header.rows > height {
                 return Err(Error::Invalid("there are more slices than samples"));
             }
+            self.slice_headers = match header.version {
+                0 | 1 => vec![SliceHeader::whole()],
+                2 => SliceHeader::read_all(&header, &mut coder)?,
+                _ => Vec::new(),
+            };
             self.slices.resize_with(header.slices(), || None);
             self.header = Some(header);
         }
@@ -219,7 +259,7 @@ impl Decoder {
             .clone()
             .ok_or(Error::Missing("the last key frame"))?;
         let header = &*header;
-        let has_slices = header.version > 2;
+        let has_own_headers = header.version > 2;
         // Even a picture with only one color needs about this much.
         let least = match header.coding {
             Coding::Golomb => height / 8,
@@ -229,9 +269,9 @@ impl Decoder {
             return Err(Error::UnexpectedEnd);
         }
 
-        let parts = match has_slices {
+        let parts = match has_own_headers {
             true => split(data, header.has_checksums)?,
-            false => vec![data],
+            false => split_after_first(data, self.slice_headers.len())?,
         };
         if parts.len() > self.slices.len() {
             return Err(Error::Invalid("the number of slices"));
@@ -241,26 +281,25 @@ impl Decoder {
             Coding::Golomb => &default,
         };
         let mut slices = Vec::with_capacity(parts.len());
-        for (data, state) in parts.into_iter().zip(&mut self.slices) {
-            let mut own_coder = match has_slices {
-                true => RangeCoder::new(data, &default),
-                false => coder.clone(),
+        for (index, (data, state)) in parts.into_iter().zip(&mut self.slices).enumerate() {
+            // The first slice comes right after what is there for the whole frame.
+            let mut own_coder = match index {
+                0 => coder.clone(),
+                _ => RangeCoder::new(data, &default),
             };
-            if has_slices && slices.is_empty() {
-                // Whether it is a key frame.
-                own_coder.bit(&mut { EVEN });
-            }
+            own_coder.shorten(data.len());
             own_coder.transitions = transitions;
             slices.push(Slice {
                 data,
                 coder: own_coder,
-                header: (!has_slices).then(SliceHeader::whole),
+                is_first: index == 0,
+                header: self.slice_headers.get(index).cloned(),
                 state,
                 planes: Vec::new(),
                 result: Ok(()),
             });
         }
-        if has_slices {
+        if has_own_headers {
             parallel::for_each(self.threads, slices.iter_mut().collect(), |slice| {
                 slice.result = slice.read_header(header);
             });
@@ -385,24 +424,43 @@ fn put<S: Sample>(
     Ok(Arc::new(picture))
 }
 
+/// Finds this many slices of a frame. Each one but the first ends with its size.
+fn split_after_first(data: &[u8], count: usize) -> Result<Vec<&[u8]>> {
+    let mut slices = Vec::with_capacity(count);
+    let mut rest = data;
+    for _ in 1..count {
+        let start = last_slice(rest, 3)?;
+        slices.push(&rest[start..]);
+        rest = &rest[..start];
+    }
+    slices.push(rest);
+    slices.reverse();
+    Ok(slices)
+}
+
 /// Finds the slices of a frame. Each one ends with its size.
 fn split(data: &[u8], has_checksums: bool) -> Result<Vec<&[u8]>> {
     let tail = if has_checksums { 8 } else { 3 };
     let mut slices = Vec::new();
     let mut rest = data;
     while !rest.is_empty() {
-        let number = rest.len().checked_sub(tail).map(|at| &rest[at..at + 3]);
-        let size = match number {
-            Some(&[a, b, c]) => usize::from(a) << 16 | usize::from(b) << 8 | usize::from(c),
-            _ => return Err(Error::Invalid("the size of a slice")),
-        };
-        let start = rest.len().checked_sub(size + tail);
-        let start = start.ok_or(Error::Invalid("the size of a slice"))?;
+        let start = last_slice(rest, tail)?;
         slices.push(&rest[start..]);
         rest = &rest[..start];
     }
     slices.reverse();
     Ok(slices)
+}
+
+/// Where the last slice starts. Its size is this many bytes before the end.
+fn last_slice(data: &[u8], tail: usize) -> Result<usize> {
+    let number = data.len().checked_sub(tail).map(|at| &data[at..at + 3]);
+    let size = match number {
+        Some(&[a, b, c]) => usize::from(a) << 16 | usize::from(b) << 8 | usize::from(c),
+        _ => return Err(Error::Invalid("the size of a slice")),
+    };
+    let start = data.len().checked_sub(size + tail);
+    start.ok_or(Error::Invalid("the size of a slice"))
 }
 
 impl Format for Decoder {

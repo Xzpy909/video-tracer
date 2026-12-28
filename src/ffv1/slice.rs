@@ -375,11 +375,13 @@ const RUN_BITS: [u8; 41] = [
 ];
 
 /// Decodes the samples of a slice. The coder is after its header, and has all of its data.
+/// Codes of Golomb start at the first byte if there is nothing before them.
 /// After an error, the rest of the samples stay as they are.
 pub(super) fn decode<'a>(
     header: &'a Header,
     tables: &[usize],
     mut coder: RangeCoder<'a>,
+    has_start: bool,
     data: &'a [u8],
     memory: &mut Memory,
     planes: &mut [Samples],
@@ -392,7 +394,10 @@ pub(super) fn decode<'a>(
             if is_new && header.revision >= 2 {
                 coder.bit(&mut 129);
             }
-            let start = (coder.position() - 1).min(data.len());
+            let start = match has_start {
+                true => (coder.position() - 1).min(data.len()),
+                false => 0,
+            };
             Source::Golomb(BitReader::new(&data[start..]), states)
         }
     };

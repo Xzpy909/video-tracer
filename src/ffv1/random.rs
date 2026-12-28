@@ -84,12 +84,17 @@ fn encode(input: &[&str], options: &[String], samples: &[u8], path: &Path) {
 
 /// Whether FFmpeg can make this many slices. There are sizes where the last samples of Cb
 /// or Cr would be in none of them. It checks this too, but not well enough for 4:1:1 and
-/// 4:1:0.
+/// 4:1:0. It also writes wrong places for slices with hardly any samples.
 fn can_split(size: (usize, usize), shifts: (usize, usize), count: usize) -> bool {
     let is_fine = |size: usize, shift: usize, count: usize| {
         let start = size * (count - 1) / count;
         let end = (start >> shift) + (size - start).div_ceil(1 << shift);
-        count < size >> shift && end >= size.div_ceil(1 << shift)
+        let has_places = (0..count).all(|number| {
+            let start = size * number / count;
+            let length = size * (number + 1) / count - start;
+            (start + 1) * count / size == number && (length + 1) * count / size == 1
+        });
+        count < size >> shift && end >= size.div_ceil(1 << shift) && has_places
     };
     (1..=count).any(|rows| {
         let columns = count / rows;
@@ -103,7 +108,19 @@ fn can_split(size: (usize, usize), shifts: (usize, usize), count: usize) -> bool
 #[test]
 #[ignore = "needs FFmpeg"]
 fn random_ffv1_matches_ffmpeg() {
-    for_each_seed("ffv1.avi", |seed, path| {
+    compare("ffv1.avi", 3);
+}
+
+/// FFmpeg can still write this version if it is asked to experiment.
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_ffv1_version_2_matches_ffmpeg() {
+    compare("v2.ffv1.avi", 2);
+}
+
+/// Compares videos that have this version, or an older one at times if it is 3.
+fn compare(extension: &str, newest: u32) {
+    for_each_seed(extension, |seed, path| {
         let mut random = Random::new(seed);
         let (name, bits, shifts) = KINDS[random.below(KINDS.len() as u32) as usize];
         // FFmpeg gets the places of slices wrong if they are as wide or as high as a sample.
@@ -148,8 +165,8 @@ fn random_ffv1_matches_ffmpeg() {
         }
 
         let is_golomb = bits == 8 && random.one_in(2);
-        let level = if bits > 8 || random.one_in(2) {
-            3
+        let level = if newest == 2 || bits > 8 || random.one_in(2) {
+            newest
         } else {
             random.below(2)
         };
@@ -169,6 +186,11 @@ fn random_ffv1_matches_ffmpeg() {
             options.push(("-slicecrc", random.below(2).to_string()));
             let filter = format!("setfield={},setsar=12/11", ["prog", "tff", "bff"][field]);
             options.push(("-vf", filter));
+        }
+        if level == 2 {
+            options.push(("-strict", "experimental".into()));
+        }
+        if level >= 2 {
             let counts = [4, 6, 9, 12, 16, 24]
                 .into_iter()
                 .filter(|&count| can_split(size, *shifts.get(1).unwrap_or(&ONE), count));
@@ -182,7 +204,7 @@ fn random_ffv1_matches_ffmpeg() {
         let mut options: Vec<String> = options.collect();
         let size_text = format!("{}x{}", size.0, size.1);
         let input = ["-pix_fmt", name, "-s", &size_text];
-        if level == 3 && !is_golomb && random.one_in(3) {
+        if level >= 2 && !is_golomb && random.one_in(3) {
             // With two passes there are tables just for this video.
             let log = path.with_extension("log");
             let log = log.to_str().unwrap();
@@ -215,15 +237,19 @@ fn random_ffv1_matches_ffmpeg() {
 /// Headers have a checksum, so other tests with damaged data do not get beyond it.
 #[test]
 fn damaged_headers_do_not_panic() {
-    let file = include_bytes!("../../tests/data/random-4.ffv1.avi");
+    damage_header(include_bytes!("../../tests/data/random-4.ffv1.avi"));
+    damage_header(include_bytes!("../../tests/data/random-89.v2.ffv1.avi"));
+}
+
+fn damage_header(file: &[u8]) {
     let find = |name: &[u8]| {
         let at = file.windows(name.len()).position(|w| w == name).unwrap() + name.len() + 4;
         let size = u32::from_le_bytes(file[at - 4..at].try_into().unwrap());
         &file[at..at + size as usize]
     };
     let format = find(b"strf");
-    let size = u32::from_le_bytes(format[..4].try_into().unwrap());
-    let config = &format[40..size as usize];
+    let number = |at: usize| u32::from_le_bytes(format[at..at + 4].try_into().unwrap()) as usize;
+    let config = &format[40..number(0)];
     let packet = find(b"movi00dc");
     let mut decoded = 0;
     for seed in 0..500 {
@@ -235,7 +261,7 @@ fn damaged_headers_do_not_panic() {
         }
         config.extend(checksum(&config).to_be_bytes());
         let mut decoder = Decoder::new(Codec::Ffv1);
-        decoder.set_size(5, 139);
+        decoder.set_size(number(4), number(8));
         if decoder.configure(&config).is_ok() {
             decoded += u32::from(decoder.decode(packet, None).is_ok());
         }

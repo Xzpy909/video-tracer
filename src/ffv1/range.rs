@@ -91,6 +91,11 @@ impl<'a> RangeCoder<'a> {
         }
     }
 
+    /// Ends the data earlier. What was taken already does not change.
+    pub fn shorten(&mut self, length: usize) {
+        self.data = &self.data[..length.min(self.data.len())];
+    }
+
     #[inline(always)]
     pub fn bit(&mut self, state: &mut u8) -> bool {
         let ones = (self.range * u32::from(*state)) >> 8;
