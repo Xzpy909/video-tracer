@@ -1,4 +1,7 @@
-//! Theora, a free format that was made out of VP3.
+//! Theora, a free format that was made out of VP3, and VP3 itself.
+//!
+//! VP3 has no headers and another start of each picture. Its tables are always the same, and
+//! everything else is as in Theora.
 
 mod blocks;
 mod headers;
@@ -6,6 +9,7 @@ mod headers;
 mod random;
 mod render;
 mod tokens;
+mod vp3;
 
 use std::sync::Arc;
 
@@ -20,6 +24,7 @@ use crate::picture::{Picture, Plane};
 use blocks::Layout;
 use headers::{Info, Tables};
 use render::Job;
+pub(crate) use render::{filter_across, filter_down, transform};
 
 /// There are no raw streams, so this is one packet.
 pub(crate) fn packet_starts(stream: &[u8]) -> Vec<usize> {
@@ -39,6 +44,7 @@ struct Reference {
 
 pub(crate) struct Decoder {
     threads: usize,
+    is_vp3: bool,
     /// The first header, and what follows from it.
     info: Option<(Info, Layout)>,
     tables: Option<Tables>,
@@ -82,13 +88,54 @@ fn split_headers(config: &[u8]) -> Result<Vec<&[u8]>> {
     Ok(headers)
 }
 
+/// Reads whether a picture is a key frame, and its qualities.
+fn read_start(bits: &mut BitReader) -> Result<(bool, Vec<usize>)> {
+    bits.skip(1); // This is not a header.
+    let is_key = !bits.flag();
+    let mut qualities = vec![bits.take(6) as usize];
+    while qualities.len() < 3 && bits.flag() {
+        qualities.push(bits.take(6) as usize);
+    }
+    if is_key && bits.take(3) > 0 {
+        return Err(Error::Unsupported("this kind of key frame"));
+    }
+    Ok((is_key, qualities))
+}
+
+/// The same for VP3.
+fn read_vp3_start(bits: &mut BitReader) -> Result<(bool, Vec<usize>)> {
+    let is_key = !bits.flag();
+    bits.skip(1);
+    let quality = bits.take(6) as usize;
+    if is_key {
+        bits.skip(8); // the size, which is usually 0
+        if bits.take(5) > 1 {
+            return Err(Error::Unsupported("VP4"));
+        }
+        if bits.flag() {
+            return Err(Error::Unsupported("this kind of key frame"));
+        }
+        bits.skip(2);
+    }
+    Ok((is_key, vec![quality]))
+}
+
 impl Decoder {
     pub fn new(threads: usize) -> Decoder {
         Decoder {
             threads,
+            is_vp3: false,
             info: None,
             tables: None,
             references: None,
+        }
+    }
+
+    pub fn vp3(threads: usize) -> Decoder {
+        Decoder {
+            is_vp3: true,
+            tables: Some(Tables::for_vp3()),
+            ..Decoder::new(threads)
         }
     }
 
@@ -115,19 +162,18 @@ impl Decoder {
 
     /// Decodes a picture and keeps it. The result tells whether all of it was there.
     fn decode_picture(&mut self, data: &[u8]) -> Result<(bool, Result<()>)> {
-        let (info, layout) = self.info.as_ref().ok_or(Error::Missing("the headers"))?;
+        let missing = match self.is_vp3 {
+            true => "the size",
+            false => "the headers",
+        };
+        let (info, layout) = self.info.as_ref().ok_or(Error::Missing(missing))?;
         let tables = self.tables.as_ref().ok_or(Error::Missing("the headers"))?;
         let mut bits = BitReader::new(data);
         let bits = &mut bits;
-        bits.skip(1); // This is not a header.
-        let is_key = !bits.flag();
-        let mut qualities = vec![bits.take(6) as usize];
-        while qualities.len() < 3 && bits.flag() {
-            qualities.push(bits.take(6) as usize);
-        }
-        if is_key && bits.take(3) > 0 {
-            return Err(Error::Unsupported("this kind of key frame"));
-        }
+        let (is_key, qualities) = match self.is_vp3 {
+            true => read_vp3_start(bits)?,
+            false => read_start(bits)?,
+        };
         if !is_key && self.references.is_none() {
             return Err(Error::Missing("the key frame"));
         }
@@ -135,7 +181,7 @@ impl Decoder {
         if !is_key {
             blocks::read_predictions(bits, layout, &mut planes)?;
         }
-        blocks::read_qualities(bits, qualities.len(), &mut planes)?;
+        blocks::read_qualities(bits, layout, qualities.len(), &mut planes)?;
         let (tokens, result) = tokens::read(bits, &tables.codes, &mut planes);
 
         let references = self.references.as_ref().filter(|_| !is_key);
@@ -213,7 +259,22 @@ impl Decoder {
 }
 
 impl Format for Decoder {
+    fn set_size(&mut self, width: usize, height: usize) {
+        let is_same = |info: &Info| (info.width, info.height) == (width, height);
+        if !self.is_vp3 || self.info.as_ref().is_some_and(|(info, _)| is_same(info)) {
+            return;
+        }
+        self.info = Info::for_vp3(width, height).ok().map(|info| {
+            let layout = Layout::new(&info);
+            (info, layout)
+        });
+        self.references = None;
+    }
+
     fn configure(&mut self, config: &[u8]) -> Result<()> {
+        if self.is_vp3 {
+            return Ok(());
+        }
         for header in split_headers(config)? {
             self.read_header(header)?;
         }
@@ -224,7 +285,7 @@ impl Format for Decoder {
         match data.first() {
             // The last picture is shown for longer.
             None => return Ok(()),
-            Some(0x80..) => return self.read_header(data),
+            Some(0x80..) if !self.is_vp3 => return self.read_header(data),
             Some(_) => {}
         }
         let decoded = self.decode_picture(data);

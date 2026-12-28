@@ -6,7 +6,9 @@ use crate::frame::{Color, reduce};
 use crate::picture::{ChromaFormat, check_size};
 use crate::vlc::Vlc;
 
-/// What the first header says.
+use super::vp3;
+
+/// What the first header says. VP3 does not have it, so this comes from the container there.
 #[derive(Debug, Clone)]
 pub struct Info {
     /// The size of all that is coded.
@@ -20,6 +22,7 @@ pub struct Info {
     pub chroma: ChromaFormat,
     pub pixel_aspect: Option<(u32, u32)>,
     pub color: Color,
+    pub is_vp3: bool,
 }
 
 impl Info {
@@ -73,6 +76,26 @@ impl Info {
                 },
                 _ => Color::default(),
             },
+            is_vp3: false,
+        })
+    }
+
+    /// VP3 with this visible size. What is not visible is at the bottom and on the right.
+    pub fn for_vp3(width: usize, height: usize) -> Result<Info> {
+        check_size(width, height)?;
+        let [coded_width, coded_height] = [width, height].map(|size| size.next_multiple_of(16));
+        check_size(coded_width, coded_height)?;
+        Ok(Info {
+            coded_width,
+            coded_height,
+            width,
+            height,
+            left: 0,
+            top: 0,
+            chroma: ChromaFormat::Yuv420,
+            pixel_aspect: None,
+            color: Color::default(),
+            is_vp3: true,
         })
     }
 }
@@ -93,6 +116,16 @@ impl Codes {
             [(_, 0, token)] => Codes::Same(token),
             _ => Codes::Table(Vlc::new(codes)),
         })
+    }
+
+    /// Takes the tokens and the lengths of their codes, in the order of the codes.
+    fn from_lengths(tokens: &[(u8, u8)]) -> Codes {
+        let mut next = 0u64;
+        Codes::Table(Vlc::new(tokens.iter().map(|&(token, length)| {
+            let code = next >> (32 - length);
+            next += 1 << (32 - length);
+            (code as u32, length, token.into())
+        })))
     }
 
     #[inline(always)]
@@ -190,12 +223,43 @@ impl Tables {
             codes.push(Codes::new(bits)?);
         }
         bits.check()?;
+        let scales = [ac_scales, dc_scales];
+        Ok(Tables {
+            limits,
+            factors: Tables::factors(scales, &matrices, &ranges),
+            codes,
+        })
+    }
 
+    /// Those that VP3 always has.
+    pub fn for_vp3() -> Tables {
+        let ranges = [0, 1, 1, 2, 2, 2].map(|matrix| Ranges {
+            sizes: vec![63],
+            matrices: vec![matrix; 2],
+        });
+        let scales = [vp3::AC_SCALES, vp3::DC_SCALES];
+        Tables {
+            limits: vp3::LIMITS,
+            factors: Tables::factors(scales, &vp3::MATRICES, &ranges),
+            codes: vp3::CODES
+                .iter()
+                .map(|tokens| Codes::from_lengths(tokens))
+                .collect(),
+        }
+    }
+
+    /// Finds what to multiply with for each quality. There are ranges for each plane, first
+    /// without prediction and then with it.
+    fn factors(
+        [ac_scales, dc_scales]: [[u32; 64]; 2],
+        matrices: &[[u32; 64]],
+        ranges: &[Ranges],
+    ) -> Vec<Factors> {
         let mut factors: Vec<Factors> = vec![[[[0; 64]; 3]; 2]; 64];
         for (quality, factors) in factors.iter_mut().enumerate() {
             for (index, ranges) in ranges.iter().enumerate() {
                 let is_inter = index >= 3;
-                let matrix = ranges.matrix(&matrices, quality);
+                let matrix = ranges.matrix(matrices, quality);
                 let factors = &mut factors[usize::from(is_inter)][index % 3];
                 for (place, (factor, value)) in factors.iter_mut().zip(matrix).enumerate() {
                     let (scale, least) = match place {
@@ -208,11 +272,7 @@ impl Tables {
                 }
             }
         }
-        Ok(Tables {
-            limits,
-            factors,
-            codes,
-        })
+        factors
     }
 }
 

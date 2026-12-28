@@ -66,6 +66,7 @@ impl PlaneLayout {
 #[derive(Debug)]
 pub struct Layout {
     chroma: ChromaFormat,
+    pub is_vp3: bool,
     pub planes: [PlaneLayout; 3],
     /// Where the macroblocks are, in their order in the stream.
     pub macroblocks: Vec<(usize, usize)>,
@@ -87,6 +88,7 @@ impl Layout {
         });
         Layout {
             chroma: info.chroma,
+            is_vp3: info.is_vp3,
             planes,
             macroblocks,
         }
@@ -131,8 +133,9 @@ struct Runs<F> {
     bit: Option<bool>,
     left: u32,
     /// Whether the next run can have the same bit, because the last one had the greatest
-    /// length.
-    was_longest: bool,
+    /// length. This is never so in VP3.
+    can_repeat: bool,
+    pub is_vp3: bool,
     read_length: F,
 }
 
@@ -140,11 +143,12 @@ struct Runs<F> {
 pub const LONGEST_RUN: u32 = 4129;
 
 impl<F: Fn(&mut BitReader) -> u32> Runs<F> {
-    fn new(read_length: F) -> Runs<F> {
+    fn new(layout: &Layout, read_length: F) -> Runs<F> {
         Runs {
             bit: None,
             left: 0,
-            was_longest: false,
+            can_repeat: false,
+            is_vp3: layout.is_vp3,
             read_length,
         }
     }
@@ -152,12 +156,12 @@ impl<F: Fn(&mut BitReader) -> u32> Runs<F> {
     fn next(&mut self, bits: &mut BitReader) -> bool {
         let bit = match self.bit {
             Some(bit) if self.left > 0 => bit,
-            Some(bit) if !self.was_longest => !bit,
+            Some(bit) if !self.can_repeat => !bit,
             _ => bits.flag(),
         };
         if self.left == 0 {
             self.left = (self.read_length)(bits);
-            self.was_longest = self.left == LONGEST_RUN;
+            self.can_repeat = self.left == LONGEST_RUN && !self.is_vp3;
         }
         self.bit = Some(bit);
         self.left -= 1;
@@ -201,15 +205,15 @@ pub fn read_coded(bits: &mut BitReader, layout: &Layout, is_key: bool) -> Result
     // First for all superblocks whether only some of their blocks are coded, and then for the
     // others whether all are.
     let count = layout.planes.iter().map(|plane| plane.superblocks.len());
-    let mut runs = Runs::new(long_run);
+    let mut runs = Runs::new(layout, long_run);
     let is_partial: Vec<bool> = (0..count.sum()).map(|_| runs.next(bits)).collect();
-    let mut runs = Runs::new(long_run);
+    let mut runs = Runs::new(layout, long_run);
     let is_full: Vec<bool> = is_partial
         .iter()
         .map(|&is_partial| !is_partial && runs.next(bits))
         .collect();
     bits.check()?;
-    let mut runs = Runs::new(short_run);
+    let mut runs = Runs::new(layout, short_run);
     let mut kinds = is_partial.iter().zip(is_full);
     for (plane, layout) in planes.iter_mut().zip(&layout.planes) {
         for (superblock, (&is_partial, is_full)) in layout.superblocks.iter().zip(&mut kinds) {
@@ -413,11 +417,12 @@ pub fn read_predictions(
 /// Reads which of several qualities each block has.
 pub fn read_qualities(
     bits: &mut BitReader,
+    layout: &Layout,
     qualities: usize,
     planes: &mut [PlaneBlocks; 3],
 ) -> Result<()> {
     for quality in 1..qualities as u8 {
-        let mut runs = Runs::new(long_run);
+        let mut runs = Runs::new(layout, long_run);
         for plane in planes.iter_mut() {
             for &block in &plane.coded {
                 let block = &mut plane.blocks[block as usize];

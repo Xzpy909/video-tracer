@@ -197,6 +197,20 @@ pub const STREAMS: &[Stream] = streams! {
     Theora "random-20.theora.avi"
     Theora "random-29.theora.avi"
     Theora "random-60.theora.avi"
+    Vp3 "random-12.vp3.avi"
+    Vp3 "random-154.vp3.avi"
+    Vp3 "random-278.vp3.avi"
+    Vp6 "random-107.vp6.avi"
+    Vp6 "random-129.vp6.avi"
+    Vp6 "random-62.interlaced.vp6.avi"
+    Vp6 "random-64.interlaced.vp6.avi"
+    Vp6Flash "random-59.vp6.avi"
+    Vp6Flash "random-163.vp6.avi"
+    Vp6Flash "random-287.vp6.avi"
+    Vp6Flash "random-296.vp6.avi"
+    Vp6FlashAlpha "random-156.vp6.avi"
+    Vp6FlashAlpha "random-237.vp6.avi"
+    Vp6FlashAlpha "random-246.interlaced.vp6.avi"
 };
 
 /// These start with a B picture, which cannot be decoded. It tells that there are more of
@@ -239,8 +253,9 @@ impl Stream {
         self.name.ends_with(".rcv")
     }
 
-    /// FFV1, HuffYUV, Ut Video, Cinepak, Theora, WMV1, WMV2, Microsoft MPEG-4 and Sorenson
-    /// Spark have no raw streams either, and Motion JPEG needs the size of the frame if there are fields.
+    /// FFV1, HuffYUV, Ut Video, Cinepak, Theora, VP3, VP6, WMV1, WMV2, Microsoft MPEG-4 and
+    /// Sorenson Spark have no raw streams either, and Motion JPEG needs the size of the frame
+    /// if there are fields.
     fn is_avi(&self) -> bool {
         self.name.ends_with(".avi")
     }

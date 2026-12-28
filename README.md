@@ -22,7 +22,9 @@ code for them. There are no encoders.
 | FFV1 | Versions 0 to 3, both ways to store numbers, 8 to 16 bits, gray, YCbCr and RGB, transparency | Version 4, which is still new, less than 8 bits |
 | HuffYUV and FFVHUFF | All versions, also with codes for each frame, 8 to 16 bits, gray, YCbCr and RGB, transparency, interlaced video | HYMT, which is another format |
 | Ut Video | All 18 variants that FFmpeg knows: 8 and 10 bits, YCbCr and RGB, transparency, interlaced video, and the fast ones whose names start with UM | Gradient and median prediction with 10 bits |
-| Theora | Version 3.2, which nearly all files have, with 4:2:0, 4:2:2 and 4:4:4 | Older test versions, and VP3, which is similar |
+| Theora | Version 3.2, which nearly all files have, with 4:2:0, 4:2:2 and 4:4:4 | Older test versions |
+| VP3 | VP3.1 (`VP31`), which Theora was made out of | VP3.0 (`VP30`), which FFmpeg cannot decode either, and VP4 |
+| VP6 | VP6.0 to VP6.2 from AVI, NSV and Flash files and from games, both ways to store coefficients, transparency in Flash videos, interlaced video | |
 | Cinepak | Color, gray and palettes, partial frames, and the variant in games for the Sega Saturn | |
 
 What is not supported is reported as `Error::Unsupported`.
@@ -93,7 +95,8 @@ instead, which have to come back exactly. The same is true of some of Ut Video. 
 encodes videos in every Microsoft format that it can write.
 
 FFmpeg up to version 8.0 has wrong tables for one kind of DNxHR, HQX. A newer one can be
-compared with `VIDEO_TRACER_NEW_FFMPEG=1`.
+compared with `VIDEO_TRACER_NEW_FFMPEG=1`. This also compares interlaced VP6, which FFmpeg 6.1
+does not decode.
 
 `tests/fuzz.rs` decodes damaged streams with overflow checks on, and fails if any of them
 causes a panic:
@@ -142,6 +145,17 @@ every sample is the same. FFmpeg differs from both in rare cases:
 
 FFmpeg also refuses videos with a width of less than 18 pixels.
 
+VP3 and VP6 were compared with FFmpeg 8.1 on 95 files from these collections, some of them more
+than once: 20 with VP3 and 75 with VP6, of which 6 have transparency and 3 are interlaced. All
+are the same except the only one with VP3.0, which is not supported. FFmpeg does not show it
+properly either. FFmpeg has no encoder for these formats, so there were also about 3,000 random
+videos for VP3 and 5,000 for VP6, and all of these are the same. What FFmpeg shows depends on
+the processor here too if coefficients are too large for 16 bits.
+
+FFmpeg puts rows in the wrong places if the part of a VP6 video for transparency is interlaced.
+No real file has that. Color in interlaced macroblocks is smoothed two rows higher than elsewhere,
+because FFmpeg does so. It could be a mistake there.
+
 ### What is not verified
 
 No real file had any of these, and most of them were not compared with another decoder at all:
@@ -161,8 +175,8 @@ No real file had any of these, and most of them were not compared with another d
 FFmpeg has no counterpart for a few more things, so they only follow the standards:
 
 - which frames of DV and DNxHD are interlaced, and which field comes first
-- interlaced Ut Video: the file does not say which field comes first, so it is always given as
-  the top one
+- interlaced Ut Video and VP6: the file does not say which field comes first, so it is always
+  given as the top one
 - tapes of DV with lost parts: these keep what the last frame had there
 - Sorenson Spark with a picture that no other one is predicted from right after the first
   one: FFmpeg leaves it out
@@ -180,11 +194,13 @@ with ITU-R BT.1618 and BT.1620.
 
 Theora follows its public specification. Where that was not clear, libtheora, which has a BSD
 license, and FFmpeg's source code served as guides. Its few tables are in the specification.
+This specification also has an appendix about VP3 with its tables. What it leaves out, such as
+the start of each picture, was learned from FFmpeg's source code.
 
-There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video and
-Cinepak. How they work was learned from FFmpeg's source code, and all of their tables have its
-values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043 does not
-describe.
+There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
+Cinepak and VP6. How they work was learned from FFmpeg's source code, and all of their tables
+have its values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043
+does not describe.
 
 ## License
 

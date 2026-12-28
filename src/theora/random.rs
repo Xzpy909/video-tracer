@@ -10,6 +10,7 @@ use crate::random::{BitWriter, Random, avi, decode_avi, ffmpeg, for_each_seed};
 
 use super::blocks::{LONGEST_RUN, Layout, MODE_ORDERS, MODES, Mode, luma_blocks};
 use super::headers::Info;
+use super::vp3;
 
 type Codes = Vec<(u32, u8, u16)>;
 
@@ -146,7 +147,7 @@ fn write_tables(random: &mut Random) -> (Vec<u8>, Vec<Codes>) {
 }
 
 /// Writes the first bit, and then the length of each run.
-fn write_runs(bits: &mut BitWriter, values: &[bool], is_long: bool) {
+fn write_runs(bits: &mut BitWriter, values: &[bool], is_long: bool, is_vp3: bool) {
     let ones = |bits: &mut BitWriter, count: u32, most: u32| {
         bits.put((1 << count) - 1, count);
         if count < most {
@@ -167,7 +168,7 @@ fn write_runs(bits: &mut BitWriter, values: &[bool], is_long: bool) {
             let index = ranges.partition_point(|&(first, _)| first <= length) - 1;
             ones(bits, index as u32, ranges.len() as u32 - 1);
             bits.put(length - ranges[index].0, ranges[index].1);
-            has_bit = is_long && length == LONGEST_RUN;
+            has_bit = is_long && length == LONGEST_RUN && !is_vp3;
         }
     }
 }
@@ -368,13 +369,25 @@ fn write_coefficients(
 
 fn write_picture(random: &mut Random, layout: &Layout, codes: &[Codes], is_key: bool) -> Vec<u8> {
     let mut bits = BitWriter::default();
-    bits.flag(false);
-    bits.flag(!is_key);
-    let qualities = 1 + random.below(3);
-    for number in 1..=qualities {
-        bits.put(random.below(64), 6);
-        if number < 3 {
-            bits.flag(number < qualities);
+    let mut qualities = 1;
+    if layout.is_vp3 {
+        bits.flag(!is_key);
+        bits.flag(random.one_in(2));
+        // The lowest ones multiply with a lot.
+        bits.put(32 + random.below(32), 6);
+        if is_key {
+            // The version is in the second byte.
+            bits.put(1 << 3, 16);
+        }
+    } else {
+        bits.flag(false);
+        bits.flag(!is_key);
+        qualities += random.below(3);
+        for number in 1..=qualities {
+            bits.put(random.below(64), 6);
+            if number < 3 {
+                bits.flag(number < qualities);
+            }
         }
     }
     let mut is_coded = layout
@@ -382,7 +395,7 @@ fn write_picture(random: &mut Random, layout: &Layout, codes: &[Codes], is_key: 
         .each_ref()
         .map(|plane| vec![is_key; plane.order.len()]);
     if is_key {
-        bits.put(0, 3);
+        bits.put(0, if layout.is_vp3 { 0 } else { 3 });
     } else {
         let [mut is_partial, mut is_full, mut flags] = [const { Vec::new() }; 3];
         let mut run = 0;
@@ -412,9 +425,9 @@ fn write_picture(random: &mut Random, layout: &Layout, codes: &[Codes], is_key: 
                 }
             }
         }
-        write_runs(&mut bits, &is_partial, true);
-        write_runs(&mut bits, &is_full, true);
-        write_runs(&mut bits, &flags, false);
+        write_runs(&mut bits, &is_partial, true, layout.is_vp3);
+        write_runs(&mut bits, &is_full, true, layout.is_vp3);
+        write_runs(&mut bits, &flags, false, layout.is_vp3);
         write_predictions(random, &mut bits, layout, &is_coded[0]);
     }
     let coded = is_coded.map(|plane| plane.iter().filter(|&&flag| flag).count());
@@ -422,7 +435,7 @@ fn write_picture(random: &mut Random, layout: &Layout, codes: &[Codes], is_key: 
     for _ in 1..qualities {
         let rarity = [1, 2, 20, 10_000][random.below(4) as usize];
         let flags: Vec<_> = (0..left).map(|_| random.one_in(rarity)).collect();
-        write_runs(&mut bits, &flags, true);
+        write_runs(&mut bits, &flags, true, layout.is_vp3);
         left = flags.iter().filter(|&&flag| flag).count();
     }
     write_coefficients(random, &mut bits, codes, coded);
@@ -473,5 +486,37 @@ fn random_theora_matches_ffmpeg() {
         fs::write(path, &file).unwrap();
         let expected = ffmpeg(path, &["-flags", "+unaligned"]);
         (decode_avi(Codec::Theora, &file), expected)
+    });
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_vp3_matches_ffmpeg() {
+    let codes = vp3::CODES.map(|tokens| -> Codes {
+        let mut next = 0u64;
+        let code = |&(token, length): &(u8, u8)| {
+            let code = next >> (32 - length);
+            next += 1 << (32 - length);
+            (code as u32, length, token.into())
+        };
+        tokens.iter().map(code).collect()
+    });
+    for_each_seed("vp3.avi", |seed, path| {
+        let mut random = Random::new(seed);
+        let random = &mut random;
+        let most = if random.one_in(40) { 480 } else { 130 };
+        // FFmpeg refuses less than 18 pixels here too.
+        let size = [18, 1].map(|least| least + random.below(most) as usize);
+        let layout = Layout::new(&Info::for_vp3(size[0], size[1]).unwrap());
+        let count = 1 + random.below(6);
+        let packets: Vec<_> = (0..count)
+            .map(|number| {
+                let is_key = number == 0 || random.one_in(5);
+                write_picture(random, &layout, &codes, is_key)
+            })
+            .collect();
+        let file = avi(*b"VP31", (size[0], size[1]), &[], &packets);
+        fs::write(path, &file).unwrap();
+        (decode_avi(Codec::Vp3, &file), ffmpeg(path, &[]))
     });
 }

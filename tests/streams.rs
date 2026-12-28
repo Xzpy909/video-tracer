@@ -547,3 +547,102 @@ fn facts_from_ut_video() {
     let unknown = decoder.decode(stream.packets()[0], None);
     assert!(matches!(unknown, Err(Error::Unsupported(_))));
 }
+
+/// VP3 has no headers at all.
+#[test]
+fn vp3_needs_the_size() {
+    let stream = stream("random-154.vp3.avi");
+    let packets = stream.packets();
+    let mut decoder = Decoder::new(Codec::Vp3);
+    let without_size = decoder.decode(packets[0], None);
+    assert!(matches!(without_size, Err(Error::Missing(_))));
+    decoder.set_size(50, 20);
+    let without_key_frame = decoder.decode(packets[1], None);
+    assert!(matches!(without_key_frame, Err(Error::Missing(_))));
+
+    // VP4 starts in the same way. The version is in the third byte.
+    let mut packet = packets[0].to_vec();
+    packet[2] = 3 << 3;
+    let another_version = decoder.decode(&packet, None);
+    assert!(matches!(another_version, Err(Error::Unsupported(_))));
+    // This one came before, and works in another way.
+    assert_eq!(Codec::from_fourcc(*b"VP30"), None);
+}
+
+/// AVI files have VP6 upside down, and Flash videos don't.
+#[test]
+fn vp6_starts_at_the_bottom_in_avi() {
+    let stream = stream("random-107.vp6.avi");
+    let (frames, _) = decode(stream, stream.packets(), 1);
+    let mut decoder = Decoder::new(Codec::Vp6Flash);
+    for (packet, expected) in stream.packets().iter().zip(&frames) {
+        decoder.decode(packet, None).unwrap();
+        let frame = decoder.next_frame().unwrap();
+        for plane in 0..3 {
+            let rows: Vec<_> = frame.rows(plane).unwrap().collect();
+            let expected: Vec<_> = expected.rows(plane).unwrap().collect();
+            assert!(rows.iter().eq(expected.iter().rev()));
+        }
+    }
+}
+
+/// Either the size in the container tells what to show or a byte in front of each packet.
+#[test]
+fn vp6_hides_columns_and_rows() {
+    let stream = stream("random-296.vp6.avi");
+    let (expected, _) = decode(stream, stream.packets(), 1);
+    let (width, height) = (expected[0].width(), expected[0].height());
+    let coded = [width, height].map(|size| size.next_multiple_of(16));
+    assert_ne!(coded, [width, height]);
+
+    let mut decoder = Decoder::new(Codec::Vp6Flash);
+    decoder.decode(stream.packets()[0], None).unwrap();
+    let frame = decoder.next_frame().unwrap();
+    assert_eq!([frame.width(), frame.height()], coded);
+
+    let hidden = (coded[0] - width) << 4 | (coded[1] - height);
+    let mut decoder = Decoder::new(Codec::Vp6Flash);
+    decoder.configure(&[hidden as u8]).unwrap();
+    for (packet, expected) in stream.packets().iter().zip(&expected) {
+        decoder.decode(packet, None).unwrap();
+        assert_eq!(raw(&decoder.next_frame().unwrap()), raw(expected));
+    }
+}
+
+#[test]
+fn vp6_tells_about_transparency_and_fields() {
+    let (frames, _) = decode_all("random-237.vp6.avi");
+    assert_eq!(frames[0].plane_count(), 4);
+    assert_eq!(frames[0].bit_depth(3), 8);
+    assert_eq!(frames[0].interlaced(), None);
+    assert!(frames[0].is_key());
+    let (frames, _) = decode_all("random-62.interlaced.vp6.avi");
+    assert_eq!(frames[0].plane_count(), 3);
+    assert_eq!(frames[0].bit_depth(3), 0);
+    assert_eq!(frames[0].interlaced(), Some(FieldOrder::TopFirst));
+}
+
+/// What is lost comes from the last frame.
+#[test]
+fn vp6_goes_on_after_a_short_packet() {
+    for name in ["random-62.interlaced.vp6.avi", "random-156.vp6.avi"] {
+        let stream = stream(name);
+        let packets = stream.packets();
+        let mut incomplete = 0;
+        for size in 1..packets[1].len() {
+            let mut decoder = stream.decoder(1);
+            decoder.decode(packets[0], None).unwrap();
+            assert!(!decoder.next_frame().unwrap().is_damaged());
+            let result = decoder.decode(&packets[1][..size], None);
+            // There is no frame if the start is not complete.
+            if let Some(frame) = decoder.next_frame() {
+                assert_eq!(frame.missing_macroblocks() > 0, result.is_err());
+                assert_eq!(frame.is_damaged(), result.is_err());
+                incomplete += usize::from(result.is_err());
+            }
+            decoder.decode(packets[0], None).unwrap();
+            assert!(!decoder.next_frame().unwrap().is_damaged());
+        }
+        assert!(incomplete > 10, "{name}: {incomplete}");
+    }
+}

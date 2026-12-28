@@ -18,6 +18,7 @@ use crate::prores;
 use crate::theora;
 use crate::utvideo;
 use crate::vc1;
+use crate::vp6::{self, Container};
 
 /// What each format has to do.
 pub(crate) trait Format: Send {
@@ -93,6 +94,10 @@ impl Decoder {
             Codec::Theora => Box::new(theora::Decoder::new(threads)),
             Codec::UtVideo => Box::new(utvideo::Decoder::new(threads)),
             Codec::Vc1 => Box::new(vc1::Decoder::new(threads)),
+            Codec::Vp3 => Box::new(theora::Decoder::vp3(threads)),
+            Codec::Vp6 => Box::new(vp6::Decoder::new(Container::Avi, threads)),
+            Codec::Vp6Flash => Box::new(vp6::Decoder::new(Container::Flash, threads)),
+            Codec::Vp6FlashAlpha => Box::new(vp6::Decoder::new(Container::FlashAlpha, threads)),
         };
         Decoder {
             format,
@@ -107,10 +112,12 @@ impl Decoder {
     }
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4,
-    /// FFV1, HuffYUV and Ut Video need it. So do a few MPEG-4 files that lack headers or
+    /// FFV1, HuffYUV, Ut Video and VP3 need it. So do a few MPEG-4 files that lack headers or
     /// have a wrong size in them. Motion JPEG uses it to tell fields from frames, and to
     /// leave out rows that are not part of the picture. Cinepak takes this one rather than its
-    /// own. The other formats have it in their own headers and ignore this.
+    /// own. VP6 in Flash videos uses it to leave out hidden columns and rows, unless
+    /// [`configure`](Self::configure) tells how many there are. The other formats have it in
+    /// their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
@@ -139,7 +146,10 @@ impl Decoder {
     /// color, which are blue, green, red and one that is not used. If it changes later, give
     /// the new one before the next packet. For Theora these are the three headers, either as
     /// in MKV or each one after its size in two bytes. They can also go to
-    /// [`decode`](Self::decode) one by one, as Ogg has them.
+    /// [`decode`](Self::decode) one by one, as Ogg has them. For VP6 in Flash videos this is
+    /// the first byte after the `CodecID` in an FLV file, which tells how many columns and
+    /// rows are hidden. Every packet there starts with this byte, and
+    /// [`decode`](Self::decode) wants only what comes after it.
     pub fn configure(&mut self, config: &[u8]) -> Result<()> {
         self.format.configure(config)
     }
