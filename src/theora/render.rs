@@ -156,7 +156,7 @@ fn transform_row(v: [i16; 8]) -> [i16; 8] {
 }
 
 /// The inverse of the cosine transform. The result is 16 times too large.
-fn transform(values: &mut [i16; 64]) {
+pub fn transform(values: &mut [i16; 64]) {
     for row in values.as_chunks_mut::<8>().0 {
         if *row != [0; 8] {
             *row = transform_row(*row);
@@ -184,17 +184,17 @@ fn filter(job: &Job, plane: &mut Plane<u8>) {
         let (x, y) = position(index, job.layout);
         let start = y * stride + x;
         if x > 0 {
-            filter_vertical_edge(samples, start, stride, job.limit);
+            filter_across::<8>(samples, start, stride, job.limit);
         }
         if y > 0 {
-            filter_horizontal_edge(samples, start, stride, job.limit);
+            filter_down::<8>(samples, start, stride, job.limit);
         }
         // The other two edges only if no other block comes to them.
         if x + 8 < 8 * width && is_copy(index + 1) {
-            filter_vertical_edge(samples, start + 8, stride, job.limit);
+            filter_across::<8>(samples, start + 8, stride, job.limit);
         }
         if y + 8 < 8 * height && is_copy(index + width) {
-            filter_horizontal_edge(samples, start + 8 * stride, stride, job.limit);
+            filter_down::<8>(samples, start + 8 * stride, stride, job.limit);
         }
     }
 }
@@ -209,23 +209,24 @@ fn change([a, b, c, d]: [u8; 4], limit: i32) -> i32 {
     size * change.signum()
 }
 
-/// `start` is the first sample to the right of it.
-fn filter_vertical_edge(samples: &mut [u8], start: usize, stride: usize, limit: i32) {
-    for row in samples[start - 2..].chunks_mut(stride).take(8) {
+/// Makes an edge smoother that goes along this many rows. `start` is the first sample to the
+/// right of it.
+pub fn filter_across<const N: usize>(samples: &mut [u8], start: usize, stride: usize, limit: i32) {
+    for row in samples[start - 2..].chunks_mut(stride).take(N) {
         let change = change([row[0], row[1], row[2], row[3]], limit) as i16;
         row[1] = add(row[1], change);
         row[2] = add(row[2], -change);
     }
 }
 
-/// `start` is the first sample of the row after it.
-fn filter_horizontal_edge(samples: &mut [u8], start: usize, stride: usize, limit: i32) {
+/// The same between two rows. `start` is the first sample of the row after it.
+pub fn filter_down<const N: usize>(samples: &mut [u8], start: usize, stride: usize, limit: i32) {
     let rows = &mut samples[start - 2 * stride..];
     let (a, rows) = rows.split_at_mut(stride);
     let (b, rows) = rows.split_at_mut(stride);
     let (c, d) = rows.split_at_mut(stride);
-    let above = a[..8].iter().zip(&mut b[..8]);
-    let below = c[..8].iter_mut().zip(&d[..8]);
+    let above = a[..N].iter().zip(&mut b[..N]);
+    let below = c[..N].iter_mut().zip(&d[..N]);
     for ((&a, b), (c, &d)) in above.zip(below) {
         let change = change([a, *b, *c, d], limit) as i16;
         *b = add(*b, change);

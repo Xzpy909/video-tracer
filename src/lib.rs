@@ -59,6 +59,7 @@ mod utvideo;
 #[allow(dead_code)]
 mod vc1;
 mod vlc;
+mod vp6;
 
 pub use codec::{Codec, packets};
 pub use decoder::Decoder;

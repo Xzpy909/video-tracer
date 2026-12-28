@@ -2,7 +2,7 @@
 
 use crate::{
     cinepak, dnxhd, dv, ffv1, h263, huffyuv, mjpeg, mpeg2, mpeg4, msmpeg4, prores, theora, utvideo,
-    vc1,
+    vc1, vp6,
 };
 
 /// A video format.
@@ -54,8 +54,17 @@ pub enum Codec {
     UtVideo,
     /// Cinepak, which many AVI and MOV files of the 1990s have.
     Cinepak,
-    /// Theora, from Ogg and MKV files. VP3 is an older format, which is similar.
+    /// Theora, from Ogg and MKV files.
     Theora,
+    /// VP3 (On2 VP3.1, `VP31`; the older VP3.0 is another format), which Theora was made out of.
+    Vp3,
+    /// VP6 (On2 VP6.0 to VP6.2) as AVI files have it, with the last row first.
+    Vp6,
+    /// VP6 in Flash videos. FLV files have it if their `CodecID` is 4.
+    Vp6Flash,
+    /// VP6 in Flash videos with another picture that tells how opaque each one is. FLV
+    /// files have it if their `CodecID` is 5.
+    Vp6FlashAlpha,
 }
 
 impl Codec {
@@ -102,6 +111,10 @@ impl Codec {
             | b"UMRG" | b"UMRA" => Codec::UtVideo,
             b"CVID" => Codec::Cinepak,
             b"THEO" => Codec::Theora,
+            b"VP31" | b"VP3 " => Codec::Vp3,
+            b"VP60" | b"VP61" | b"VP62" | b"VP6 " => Codec::Vp6,
+            b"VP6F" | b"FLV4" => Codec::Vp6Flash,
+            b"VP6A" => Codec::Vp6FlashAlpha,
             _ => return None,
         })
     }
@@ -123,8 +136,8 @@ impl Codec {
 
 /// Splits a raw stream, such as an `.m2v` file, into packets for
 /// [`Decoder::decode`](crate::Decoder::decode). Each has one frame, or one field.
-/// FFV1, HuffYUV, Ut Video, Cinepak, Theora, WMV1, WMV2, Microsoft MPEG-4 and Sorenson Spark
-/// have no raw streams, so everything is taken for one packet there.
+/// FFV1, HuffYUV, Ut Video, Cinepak, Theora, VP3, VP6, WMV1, WMV2, Microsoft MPEG-4 and
+/// Sorenson Spark have no raw streams, so everything is taken for one packet there.
 ///
 /// A demuxer for MPEG transport or program streams can use this too, after it
 /// has put together the contents of the packets there.
@@ -145,7 +158,8 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::HuffYuv => huffyuv::packet_starts(stream),
         Codec::UtVideo => utvideo::packet_starts(stream),
         Codec::Cinepak => cinepak::packet_starts(stream),
-        Codec::Theora => theora::packet_starts(stream),
+        Codec::Theora | Codec::Vp3 => theora::packet_starts(stream),
+        Codec::Vp6 | Codec::Vp6Flash | Codec::Vp6FlashAlpha => vp6::packet_starts(stream),
         Codec::SorensonSpark if stream.is_empty() => Vec::new(),
         Codec::SorensonSpark => vec![0],
     }
