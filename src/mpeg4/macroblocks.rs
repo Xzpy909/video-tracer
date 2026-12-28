@@ -1166,10 +1166,8 @@ fn read_escape(
         bits.marker()?;
         let level = bits.take_signed(12);
         bits.marker()?;
-        return match level {
-            0 => Err(Error::Invalid("a coefficient is 0")),
-            _ => Ok((is_last, run, level)),
-        };
+        // The standard forbids 0, but some encoders write it.
+        return Ok((is_last, run, level));
     }
     // The code of another one that is as far from it as possible.
     let event = codes.codes.read(bits)?;

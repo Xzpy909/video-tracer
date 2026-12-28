@@ -17,6 +17,8 @@ struct Writer {
     random: Random,
     bits: BitWriter,
     is_mpeg1: bool,
+    /// Whether MPEG-1 has the first coefficients with all bits, as TMPGEnc can write them.
+    has_finer_dc: bool,
     is_progressive: bool,
     /// 1 for 4:2:0, 2 for 4:2:2 and 3 for 4:4:4.
     chroma: u32,
@@ -61,6 +63,7 @@ pub(super) fn write(seed: u64) -> Vec<u8> {
         random,
         bits: BitWriter::default(),
         is_mpeg1,
+        has_finer_dc: is_mpeg1 && seed % 4 == 3,
         is_progressive,
         chroma,
         columns,
@@ -121,6 +124,12 @@ impl Writer {
         for _ in 0..2 {
             self.maybe_matrix();
         }
+        if self.has_finer_dc {
+            self.bits.start_code(super::USER_DATA);
+            let note =
+                b"\x01\xb7\x00TMPGEXS\x0000000028IDCPREC\x000000000800000003TMPGEXE\x0000000000";
+            self.bits.bytes.extend(note);
+        }
         if self.is_mpeg1 {
             return;
         }
@@ -168,7 +177,7 @@ impl Writer {
         self.is_simple = is_frame && (self.is_progressive || self.random.one_in(3));
         self.top_field_first = is_frame && !self.is_progressive && self.random.one_in(2);
         self.vector_bits = self.random.below(4);
-        self.dc_precision = 0;
+        self.dc_precision = if self.has_finer_dc { 3 } else { 0 };
         self.has_concealment_vectors = false;
         self.other_intra_codes = false;
         self.bits.start_code(super::PICTURE);

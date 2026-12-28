@@ -19,7 +19,7 @@ use crate::frame::{FieldOrder, Frame, FrameInfo, Samples};
 use crate::output::Output;
 use crate::parallel;
 use crate::picture::Picture;
-use crate::startcode::sections;
+use crate::startcode::{Section, sections};
 
 use headers::{Kind, Matrices, PictureHeader, Sequence, Structure};
 use slice::{Band, Context};
@@ -27,6 +27,7 @@ use slice::{Band, Context};
 const PICTURE: u8 = 0;
 const FIRST_SLICE: u8 = 1;
 const LAST_SLICE: u8 = 0xaf;
+const USER_DATA: u8 = 0xb2;
 const SEQUENCE: u8 = 0xb3;
 const EXTENSION: u8 = 0xb5;
 const GROUP: u8 = 0xb8;
@@ -35,6 +36,21 @@ const GROUP: u8 = 0xb8;
 pub(crate) fn packet_starts(stream: &[u8]) -> Vec<usize> {
     let is_header = |code| matches!(code, SEQUENCE | GROUP);
     starts_before_pictures(stream, is_header, |code| code == PICTURE)
+}
+
+/// Finds the precision of the first coefficients in what TMPGEnc writes into MPEG-1 streams.
+/// The standard only has that in MPEG-2. After a mark, there is a name, eight digits for the
+/// length of the value, and then the value in as many digits.
+fn dc_precision(user_data: &[u8]) -> Option<u32> {
+    let after = |data: &[u8], name: &[u8]| {
+        let at = data.windows(name.len()).position(|part| part == name)?;
+        Some(at + name.len())
+    };
+    let data = &user_data[after(user_data, b"TMPGEXS\0")?..];
+    let data = &data[after(data, b"IDCPREC\0")?..];
+    let digits = std::str::from_utf8(data.get(8..16)?).ok()?;
+    let value = u32::from_str_radix(digits, 16).ok()?;
+    (value < 4).then_some(value)
 }
 
 /// A frame that later ones can be predicted from.
@@ -66,6 +82,8 @@ pub(crate) struct Decoder {
     is_group_closed: bool,
     /// Whether there was a sequence header right before the picture.
     is_at_start: bool,
+    /// The precision of the first coefficients in MPEG-1, which some encoders raise.
+    mpeg1_dc_precision: u32,
 }
 
 impl Decoder {
@@ -78,12 +96,14 @@ impl Decoder {
             unfinished: None,
             is_group_closed: false,
             is_at_start: false,
+            mpeg1_dc_precision: 0,
         }
     }
 
     /// Reads any header but that of a picture.
-    fn read_header(&mut self, code: u8, bits: &mut BitReader) -> Result<()> {
-        match code {
+    fn read_header(&mut self, section: &Section) -> Result<()> {
+        let bits = &mut BitReader::new(section.data);
+        match section.code {
             SEQUENCE => {
                 let (sequence, matrices) = Sequence::parse(bits)?;
                 self.sequence = Some(sequence);
@@ -101,6 +121,11 @@ impl Decoder {
                 (5 | 9 | 10, ..) => return Err(Error::Unsupported("scalable video")),
                 _ => {}
             },
+            USER_DATA => {
+                if let Some(precision) = dc_precision(section.data) {
+                    self.mpeg1_dc_precision = precision;
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -357,7 +382,7 @@ impl Decoder {
 impl Format for Decoder {
     fn configure(&mut self, config: &[u8]) -> Result<()> {
         for section in sections(config) {
-            self.read_header(section.code, &mut BitReader::new(section.data))?;
+            self.read_header(&section)?;
         }
         Ok(())
     }
@@ -382,7 +407,11 @@ impl Format for Decoder {
             let read = match (section.code, &mut picture) {
                 (PICTURE, _) => {
                     let header = PictureHeader::parse(&mut bits);
-                    header.map(|header| picture = Some(header))
+                    header.map(|mut header| {
+                        // The extension of MPEG-2 has another one.
+                        header.dc_precision = self.mpeg1_dc_precision;
+                        picture = Some(header);
+                    })
                 }
                 (EXTENSION, Some(header)) if bits.peek(4) == 8 => {
                     bits.skip(4);
@@ -392,7 +421,7 @@ impl Format for Decoder {
                     }
                     read
                 }
-                (code, _) => self.read_header(code, &mut bits),
+                _ => self.read_header(&section),
             };
             result = result.and(read);
         }

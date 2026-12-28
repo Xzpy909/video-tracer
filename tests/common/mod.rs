@@ -73,6 +73,9 @@ pub const STREAMS: &[Stream] = streams! {
     Vc1 "random-3.rcv"
     Vc1 "random-4.rcv"
     Vc1 "random-5.rcv"
+    // I pictures of the second kind.
+    Vc1 "random-2.x8.rcv"
+    Vc1 "random-8.x8.rcv"
     MotionJpeg "frames.mjpeg"
     MotionJpeg "random-0.mjpeg"
     MotionJpeg "random-3.mjpeg"

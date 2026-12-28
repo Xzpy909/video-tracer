@@ -323,7 +323,7 @@ impl Reader<'_, '_> {
         let top = self.top(at);
         let near = |left, above| {
             let dc = i32::from(self.neighbor(at, block, left, above, top).dc);
-            (dc + scale / 2) / scale
+            divide(dc + scale / 2, scale)
         };
         if let Some(directions) = directions {
             let side = match block {
@@ -772,4 +772,26 @@ struct SliceState {
     lengths: Option<(u32, u32)>,
     /// In version 1, the first coefficients of the last block of each plane.
     dc: [i32; 3],
+}
+
+/// Not a real division: negative values are rounded down, and those that need no rounding
+/// become one less, unless the scale is a power of two.
+fn divide(value: i32, scale: i32) -> i32 {
+    let inverse = i64::from(u32::MAX) / i64::from(scale) + 1;
+    ((i64::from(value) * inverse) >> 32) as i32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn division_of_negative_values() {
+        assert_eq!([9, 10, 14].map(|value| divide(value, 10)), [0, 1, 1]);
+        assert_eq!(
+            [-1, -9, -10, -11].map(|value| divide(value, 10)),
+            [-1, -1, -2, -2]
+        );
+        assert_eq!([-1, -8, -9].map(|value| divide(value, 8)), [-1, -1, -2]);
+    }
 }

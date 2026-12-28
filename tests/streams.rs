@@ -103,6 +103,118 @@ fn windows_formats_need_the_container() {
     assert!(difference(&frames[0], &frames[1]) < 12.0);
 }
 
+/// Where the picture of an MPEG-4 packet starts, after all headers.
+fn start_of_picture(packet: &[u8]) -> usize {
+    let start = packet.windows(4).position(|code| code == [0, 0, 1, 0xb6]);
+    start.unwrap()
+}
+
+#[test]
+fn mpeg4_without_headers() {
+    let first = stream("frames.m4v");
+    let all = first.packets();
+    let packets: Vec<_> = all
+        .iter()
+        .map(|packet| &packet[start_of_picture(packet)..])
+        .collect();
+    let mut decoder = Decoder::new(Codec::Mpeg4);
+    assert!(matches!(
+        decoder.decode(packets[0], None),
+        Err(Error::Missing(_))
+    ));
+    decoder.set_size(120, 72);
+    // Some encoders put something else in place of the start code.
+    let other = [b"WV0\xf0", &packets[1][4..]].concat();
+    let mut frames = Vec::new();
+    for (number, &packet) in packets.iter().enumerate() {
+        let packet = if number == 1 { &other } else { packet };
+        decoder.decode(packet, Some(number as i64)).unwrap();
+        frames.extend(std::iter::from_fn(|| decoder.next_frame()));
+    }
+    decoder.flush();
+    frames.extend(std::iter::from_fn(|| decoder.next_frame()));
+    // Nothing tells that there will be B pictures, so the second picture does not wait for
+    // them.
+    let times: Vec<_> = frames.iter().map(|frame| frame.timestamp()).collect();
+    assert_eq!(times[..4], [0, 1, 2, 3].map(Some));
+    frames[1..4].rotate_left(1);
+    assert_checksums(first, &frames);
+}
+
+/// Microsoft's first encoder wrote a wrong size.
+#[test]
+fn mpeg4_with_the_size_of_the_container() {
+    let packet = stream("frames.m4v").packets()[0];
+    for (fourcc, size) in [(b"MP4S", (126, 78)), (b"XVID", (120, 72))] {
+        let mut decoder = Decoder::new(Codec::Mpeg4);
+        decoder.set_size(126, 78);
+        decoder.set_fourcc(*fourcc);
+        decoder.decode(packet, None).unwrap();
+        decoder.flush();
+        let frame = decoder.next_frame().unwrap();
+        assert_eq!((frame.width(), frame.height()), size);
+    }
+}
+
+/// Files from DivX have a B picture in the packet of the picture before, and then an empty
+/// packet in its place. Some programs take the empty ones out.
+#[test]
+fn packed_b_pictures() {
+    let first = stream("interlaced.m4v");
+    let packets = first.packets();
+    let start = start_of_picture(packets[0]);
+    let note = b"\0\0\x01\xb2DivX503b1393p";
+    let key = [&packets[0][..start], note, &packets[0][start..]].concat();
+    // I and P pictures without anything that is coded are only for the time.
+    let empty = &[0, 0, 1, 0xb6, 0x50, 0x40][..];
+    let is_b = |packet: &[u8]| packet[start_of_picture(packet) + 4] >> 6 == 2;
+    let mut packed = vec![key];
+    let mut has_empty = vec![false];
+    for &packet in &packets[1..] {
+        if is_b(packet) {
+            packed.last_mut().unwrap().extend(packet);
+            packed.push(empty.to_vec());
+            has_empty.push(true);
+        } else {
+            packed.push(packet.to_vec());
+            has_empty.push(false);
+        }
+    }
+    assert!(has_empty.contains(&true));
+    let (expected, errors) = decode(first, packed.iter().map(|packet| &packet[..]), 1);
+    assert_eq!(errors, []);
+    assert_eq!(expected.len(), packets.len());
+    let without = packed
+        .iter()
+        .zip(&has_empty)
+        .filter(|(_, is_empty)| !**is_empty);
+    let (frames, errors) = decode(first, without.map(|(packet, _)| &packet[..]), 1);
+    assert_eq!(errors, []);
+    assert!(frames.iter().map(raw).eq(expected.iter().map(raw)));
+}
+
+/// Avid's files have rows above the picture that the container does not count.
+#[test]
+fn motion_jpeg_with_hidden_rows() {
+    let packet = stream("frames.mjpeg").packets()[0];
+    let decode = |fourcc: &[u8; 4], height| {
+        let mut decoder = Decoder::new(Codec::MotionJpeg);
+        decoder.set_size(120, height);
+        decoder.set_fourcc(*fourcc);
+        decoder.decode(packet, None).unwrap();
+        decoder.next_frame().unwrap()
+    };
+    let whole = decode(b"AVRN", 72);
+    let part = decode(b"AVRN", 62);
+    assert_eq!((whole.height(), part.height()), (72, 62));
+    for (plane, hidden) in [(0, 10), (1, 5), (2, 5)] {
+        let rows = whole.rows(plane).unwrap().skip(hidden);
+        assert!(part.rows(plane).unwrap().eq(rows));
+    }
+    assert_eq!(decode(b"MJPG", 62).height(), 72);
+    assert_eq!(decode(b"AVRN", 40).height(), 72);
+}
+
 #[test]
 fn threads_change_nothing() {
     for stream in STREAMS {

@@ -22,7 +22,7 @@ use crate::decoder::Format;
 use crate::error::{Error, Result};
 use crate::frame::{Color, FieldOrder, Frame, FrameInfo, Samples};
 use crate::output::Output;
-use crate::picture::Picture;
+use crate::picture::{Picture, check_size};
 use crate::startcode::sections;
 
 use headers::{Clock, Encoder, Kind, Layer, PictureHeader};
@@ -58,6 +58,10 @@ struct Reference {
 
 pub(crate) struct Decoder {
     threads: usize,
+    /// The size in the container.
+    size: Option<(usize, usize)>,
+    /// Whether the headers of the video may tell another size, which is wrong.
+    has_wrong_size: bool,
     layer: Option<Layer>,
     encoder: Encoder,
     color: Color,
@@ -77,6 +81,8 @@ impl Decoder {
     pub fn new(threads: usize) -> Decoder {
         Decoder {
             threads,
+            size: None,
+            has_wrong_size: false,
             layer: None,
             encoder: Encoder::default(),
             color: Color::default(),
@@ -93,8 +99,14 @@ impl Decoder {
         let bits = &mut BitReader::new(data);
         match code {
             FIRST_LAYER..=LAST_LAYER => {
-                self.layer = Some(Layer::parse(bits)?);
+                let mut layer = Layer::parse(bits)?;
+                if let Some((width, height)) = self.size.filter(|_| self.has_wrong_size) {
+                    check_size(width, height)?;
+                    (layer.width, layer.height) = (width, height);
+                }
+                self.layer = Some(layer);
                 self.clock.frame_time = 0;
+                self.clock.increment_bits = None;
             }
             USER_DATA => self.encoder.read(data),
             GROUP => self.clock.seconds = headers::read_group_time(bits),
@@ -102,6 +114,15 @@ impl Decoder {
             _ => return Ok(()),
         }
         bits.check()
+    }
+
+    /// How many pictures a packet has that are not only copies.
+    fn count_pictures(&self, data: &[u8]) -> usize {
+        let Some(layer) = &self.layer else { return 0 };
+        sections(data)
+            .filter(|section| section.code == PICTURE)
+            .filter(|section| headers::is_coded(section.data, layer, &self.clock))
+            .count()
     }
 
     fn has_low_delay(&self, layer: &Layer) -> bool {
@@ -123,8 +144,11 @@ impl Decoder {
         timestamp: Option<i64>,
         output: &mut Output,
     ) -> Result<()> {
-        let layer = self.layer.clone();
-        let layer = layer.ok_or(Error::Missing("a header of MPEG-4 video"))?;
+        let layer = match (&self.layer, self.size) {
+            (Some(layer), _) => layer.clone(),
+            (None, Some((width, height))) => Layer::without_header(width, height)?,
+            (None, None) => return Err(Error::Missing("a header of MPEG-4 video")),
+        };
         let quirks = self.encoder.quirks(&layer);
         let mut bits = BitReader::new(data);
         let header = PictureHeader::parse(&mut bits, &layer, &mut self.clock, &quirks)?;
@@ -219,8 +243,15 @@ impl Decoder {
 }
 
 impl Format for Decoder {
+    fn set_size(&mut self, width: usize, height: usize) {
+        self.size = Some((width, height));
+    }
+
     fn set_fourcc(&mut self, fourcc: [u8; 4]) {
-        self.encoder.fourcc = Some(fourcc.map(|c| c.to_ascii_uppercase()));
+        let fourcc = fourcc.map(|c| c.to_ascii_uppercase());
+        // Microsoft's encoder always wrote 320x240 at first.
+        self.has_wrong_size = &fourcc == b"MP4S";
+        self.encoder.fourcc = Some(fourcc);
     }
 
     fn configure(&mut self, config: &[u8]) -> Result<()> {
@@ -233,6 +264,16 @@ impl Format for Decoder {
     fn decode(&mut self, data: &[u8], timestamp: Option<i64>, output: &mut Output) -> Result<()> {
         let mut result = Ok(());
         let mut is_first = true;
+        // The format that is called WV1F in AVI files has this in place of the start code, at
+        // least for P pictures.
+        if let Some(data) = data.strip_prefix(b"WV0\xf0") {
+            return self.decode_picture(data, timestamp, output);
+        }
+        // The one that waits should have come out by now if there are several new ones, but
+        // the empty packet for it is missing.
+        if self.encoder.is_packed && !self.waiting.is_empty() && self.count_pictures(data) > 1 {
+            self.finish(output);
+        }
         for section in sections(data) {
             if section.code != PICTURE {
                 if section.code == SEQUENCE {
@@ -243,7 +284,7 @@ impl Format for Decoder {
             }
             if self.encoder.is_packed && (!is_first || !self.waiting.is_empty()) {
                 let layer = self.layer.as_ref();
-                if layer.is_some_and(|layer| headers::is_coded(section.data, layer)) {
+                if layer.is_some_and(|layer| headers::is_coded(section.data, layer, &self.clock)) {
                     self.waiting.push_back(section.data.to_vec());
                 }
                 if !is_first {

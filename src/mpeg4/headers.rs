@@ -36,6 +36,7 @@ pub(super) struct Layer {
     pub low_delay: Option<bool>,
     /// The number of units of time in a second.
     pub resolution: u32,
+    /// 0 if it is not known.
     increment_bits: u32,
     pub is_interlaced: bool,
     pub sprite: Option<Sprite>,
@@ -61,6 +62,31 @@ impl Layer {
 
     pub fn rows(&self) -> usize {
         self.height.div_ceil(16)
+    }
+
+    /// What to expect from a video that has no such header. This was so with the first
+    /// versions of OpenDivX.
+    pub fn without_header(width: usize, height: usize) -> Result<Layer> {
+        check_size(width, height)?;
+        Ok(Layer {
+            object_type: 0,
+            width,
+            height,
+            pixel_aspect: None,
+            low_delay: None,
+            resolution: 1 << 15,
+            // The first picture shows how many there are.
+            increment_bits: 0,
+            is_interlaced: false,
+            sprite: None,
+            quant_bits: 5,
+            matrices: None,
+            has_quarter_pixels: false,
+            estimation_bits: [0; 3],
+            has_packets: false,
+            is_partitioned: false,
+            has_reversible_codes: false,
+        })
     }
 
     pub fn parse(bits: &mut BitReader) -> Result<Layer> {
@@ -310,6 +336,9 @@ pub(super) struct Clock {
     distance: i64,
     /// How long a frame is, or 0 if not known.
     pub frame_time: i64,
+    /// How many bits there are for the time within a second, if that is not what the header
+    /// says.
+    pub increment_bits: Option<u32>,
 }
 
 impl Clock {
@@ -332,7 +361,18 @@ impl Clock {
             return Ok(Distances::default());
         }
         let time = (self.seconds_before + seconds) * resolution + i64::from(increment);
-        let next = self.distance;
+        if self.distance <= 0 && time >= self.last && self.distance + resolution > 0 {
+            // Some encoders forget to tell that a new second began.
+            self.seconds += 1;
+            self.last += resolution;
+            self.distance += resolution;
+        }
+        let mut next = self.distance;
+        if next <= 0 && time < self.last {
+            // The time went back, which some encoders do by mistake. Then this picture is most
+            // likely in the middle.
+            next = 2 * (self.last - time);
+        }
         let this = next - (self.last - time);
         // Pictures of different groups can be next to each other after a jump.
         const WRONG: Error = Error::Invalid("a B picture has an impossible time");
@@ -387,11 +427,11 @@ pub(super) struct PictureHeader {
 
 /// Whether a picture has any contents. Those without only say that nothing
 /// changes.
-pub(super) fn is_coded(data: &[u8], layer: &Layer) -> bool {
+pub(super) fn is_coded(data: &[u8], layer: &Layer, clock: &Clock) -> bool {
     let mut bits = BitReader::new(data);
     bits.skip(2);
     while bits.flag() {}
-    bits.skip(1 + layer.increment_bits + 1);
+    bits.skip(1 + clock.increment_bits.unwrap_or(layer.increment_bits) + 1);
     bits.flag()
 }
 
@@ -411,8 +451,8 @@ impl PictureHeader {
             seconds += 1;
         }
         bits.skip(1);
-        let mut size = layer.increment_bits;
-        if bits.peek(size + 1) & 1 == 0 {
+        let mut size = clock.increment_bits.unwrap_or(layer.increment_bits);
+        if size == 0 || bits.peek(size + 1) & 1 == 0 {
             // Some streams have another size. After it, there are two bits that
             // are 1, and a few that are most often 0.
             let looks_right = |size: &u32| match has_rounding {
@@ -420,6 +460,7 @@ impl PictureHeader {
                 false => bits.peek(size + 5) & 0x1f == 0x18,
             };
             size = (1..16).find(looks_right).unwrap_or(16);
+            clock.increment_bits = Some(size);
         }
         let increment = bits.take(size);
         let distances = clock.advance(kind, seconds, increment, layer);
@@ -723,5 +764,50 @@ mod tests {
         let late = "FFmpeg v0.4.7 / libavcodec build: 4650";
         assert_eq!(read(late), (None, Some(4650), None, false));
         assert_eq!(read("DivX"), (None, None, None, false));
+    }
+
+    /// Goes through pictures with their kind, the seconds that they tell, and the time within
+    /// a second. Returns how far each B picture is from the one before, and the next one.
+    fn distances(pictures: &[(Kind, i64, u32)]) -> Vec<Result<(i32, i32)>> {
+        let mut layer = Layer::without_header(16, 16).unwrap();
+        layer.resolution = 30;
+        let mut clock = Clock::default();
+        let mut found = Vec::new();
+        for &(kind, seconds, increment) in pictures {
+            let distances = clock.advance(kind, seconds, increment, &layer);
+            if kind == Kind::B {
+                found.push(distances.map(|distances| (distances.this, distances.next)));
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn wrong_times() {
+        use Kind::{B, I, P};
+        let right = [
+            (I, 0, 27),
+            (P, 1, 0),
+            (B, 0, 28),
+            (B, 0, 29),
+            (P, 0, 2),
+            (B, 0, 1),
+        ];
+        assert_eq!(distances(&right), [Ok((1, 3)), Ok((2, 3)), Ok((1, 2))]);
+        // The P picture does not tell that there is a new second.
+        let forgotten = [
+            (I, 0, 28),
+            (P, 0, 1),
+            (B, 0, 29),
+            (B, 1, 0),
+            (P, 0, 3),
+            (B, 0, 2),
+        ];
+        assert_eq!(distances(&forgotten), [Ok((1, 3)), Ok((2, 3)), Ok((1, 2))]);
+        // The time goes back.
+        let backward = [(I, 0, 12), (P, 0, 11), (B, 0, 10)];
+        assert_eq!(distances(&backward), [Ok((1, 2))]);
+        let impossible = [(I, 0, 1), (P, 0, 3), (B, 0, 4)];
+        assert!(distances(&impossible)[0].is_err());
     }
 }

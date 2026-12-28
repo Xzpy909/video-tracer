@@ -1,5 +1,6 @@
-//! The second kind of I pictures in WMV2. Each block of 8x8 samples continues the samples next to
-//! it in one of several directions, and then come coefficients for what is different.
+//! The second kind of I pictures in WMV2 and WMV3, which is known as X8. Each block of 8x8
+//! samples continues the samples next to it in one of several directions, and then come
+//! coefficients for what is different.
 
 use std::sync::LazyLock;
 
@@ -80,6 +81,8 @@ pub struct Reader<'a, 'b> {
     picture: &'a mut Picture<u8>,
     quant: i32,
     quant_chroma: i32,
+    /// How much a coefficient gets for each step, and once more.
+    scale: (i32, i32),
     has_filter: bool,
     has_weights: bool,
     /// Which codes there are is told when they are needed for the first time.
@@ -102,6 +105,7 @@ impl<'a, 'b> Reader<'a, 'b> {
         bits: &'a mut BitReader<'b>,
         picture: &'a mut Picture<u8>,
         quant: i32,
+        scale: (i32, i32),
         has_filter: bool,
     ) -> Reader<'a, 'b> {
         let columns = picture.planes[0].width / 8;
@@ -110,6 +114,7 @@ impl<'a, 'b> Reader<'a, 'b> {
             bits,
             picture,
             quant,
+            scale,
             quant_chroma: match quant < 5 {
                 true => quant,
                 false => quant + ((quant + 3) >> 3),
@@ -365,7 +370,7 @@ impl<'a, 'b> Reader<'a, 'b> {
                 at += zeros + 1;
                 let too_many = Error::Invalid("a block has too many coefficients");
                 let &place = scan.get(at).ok_or(too_many)?;
-                let size = 2 * self.quant * (size + 1) + ((self.quant - 1) | 1);
+                let size = self.scale.0 * (size + 1) + self.scale.1;
                 let mut value = if self.bits.flag() { -size } else { size };
                 if has_weights {
                     value = (value * WEIGHTS[at]) >> 8;
