@@ -145,6 +145,28 @@ pub(crate) fn prores_12(block: &mut Block) {
     transform(block, &HOW, |first| ((first + 1) >> 1) as i16);
 }
 
+/// The same results as FFmpeg for VC-3 with 10 bits per sample.
+pub(crate) fn vc3_10(block: &mut Block) {
+    const HOW: Rounding = Rounding {
+        weights: [22725, 21407, 19265, 16384, 12873, 8867, 4520],
+        row_shift: 12,
+        column_shift: 19,
+        column_bias: (1 << 18) / 16384,
+    };
+    transform(block, &HOW, |first| (first << 2) as i16);
+}
+
+/// The same with 12 bits per sample.
+pub(crate) fn vc3_12(block: &mut Block) {
+    const HOW: Rounding = Rounding {
+        weights: [45451, 42813, 38531, 32767, 25746, 17734, 9041],
+        row_shift: 16,
+        column_shift: 17,
+        column_bias: (1 << 16) / 32767,
+    };
+    transform(block, &HOW, |first| ((first + 1) >> 1) as i16);
+}
+
 /// The same results as Xvid. Files made with Xvid look best with it.
 ///
 /// Each row is transformed with weights that already have the first factor for

@@ -1,6 +1,6 @@
 //! The formats, and what containers call them.
 
-use crate::{mpeg2, mpeg4, prores, vc1};
+use crate::{dnxhd, mjpeg, mpeg2, mpeg4, prores, vc1};
 
 /// A video format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -18,6 +18,11 @@ pub enum Codec {
     /// VC-1 (SMPTE 421M), and WMV3 (Windows Media Video 9), which is a part of it.
     /// WMV1 and WMV2 are other formats.
     Vc1,
+    /// Motion JPEG (ITU-T T.81), where every frame is a JPEG image, or two of them for
+    /// the fields.
+    MotionJpeg,
+    /// VC-3 (SMPTE ST 2019-1), known as Avid DNxHD and DNxHR.
+    Dnxhd,
 }
 
 impl Codec {
@@ -37,6 +42,10 @@ impl Codec {
             | b"DXGM" | b"VIDM" | b"M4T3" | b"QMP4" | b"\x04\0\0\0" => Codec::Mpeg4,
             b"APCO" | b"APCS" | b"APCN" | b"APCH" | b"AP4H" | b"AP4X" => Codec::ProRes,
             b"WMV3" | b"WVC1" | b"VC-1" | b"WMVA" | b"WMVP" | b"WVP2" => Codec::Vc1,
+            b"MJPG" | b"JPEG" | b"AVRN" | b"AVDJ" | b"MJPA" | b"DMB1" | b"MJPX" | b"JPGL"
+            | b"MJLS" | b"LJPG" | b"SMJG" | b"JFIF" | b"CJPG" | b"ACDV" | b"QIVG"
+            | b"\x6c\0\0\0" => Codec::MotionJpeg,
+            b"AVDN" | b"AVDH" => Codec::Dnxhd,
             _ => return None,
         })
     }
@@ -46,6 +55,7 @@ impl Codec {
         match id {
             "V_MPEG1" | "V_MPEG2" => Some(Codec::Mpeg2),
             "V_MPEG4/ISO/SP" | "V_MPEG4/ISO/ASP" | "V_MPEG4/ISO/AP" => Some(Codec::Mpeg4),
+            "V_MJPEG" => Some(Codec::MotionJpeg),
             "V_PRORES" => Some(Codec::ProRes),
             _ => None,
         }
@@ -63,6 +73,8 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Mpeg4 => mpeg4::packet_starts(stream),
         Codec::ProRes => prores::packet_starts(stream),
         Codec::Vc1 => vc1::packet_starts(stream),
+        Codec::MotionJpeg => mjpeg::packet_starts(stream),
+        Codec::Dnxhd => dnxhd::packet_starts(stream),
     }
     .into_iter()
     .peekable();

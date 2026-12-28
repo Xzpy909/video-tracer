@@ -21,6 +21,8 @@ fn codec(path: &Path) -> Option<Codec> {
         "m4v" => Codec::Mpeg4,
         "prores" => Codec::ProRes,
         "vc1" => Codec::Vc1,
+        "mjpeg" => Codec::MotionJpeg,
+        "dnxhd" | "dnxhr" => Codec::Dnxhd,
         _ => return None,
     })
 }
