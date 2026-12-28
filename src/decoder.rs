@@ -78,8 +78,8 @@ impl Decoder {
         self.codec
     }
 
-    /// Tells the size of the video in the container. Most formats have it in
-    /// their own headers and ignore this.
+    /// Tells the size of the video in the container. WMV3 needs it, while the other
+    /// formats have it in their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }

@@ -302,17 +302,6 @@ impl Writer {
                 parts.push((SLICE, bits));
             }
         }
-        if std::env::var_os("DBG").is_some() {
-            println!("FEAT {} {:?}", self.number, header.picture);
-            if let Some(second) = &second {
-                println!("FEAT second {:?}", second.picture);
-            }
-            println!(
-                "FEAT parts {:?}",
-                parts.iter().map(|p| p.0).collect::<Vec<_>>()
-            );
-        }
-
         // Finds bits for the macroblocks.
         let filled: Vec<(u8, Cow<[u8]>)> = parts
             .iter()

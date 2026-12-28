@@ -8,6 +8,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/Xzpy909/video-tracer"
 keywords = ["mpeg2", "mpeg4", "vc1", "prores", "decoder"]
 categories = ["multimedia::video"]
+readme = "README.md"
 exclude = [".github", "CLAUDE.md"]
 publish = false
 
