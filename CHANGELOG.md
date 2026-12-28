@@ -15,3 +15,4 @@ For programs that used the repository before:
   panic. `Frame::plane_size` and `Frame::bit_depth` return zeros.
 - WMV2 with a huge size, as from a damaged file, gives an error. It used to end the program,
   because there was not enough memory.
+- DNxHR with 4:2:0 gives an error, as it is not supported. It used to be read as 4:2:2.

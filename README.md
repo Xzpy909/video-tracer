@@ -17,7 +17,7 @@ code for them. There are no encoders.
 | VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform, both kinds of I pictures | Windows Media Image, pictures that change their size |
 | ProRes | From Proxy to 4444 XQ, 10 and 12 bits, transparency, interlaced video | ProRes RAW, which is another format |
 | Motion JPEG | Baseline and progressive JPEG with 8 bits, every common arrangement of colors, two fields in a packet | Lossless and hierarchical JPEG, arithmetic coding, 12 bits, JPEG-LS |
-| DNxHD and DNxHR (VC-3) | All kinds from the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:4:4 that switches between RGB and YCbCr within a frame, as both real files with 4:4:4 that were found do; 4:4:4 with 8 bits; transparency is ignored |
+| DNxHD and DNxHR (VC-3) | All kinds from the 2016 edition of the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:2:0; kinds 1300 and 1301, and version 4 of the header, for transparency in the older kinds, which came later; 4:4:4 that switches between RGB and YCbCr within a frame, as both real files with 4:4:4 that were found do; 4:4:4 with 8 bits; transparency is ignored |
 | DV | DV, DVCAM, DVCPRO, DVCPRO50 and DVCPRO HD | Sound, which is ignored |
 | FFV1 | Versions 0 to 3, both ways to store numbers, 8 to 16 bits, gray, YCbCr and RGB, transparency | Version 4, which is still new, less than 8 bits |
 | HuffYUV and FFVHUFF | All versions, also with codes for each frame, 8 to 16 bits, gray, YCbCr and RGB, transparency, interlaced video | HYMT, which is another format |
@@ -196,10 +196,29 @@ The code was written for this project. The standards were not at hand for all of
 FFmpeg's source code served as a guide to how the formats behave, and for VC-1 also the
 decoder in Intel's Media SDK. No code was copied. The constant tables, such as the codes
 of VC-1, have the values that the standards define, but many of these values were taken
-from the tables in FFmpeg. This is also true of DNxHD and H.263. Sorenson Spark has the
-tables of H.263, and what is different there was learned from FFmpeg's source code. The
-tables of Motion JPEG are in ITU-T T.81, and were taken from libjpeg-turbo. Those of DV agree
-with ITU-R BT.1618 and BT.1620.
+from the tables in FFmpeg, and those of Motion JPEG from libjpeg-turbo.
+
+Before version 1.0, the tables were compared with these public documents. All values are the
+same:
+
+| Tables | Document |
+|---|---|
+| MPEG-2, and those that MPEG-1 shares with it | ITU-T H.262 (2000) |
+| H.263, which are also the tables of Sorenson Spark and many of those of MPEG-4 | ITU-T H.263 (2005) |
+| MPEG-4: the codes of coefficients, and the matrix for macroblocks that are not intra | A public draft of the standard from 1997 |
+| VC-1 and WMV3, some of which Microsoft MPEG-4, WMV1 and WMV2 also use | SMPTE ST 421 (2013) |
+| DNxHD and DNxHR | SMPTE ST 2019-1 (2026) |
+| ProRes | SMPTE RDD 36 (2022) |
+| DV and DVCPRO HD | ITU-R BT.1618 and BT.1620 |
+| Motion JPEG | RFC 2435, which prints those of ITU-T T.81 |
+| FFV1 | RFC 9043 |
+| VP3 | The appendix of the Theora specification |
+
+A few tables of MPEG-4 could not be compared, because the final standard, ISO/IEC 14496-2, is
+not free: the reversible codes, the codes for the sizes of first coefficients and how these are
+scaled, the matrix for intra macroblocks, and the three longest codes for the points of
+sprites. They have FFmpeg's values. What is different in Sorenson Spark was learned from
+FFmpeg's source code.
 
 Theora follows its public specification. Where that was not clear, libtheora, which has a BSD
 license, and FFmpeg's source code served as guides. Its few tables are in the specification.
@@ -207,9 +226,9 @@ This specification also has an appendix about VP3 with its tables. What it leave
 the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
-Cinepak and VP6. How they work was learned from FFmpeg's source code, and all of their tables
-have its values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043
-does not describe.
+Cinepak and VP6. How they work was learned from FFmpeg's source code, and all of their own
+tables have its values. The same is true of version 2 of FFV1, which was an experiment that
+RFC 9043 does not describe.
 
 ## License
 
