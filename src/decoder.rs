@@ -6,6 +6,7 @@ use crate::frame::Frame;
 use crate::mpeg2;
 use crate::mpeg4;
 use crate::output::Output;
+use crate::prores;
 
 /// What each format has to do.
 pub(crate) trait Format: Send {
@@ -61,6 +62,7 @@ impl Decoder {
         let format: Box<dyn Format> = match codec {
             Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
             Codec::Mpeg4 => Box::new(mpeg4::Decoder::new(threads)),
+            Codec::ProRes => Box::new(prores::Decoder::new(threads)),
         };
         Decoder {
             format,
@@ -81,8 +83,9 @@ impl Decoder {
     }
 
     /// Tells the four characters that the container has for the format. This is
-    /// optional. Some old MPEG-4 encoders do things in their own way, and at times
-    /// this is the only sign of them.
+    /// optional. For ProRes they tell whether samples have 10 or 12 bits. Some old
+    /// MPEG-4 encoders do things in their own way, and at times this is the only
+    /// sign of them.
     pub fn set_fourcc(&mut self, fourcc: [u8; 4]) {
         self.format.set_fourcc(fourcc);
     }

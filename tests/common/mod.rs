@@ -50,6 +50,15 @@ pub const STREAMS: &[Stream] = streams! {
     Mpeg4 "random-5.m4v"
     Mpeg4 "random-6.m4v"
     Mpeg4 "random-7.m4v"
+    ProRes "422.prores"
+    ProRes "interlaced.prores"
+    ProRes "4444.prores"
+    ProRes "random-0.422.prores"
+    ProRes "random-1.422.prores"
+    ProRes "random-2.422.prores"
+    ProRes "random-0.4444.prores"
+    ProRes "random-1.4444.prores"
+    ProRes "random-2.4444.prores"
 };
 
 /// Decodes packets as an application does. Returns the frames and the errors.

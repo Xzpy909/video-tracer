@@ -82,6 +82,31 @@ fn facts_about_frames() {
 }
 
 #[test]
+fn more_than_8_bits() {
+    let (frames, _) = decode(Codec::ProRes, stream("4444.prores").packets(), 1);
+    let frame = &frames[0];
+    assert_eq!(frame.chroma_format(), ChromaFormat::Yuv444);
+    assert_eq!(frame.plane_count(), 4);
+    assert_eq!((frame.bit_depth(0), frame.bit_depth(3)), (12, 12));
+    assert_eq!(frame.plane_size(3), (120, 72));
+    assert!(frame.rows(0).is_none());
+    // The picture is half transparent everywhere.
+    let row = frame.rows_16(3).unwrap().last().unwrap();
+    assert!(row.iter().all(|&sample| sample.abs_diff(2048) < 16));
+
+    let (frames, _) = decode(Codec::ProRes, stream("interlaced.prores").packets(), 1);
+    assert_eq!(frames[0].interlaced(), Some(FieldOrder::BottomFirst));
+    assert_eq!((frames[0].bit_depth(0), frames[0].bit_depth(3)), (10, 0));
+    // The container can say that it is another kind.
+    let mut decoder = Decoder::new(Codec::ProRes);
+    decoder.set_fourcc(*b"ap4h");
+    decoder
+        .decode(stream("422.prores").packets()[0], None)
+        .unwrap();
+    assert_eq!(decoder.next_frame().unwrap().bit_depth(0), 12);
+}
+
+#[test]
 fn decoding_can_start_again() {
     for stream in STREAMS {
         let packets = stream.packets();

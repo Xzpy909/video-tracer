@@ -3,7 +3,7 @@
 use super::tables::INTRA_MATRIX;
 use crate::bits::BitReader;
 use crate::error::{Error, Result};
-use crate::frame::Color;
+use crate::frame::{Color, reduce};
 use crate::picture::{ChromaFormat, check_size};
 use crate::scan::ZIGZAG;
 
@@ -170,14 +170,6 @@ impl Sequence {
         let (width, height) = self.display_size.unwrap_or(whole);
         Some(reduce(x * height, y * width))
     }
-}
-
-fn reduce(a: u32, b: u32) -> (u32, u32) {
-    let (mut x, mut y) = (a, b);
-    while y > 0 {
-        (x, y) = (y, x % y);
-    }
-    (a / x.max(1), b / x.max(1))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

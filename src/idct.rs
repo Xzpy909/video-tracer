@@ -100,6 +100,29 @@ pub(crate) fn simple(block: &mut Block) {
     transform(block, &HOW, |first| (first << 3) as i16);
 }
 
+/// The same results as FFmpeg for ProRes with 10 bits per sample. The transform
+/// is 0 for gray, so half of the largest sample is added.
+pub(crate) fn prores_10(block: &mut Block) {
+    const HOW: Rounding = Rounding {
+        weights: [22725, 21407, 19265, 16384, 12873, 8867, 4520],
+        row_shift: 15,
+        column_shift: 18,
+        column_bias: (1 << 13) + (1 << 17) / 16384,
+    };
+    transform(block, &HOW, |first| ((first + 1) >> 1) as i16);
+}
+
+/// The same with 12 bits per sample.
+pub(crate) fn prores_12(block: &mut Block) {
+    const HOW: Rounding = Rounding {
+        weights: [45451, 42813, 38531, 32767, 25746, 17734, 9041],
+        row_shift: 16,
+        column_shift: 17,
+        column_bias: (1 << 13) + (1 << 16) / 32767,
+    };
+    transform(block, &HOW, |first| ((first + 1) >> 1) as i16);
+}
+
 /// The same results as Xvid. Files made with Xvid look best with it.
 ///
 /// Each row is transformed with weights that already have the first factor for

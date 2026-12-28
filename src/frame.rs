@@ -77,6 +77,15 @@ impl FrameInfo {
     }
 }
 
+/// Makes both numbers of a ratio as small as possible.
+pub(crate) fn reduce(a: u32, b: u32) -> (u32, u32) {
+    let (mut x, mut y) = (a, b);
+    while y > 0 {
+        (x, y) = (y, x % y);
+    }
+    (a / x.max(1), b / x.max(1))
+}
+
 /// The samples of a frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Samples {

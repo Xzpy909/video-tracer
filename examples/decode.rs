@@ -19,6 +19,7 @@ fn codec(path: &Path) -> Option<Codec> {
     Some(match path.extension()?.to_str()? {
         "m2v" | "m1v" | "mpg2" => Codec::Mpeg2,
         "m4v" => Codec::Mpeg4,
+        "prores" => Codec::ProRes,
         _ => return None,
     })
 }

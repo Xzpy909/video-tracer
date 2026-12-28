@@ -1,6 +1,6 @@
 //! The formats, and what containers call them.
 
-use crate::{mpeg2, mpeg4};
+use crate::{mpeg2, mpeg4, prores};
 
 /// A video format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -12,6 +12,9 @@ pub enum Codec {
     /// MPEG-4 Part 2 (ISO/IEC 14496-2), as DivX from version 4 on, Xvid and many
     /// phones and cameras write it. DivX 3 is another format.
     Mpeg4,
+    /// Apple ProRes (SMPTE RDD 36), from Proxy to 4444 XQ. ProRes RAW is another
+    /// format.
+    ProRes,
 }
 
 impl Codec {
@@ -29,6 +32,7 @@ impl Codec {
             | b"3IV2" | b"BLZ0" | b"UMP4" | b"RMP4" | b"ZMP4" | b"SEDG" | b"DM4V" | b"SMP4"
             | b"HDX4" | b"SIPP" | b"SM4V" | b"PM4V" | b"FFDS" | b"FVFW" | b"DCOD" | b"MVXM"
             | b"DXGM" | b"VIDM" | b"M4T3" | b"QMP4" | b"\x04\0\0\0" => Codec::Mpeg4,
+            b"APCO" | b"APCS" | b"APCN" | b"APCH" | b"AP4H" | b"AP4X" => Codec::ProRes,
             _ => return None,
         })
     }
@@ -38,6 +42,7 @@ impl Codec {
         match id {
             "V_MPEG1" | "V_MPEG2" => Some(Codec::Mpeg2),
             "V_MPEG4/ISO/SP" | "V_MPEG4/ISO/ASP" | "V_MPEG4/ISO/AP" => Some(Codec::Mpeg4),
+            "V_PRORES" => Some(Codec::ProRes),
             _ => None,
         }
     }
@@ -52,6 +57,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
     let mut starts = match codec {
         Codec::Mpeg2 => mpeg2::packet_starts(stream),
         Codec::Mpeg4 => mpeg4::packet_starts(stream),
+        Codec::ProRes => prores::packet_starts(stream),
     }
     .into_iter()
     .peekable();

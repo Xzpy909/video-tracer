@@ -41,6 +41,7 @@ mod mpeg4;
 mod output;
 mod parallel;
 mod picture;
+mod prores;
 #[cfg(test)]
 mod random;
 mod scan;

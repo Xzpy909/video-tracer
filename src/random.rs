@@ -134,16 +134,13 @@ pub(crate) fn compare_with_ffmpeg(
         compare(seed, &frames, &ffmpeg(&path, options));
         fs::remove_file(path).unwrap();
         if let Some(save) = &save {
-            let name = save.join(format!("random-{seed}.{extension}"));
+            let name = format!("random-{seed}.{extension}");
             let checksums = frames
                 .iter()
                 .map(|frame| format!("{:08x}\n", crc32(&raw(frame))));
-            fs::write(
-                name.with_extension(format!("{extension}.crc32")),
-                checksums.collect::<String>(),
-            )
-            .unwrap();
-            fs::write(name, &stream).unwrap();
+            let path = save.join(format!("{name}.crc32"));
+            fs::write(path, checksums.collect::<String>()).unwrap();
+            fs::write(save.join(name), &stream).unwrap();
         }
     });
     fs::remove_dir_all(folder).unwrap();
