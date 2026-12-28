@@ -35,6 +35,7 @@ mod decoder;
 mod dnxhd;
 mod dv;
 mod error;
+mod ffv1;
 mod frame;
 mod idct;
 mod mjpeg;

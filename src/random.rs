@@ -133,6 +133,20 @@ pub(crate) fn compare(
     write: impl Fn(u64) -> Vec<u8> + Sync,
     decode: impl Fn(&[u8]) -> Vec<Frame> + Sync,
 ) {
+    for_each_seed(extension, |seed, path| {
+        let stream = write(seed);
+        fs::write(path, &stream).unwrap();
+        let frames = decode(&stream);
+        (frames, ffmpeg(path, options))
+    });
+}
+
+/// Does something for every stream, and then compares the frames with what they should
+/// be. The stream has to be stored at the given path.
+pub(crate) fn for_each_seed(
+    extension: &str,
+    work: impl Fn(u64, &Path) -> (Vec<Frame>, Vec<u8>) + Sync,
+) {
     let number = |name: &str, default: u64| {
         env::var(name).map_or(default, |value| value.parse().expect("a number"))
     };
@@ -143,20 +157,18 @@ pub(crate) fn compare(
     fs::create_dir_all(&folder).unwrap();
     parallel::for_each(4, seeds.collect(), |seed| {
         let path = folder.join(format!("{seed}.{extension}"));
-        let stream = write(seed);
-        fs::write(&path, &stream).unwrap();
-        let frames = decode(&stream);
-        compare_frames(seed, &frames, &ffmpeg(&path, options));
-        fs::remove_file(path).unwrap();
+        let (frames, expected) = work(seed, &path);
+        compare_frames(seed, &frames, &expected);
         if let Some(save) = &save {
             let name = format!("random-{seed}.{extension}");
             let checksums = frames
                 .iter()
                 .map(|frame| format!("{:08x}\n", crc32(&raw(frame))));
-            let path = save.join(format!("{name}.crc32"));
-            fs::write(path, checksums.collect::<String>()).unwrap();
-            fs::write(save.join(name), &stream).unwrap();
+            let checksums = checksums.collect::<String>();
+            fs::write(save.join(format!("{name}.crc32")), checksums).unwrap();
+            fs::copy(&path, save.join(name)).unwrap();
         }
+        fs::remove_file(path).unwrap();
     });
     fs::remove_dir_all(folder).unwrap();
 }
@@ -285,8 +297,10 @@ pub(crate) fn decode_avi(codec: Codec, file: &[u8]) -> Vec<Frame> {
             b"strf" => {
                 decoder.set_size(number(at + 12), number(at + 16));
                 decoder.set_fourcc(contents[16..20].try_into().unwrap());
-                if size > 40 {
-                    decoder.configure(&contents[40..]).unwrap();
+                // There can be a byte more to make the size even.
+                let end = number(at + 8);
+                if end > 40 {
+                    decoder.configure(&contents[40..end]).unwrap();
                 }
             }
             b"00dc" => {

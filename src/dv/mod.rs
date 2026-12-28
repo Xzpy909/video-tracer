@@ -32,9 +32,7 @@ const MOST_BLOCKS: usize = 8;
 /// Where each frame of a raw stream starts.
 pub(crate) fn packet_starts(stream: &[u8]) -> Vec<usize> {
     // The header at the start of a sequence, if it is the first of a frame.
-    let is_start = |data: &[u8]| {
-        matches!(data, [0x1f, sequence, 0, kind, ..] if sequence >> 4 == 0 && kind & 0x7f == 0x3f)
-    };
+    let is_start = |data: &[u8]| matches!(data, [0x1f, sequence, 0, kind, ..] if sequence >> 4 == 0 && kind & 0x7f == 0x3f);
     let mut starts = Vec::new();
     let mut at = 0;
     while at < stream.len() {
@@ -117,15 +115,17 @@ impl Reader<'_> {
             let Start { bits: start, count } = self.start;
             let left = (end - bits.position()).min((32 - count) as usize) as u32;
             let word = (start << (32 - count)) | (bits.peek(left) << (32 - count - left));
-            let word = word.to_be_bytes();
-            let mut whole = BitReader::new(&word);
+            let bytes = word.to_be_bytes();
+            let mut whole = BitReader::new(&bytes);
             let code = codes.read(&mut whole)?;
             let length = whole.position() as u32;
             if length > count + left {
                 bits.skip(left);
                 let count = count + left;
-                let bits = whole_bits(&word, count);
-                self.start = Start { bits, count };
+                self.start = Start {
+                    bits: word >> (32 - count),
+                    count,
+                };
                 return Ok(());
             }
             bits.skip(length - count);
@@ -161,15 +161,15 @@ impl Reader<'_> {
         }
         let value = u32::from(code >> 1 & 0xff).wrapping_mul(self.steps[self.at]);
         let value = value as i32;
-        let value = if code & 1 != 0 { value.wrapping_neg() } else { value };
+        let value = if code & 1 != 0 {
+            value.wrapping_neg()
+        } else {
+            value
+        };
         let value = value.wrapping_add(1 << 13) >> 14;
         block[usize::from(self.order[self.at])] = value as i16;
         Ok(())
     }
-}
-
-fn whole_bits(word: &[u8; 4], count: u32) -> u32 {
-    u32::from_be_bytes(*word) >> (32 - count)
 }
 
 /// What to multiply coefficients with, for one kind of video.
@@ -187,7 +187,8 @@ impl Steps {
             for weights in weights {
                 for class in 0..4 {
                     for step in tables::HD_STEPS {
-                        tables.push(weights.map(|weight| (step << (class + 9)) * u32::from(weight)));
+                        tables
+                            .push(weights.map(|weight| (step << (class + 9)) * u32::from(weight)));
                     }
                 }
             }
@@ -267,7 +268,11 @@ fn decode_segment(data: &[u8], steps: &Steps, codes: &Vlc) -> Decoded {
             let mut reader = Reader {
                 at: 0,
                 start: Start::default(),
-                order: if has_field_rows { &tables::FIELD_ORDER } else { &ZIGZAG },
+                order: if has_field_rows {
+                    &tables::FIELD_ORDER
+                } else {
+                    &ZIGZAG
+                },
                 steps: steps.find(index, class, quantizer, by_fields),
             };
             let read = reader.read(codes, &mut bits, 8 * size, block);

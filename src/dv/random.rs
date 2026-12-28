@@ -34,7 +34,11 @@ fn write(seed: u64) -> Vec<u8> {
     let mut header = vec![0; 6 * BLOCK];
     let first = if is_50 { 0xbf } else { 0x3f };
     // One of the two halves of a frame with 720 lines.
-    let half = if signal == 0x18 && random.one_in(2) { 0x0c } else { 0 };
+    let half = if signal == 0x18 && random.one_in(2) {
+        0x0c
+    } else {
+        0
+    };
     header[..5].copy_from_slice(&[0x1f, 7 | half, 0, first, application]);
     header[5 * BLOCK..][..3].copy_from_slice(&[0x56, 7, 0]);
     let source = u8::from(is_50) << 5 | signal;
