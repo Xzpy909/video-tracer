@@ -106,7 +106,7 @@ These parts of VC-1 have been written with care, but not checked:
 - another quantizer at all four edges of a picture at once (`DQUANT` 2)
 
 The other formats have been compared on random streams and on some that FFmpeg encoded, but
-hardly on files from cameras or other programs. A few things have no counterpart in
+not on files from cameras or other programs. A few things have no counterpart in
 FFmpeg or differ there, and so they only follow the standards:
 
 - DNxHD with red, green and blue
