@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## 1.0.0 (not released yet)
+## 1.0.0 (2026-12-28)
 
 The first release. One interface decodes MPEG-1, MPEG-2, MPEG-4 Part 2, Microsoft MPEG-4, WMV1,
 WMV2, WMV3 and VC-1, H.263, Sorenson Spark, ProRes, Motion JPEG, DNxHD and DNxHR, DV, FFV1,
