@@ -1,0 +1,75 @@
+//! The formats, and what containers call them.
+
+use crate::mpeg2;
+
+/// A video format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Codec {
+    /// MPEG-2 (ITU-T H.262, ISO/IEC 13818-2) and MPEG-1 (ISO/IEC 11172-2). The
+    /// stream tells which one it is.
+    Mpeg2,
+}
+
+impl Codec {
+    /// Finds the format for the four characters that AVI, MP4 and MOV files have
+    /// for it.
+    pub fn from_fourcc(code: [u8; 4]) -> Option<Codec> {
+        Some(match &code.map(|c| c.to_ascii_uppercase()) {
+            b"MPG1" | b"MPG2" | b"MP1V" | b"MP2V" | b"M1V " | b"M2V1" | b"MPEG" | b"MMES"
+            | b"\x01\0\0\x10" | b"\x02\0\0\x10" => Codec::Mpeg2,
+            // HDV and XDCAM, for each size and frame rate.
+            [b'H', b'D', b'V', _] | [b'X', b'D', b'V' | b'5', _] => Codec::Mpeg2,
+            // IMX
+            [b'M', b'X', b'3' | b'4' | b'5', b'N' | b'P'] => Codec::Mpeg2,
+            _ => return None,
+        })
+    }
+
+    /// Finds the format for the `CodecID` of a track in an MKV file.
+    pub fn from_matroska(id: &str) -> Option<Codec> {
+        match id {
+            "V_MPEG1" | "V_MPEG2" => Some(Codec::Mpeg2),
+            _ => None,
+        }
+    }
+}
+
+/// Splits a raw stream, such as an `.m2v` file, into packets for
+/// [`Decoder::decode`](crate::Decoder::decode). Each has one frame, or one field.
+///
+/// A demuxer for MPEG transport or program streams can use this too, after it
+/// has put together the contents of the packets there.
+pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let mut starts = match codec {
+        Codec::Mpeg2 => mpeg2::packet_starts(stream),
+    }
+    .into_iter()
+    .peekable();
+    std::iter::from_fn(move || {
+        let start = starts.next()?;
+        let end = starts.peek().copied().unwrap_or(stream.len());
+        Some(&stream[start..end])
+    })
+}
+
+/// Groups sections: a packet starts with the first header after a picture.
+/// `is_header` tells what can come before a picture, and `is_picture` what
+/// starts one.
+pub(crate) fn starts_before_pictures(
+    stream: &[u8],
+    is_header: impl Fn(u8) -> bool,
+    is_picture: impl Fn(u8) -> bool,
+) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let mut has_picture = true;
+    for section in crate::startcode::sections(stream) {
+        let is_picture = is_picture(section.code);
+        if has_picture && (is_picture || is_header(section.code)) {
+            starts.push(section.start);
+            has_picture = false;
+        }
+        has_picture |= is_picture;
+    }
+    starts
+}

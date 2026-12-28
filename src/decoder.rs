@@ -1,0 +1,112 @@
+//! The decoder that programs use, which is the same for all formats.
+
+use crate::codec::Codec;
+use crate::error::Result;
+use crate::frame::Frame;
+use crate::mpeg2;
+use crate::output::Output;
+
+/// What each format has to do.
+pub(crate) trait Format: Send {
+    /// Takes the size in the container. Only some formats need it.
+    fn set_size(&mut self, _width: usize, _height: usize) {}
+
+    /// Takes the headers that a container stores apart from the packets.
+    fn configure(&mut self, config: &[u8]) -> Result<()>;
+
+    fn decode(&mut self, data: &[u8], timestamp: Option<i64>, output: &mut Output) -> Result<()>;
+
+    /// Gives out what is not finished yet.
+    fn finish(&mut self, _output: &mut Output) {}
+
+    /// Forgets all frames, but no headers.
+    fn reset(&mut self);
+}
+
+/// Decodes a video.
+///
+/// 1. If the container has headers for the decoder, give them to
+///    [`configure`](Self::configure), and the size to
+///    [`set_size`](Self::set_size).
+/// 2. Give each packet to [`decode`](Self::decode), and take frames with
+///    [`next_frame`](Self::next_frame) until there is none.
+/// 3. At the end, call [`flush`](Self::flush) and take the last frames.
+pub struct Decoder {
+    format: Box<dyn Format>,
+    codec: Codec,
+    output: Output,
+}
+
+impl std::fmt::Debug for Decoder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decoder")
+            .field("codec", &self.codec)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Decoder {
+    /// A decoder that works on the thread that calls it.
+    pub fn new(codec: Codec) -> Decoder {
+        Decoder::with_threads(codec, 1)
+    }
+
+    /// A decoder that uses up to this many threads, with the same result.
+    pub fn with_threads(codec: Codec, threads: usize) -> Decoder {
+        let format: Box<dyn Format> = match codec {
+            Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
+        };
+        Decoder {
+            format,
+            codec,
+            output: Output::default(),
+        }
+    }
+
+    /// The format that it is for.
+    pub fn codec(&self) -> Codec {
+        self.codec
+    }
+
+    /// Tells the size of the video in the container. Most formats have it in
+    /// their own headers and ignore this.
+    pub fn set_size(&mut self, width: usize, height: usize) {
+        self.format.set_size(width, height);
+    }
+
+    /// Takes the headers that a container stores apart from the packets:
+    /// `CodecPrivate` in MKV, `DecoderSpecificInfo` in MP4, or what comes after
+    /// the `BITMAPINFOHEADER` in AVI.
+    pub fn configure(&mut self, config: &[u8]) -> Result<()> {
+        self.format.configure(config)
+    }
+
+    /// Decodes a packet of the container. [`packets`](crate::packets) finds them
+    /// in raw streams.
+    ///
+    /// The frame gets `timestamp`, which can be any number. After an error there
+    /// can still be a frame, with the damaged parts filled in.
+    pub fn decode(&mut self, packet: &[u8], timestamp: Option<i64>) -> Result<()> {
+        self.format.decode(packet, timestamp, &mut self.output)
+    }
+
+    /// The next frame in the order in which they are shown, if it is known
+    /// already.
+    pub fn next_frame(&mut self) -> Option<Frame> {
+        self.output.next()
+    }
+
+    /// Declares the end of the video, so that [`next_frame`](Self::next_frame)
+    /// gives all frames that are left.
+    pub fn flush(&mut self) {
+        self.format.finish(&mut self.output);
+        self.output.finish();
+    }
+
+    /// Prepares for a packet from somewhere else in the same video. It should be
+    /// one with a key frame.
+    pub fn reset(&mut self) {
+        self.format.reset();
+        self.output.clear();
+    }
+}

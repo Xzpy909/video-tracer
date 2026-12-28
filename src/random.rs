@@ -1,0 +1,190 @@
+//! Tools for tests that write streams with random contents. These reach what
+//! encoders hardly ever use.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::{env, fs};
+
+use crate::{Codec, Decoder, Frame, packets, parallel};
+
+/// Random numbers that are the same each time.
+pub(crate) struct Random(u64);
+
+impl Random {
+    pub fn new(seed: u64) -> Random {
+        Random(seed.wrapping_add(1).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1)
+    }
+
+    /// A number from 0 to `end - 1`.
+    pub fn below(&mut self, end: u32) -> u32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32 % end
+    }
+
+    /// Whether something happens that does so once in `n` times.
+    pub fn one_in(&mut self, n: u32) -> bool {
+        self.below(n) == 0
+    }
+
+    /// A number from `-range` to `range`, mostly a small one.
+    pub fn signed(&mut self, range: i32) -> i32 {
+        let range = self.below(range as u32 + 1);
+        self.below(2 * range + 1) as i32 - range as i32
+    }
+}
+
+/// Puts bits together.
+#[derive(Default)]
+pub(crate) struct BitWriter {
+    pub bytes: Vec<u8>,
+    /// How many bits of the last byte are used, or 0 for all.
+    used: u32,
+}
+
+impl BitWriter {
+    pub fn put(&mut self, value: u32, count: u32) {
+        assert!(
+            count == 32 || value < 1 << count,
+            "{value} has more than {count} bits"
+        );
+        for bit in (0..count).rev() {
+            if self.used == 0 {
+                self.bytes.push(0);
+            }
+            *self.bytes.last_mut().unwrap() |= ((value >> bit & 1) << (7 - self.used)) as u8;
+            self.used = (self.used + 1) % 8;
+        }
+    }
+
+    pub fn flag(&mut self, value: bool) {
+        self.put(value.into(), 1);
+    }
+
+    /// Writes the code for a value.
+    pub fn code(&mut self, codes: &[(u32, u8, u16)], value: u16) {
+        let found = codes.iter().find(|code| code.2 == value && code.1 > 0);
+        let &(code, length, _) = found.unwrap_or_else(|| panic!("no code for {value}"));
+        self.put(code, length.into());
+    }
+
+    /// Fills the last byte with zeros.
+    pub fn align(&mut self) {
+        self.used = 0;
+    }
+
+    pub fn start_code(&mut self, code: u8) {
+        self.align();
+        self.bytes.extend([0, 0, 1, code]);
+    }
+}
+
+/// All frames of a stream. Any error is a failure.
+pub(crate) fn decode(codec: Codec, stream: &[u8]) -> Vec<Frame> {
+    let mut decoder = Decoder::new(codec);
+    for (number, packet) in packets(codec, stream).enumerate() {
+        if let Err(error) = decoder.decode(packet, None) {
+            panic!("packet {number}: {error}");
+        }
+    }
+    decoder.flush();
+    std::iter::from_fn(|| decoder.next_frame()).collect()
+}
+
+/// The samples of a frame, with two bytes each if they have more than 8 bits.
+pub(crate) fn raw(frame: &Frame) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for plane in 0..frame.plane_count() {
+        let rows = frame.rows(plane).into_iter().flatten().flatten();
+        bytes.extend(rows);
+        let rows = frame.rows_16(plane).into_iter().flatten().flatten();
+        bytes.extend(rows.flat_map(|sample| sample.to_le_bytes()));
+    }
+    bytes
+}
+
+/// Writes streams with random contents and compares all frames with those of
+/// FFmpeg. `VIDEO_TRACER_SEED` and `VIDEO_TRACER_ROUNDS` choose which streams.
+/// If `VIDEO_TRACER_SAVE` is a folder, they are stored there with the checksums of
+/// their frames.
+pub(crate) fn compare_with_ffmpeg(
+    codec: Codec,
+    extension: &str,
+    options: &[&str],
+    write: impl Fn(u64) -> Vec<u8> + Sync,
+) {
+    let number = |name: &str, default: u64| {
+        env::var(name).map_or(default, |value| value.parse().expect("a number"))
+    };
+    let first = number("VIDEO_TRACER_SEED", 0);
+    let seeds = first..first + number("VIDEO_TRACER_ROUNDS", 300);
+    let save = env::var_os("VIDEO_TRACER_SAVE").map(PathBuf::from);
+    let folder = env::temp_dir().join(format!("video-tracer-{extension}-{}", std::process::id()));
+    fs::create_dir_all(&folder).unwrap();
+    parallel::for_each(4, seeds.collect(), |seed| {
+        let path = folder.join(format!("{seed}.{extension}"));
+        let stream = write(seed);
+        fs::write(&path, &stream).unwrap();
+        let frames = decode(codec, &stream);
+        compare(seed, &frames, &ffmpeg(&path, options));
+        fs::remove_file(path).unwrap();
+        if let Some(save) = &save {
+            let name = save.join(format!("random-{seed}.{extension}"));
+            let checksums = frames
+                .iter()
+                .map(|frame| format!("{:08x}\n", crc32(&raw(frame))));
+            fs::write(
+                name.with_extension(format!("{extension}.crc32")),
+                checksums.collect::<String>(),
+            )
+            .unwrap();
+            fs::write(name, &stream).unwrap();
+        }
+    });
+    fs::remove_dir_all(folder).unwrap();
+}
+
+fn compare(seed: u64, frames: &[Frame], expected: &[u8]) {
+    let mut at = 0;
+    for (number, frame) in frames.iter().enumerate() {
+        let ours = raw(frame);
+        let theirs = expected.get(at..at + ours.len());
+        let theirs = theirs.unwrap_or_else(|| panic!("seed {seed}: FFmpeg has {number} frames"));
+        if let Some(difference) = ours.iter().zip(theirs).position(|(a, b)| a != b) {
+            panic!(
+                "seed {seed}, frame {number} ({}x{}): sample {difference} is {} instead of {}",
+                frame.width(),
+                frame.height(),
+                ours[difference],
+                theirs[difference]
+            );
+        }
+        at += ours.len();
+    }
+    assert_eq!(at, expected.len(), "seed {seed}: FFmpeg has more frames");
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    !data.iter().fold(!0, |crc, &byte| {
+        (0..8).fold(crc ^ u32::from(byte), |crc, _| {
+            (crc >> 1) ^ (0xedb8_8320 & (crc & 1).wrapping_neg())
+        })
+    })
+}
+
+/// Decodes a file with FFmpeg.
+fn ffmpeg(path: &Path, options: &[&str]) -> Vec<u8> {
+    let program = env::var_os("TRACER_FFMPEG").map_or_else(|| "ffmpeg".into(), PathBuf::from);
+    let output = Command::new(program)
+        .args(["-v", "error", "-flags", "bitexact", "-ec", "0"])
+        .args(options)
+        .arg("-i")
+        .arg(path)
+        .args(["-fps_mode", "passthrough", "-f", "rawvideo", "-"])
+        .output()
+        .expect("FFmpeg should be installed");
+    let messages = String::from_utf8_lossy(&output.stderr);
+    assert!(messages.is_empty(), "{messages}");
+    output.stdout
+}
