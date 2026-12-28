@@ -238,6 +238,34 @@ fn timestamps_go_with_their_frames() {
     assert!(frames[0].is_key() && !frames[1].is_key());
 }
 
+/// The times in an AVI file are those of the packets.
+#[test]
+fn decoding_times_go_on_with_b_frames() {
+    let packets = stream("frames.m2v").packets();
+    let mut decoder = stream("frames.m2v").decoder(1);
+    decoder.set_decoding_times(true);
+    // A jump does not change that.
+    decoder.reset();
+    let mut times = Vec::new();
+    for (number, packet) in packets.iter().enumerate() {
+        decoder.decode(packet, Some(number as i64)).unwrap();
+        times.extend(std::iter::from_fn(|| decoder.next_frame()?.timestamp()));
+    }
+    decoder.flush();
+    times.extend(std::iter::from_fn(|| decoder.next_frame()?.timestamp()));
+    assert_eq!(times, Vec::from_iter(0..packets.len() as i64));
+}
+
+/// MKV files leave out the size and `icpf` at the start.
+#[test]
+fn prores_as_in_mkv_files() {
+    let packets = stream("422.prores").packets();
+    let packets = packets.iter().map(|packet| &packet[8..]);
+    let (frames, errors) = decode(stream("422.prores"), packets, 1);
+    assert_eq!(errors, []);
+    assert_checksums(stream("422.prores"), &frames);
+}
+
 #[test]
 fn facts_about_frames() {
     let (frames, _) = decode_all("422.m2v");

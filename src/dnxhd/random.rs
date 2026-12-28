@@ -274,7 +274,7 @@ fn red_green_and_blue() {
         let stream = write(1, &kinds, is_rgb, false);
         decode(Codec::Dnxhd, &stream).remove(0)
     });
-    assert_eq!((luma.color().full_range, rgb.color().matrix), (false, 0));
+    assert_eq!((luma.color().full_range, rgb.color().matrix), (None, 0));
     // The stream has red first, and the frame has green first.
     for (stored, plane) in [(0, 2), (1, 0), (2, 1)] {
         let [a, b] = [(&luma, stored), (&rgb, plane)].map(|(frame, plane)| frame.rows_16(plane));

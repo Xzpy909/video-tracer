@@ -12,12 +12,21 @@ use crate::frame::Frame;
 pub(crate) struct Output {
     waiting: Option<Frame>,
     ready: VecDeque<Frame>,
+    /// Whether timestamps are in the order of the packets, and not in that of the frames.
+    pub has_decoding_times: bool,
 }
 
 impl Output {
     /// Takes a frame that is shown before the one that waits, or video without
     /// any B frames.
-    pub fn show(&mut self, frame: Frame) {
+    pub fn show(&mut self, mut frame: Frame) {
+        if let (true, Some(waiting)) = (self.has_decoding_times, &mut self.waiting)
+            && let (Some(own), Some(other)) =
+                (&mut frame.info.timestamp, &mut waiting.info.timestamp)
+        {
+            // It takes the earlier one, and the frame that waits ends up with the last.
+            std::mem::swap(own, other);
+        }
         self.ready.push_back(frame);
     }
 
@@ -36,6 +45,7 @@ impl Output {
     }
 
     pub fn clear(&mut self) {
-        *self = Output::default();
+        self.waiting = None;
+        self.ready.clear();
     }
 }

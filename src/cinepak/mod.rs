@@ -357,7 +357,7 @@ impl Format for Decoder {
         let mut info = FrameInfo::new(width, height, timestamp);
         info.color = Color {
             matrix: 0,
-            full_range: true,
+            full_range: Some(true),
             ..Color::default()
         };
         info.is_key = is_key;

@@ -280,7 +280,7 @@ pub(super) fn read_color(bits: &mut BitReader) -> Color {
     let object_type = bits.take(4);
     if matches!(object_type, 1 | 2) && bits.flag() {
         bits.skip(3);
-        color.full_range = bits.flag();
+        color.full_range = Some(bits.flag());
         if bits.flag() {
             color.primaries = bits.take(8) as u8;
             color.transfer = bits.take(8) as u8;
