@@ -1,6 +1,9 @@
 //! The formats, and what containers call them.
 
-use crate::{dnxhd, dv, ffv1, h263, huffyuv, mjpeg, mpeg2, mpeg4, msmpeg4, prores, vc1};
+use crate::{
+    cinepak, dnxhd, dv, ffv1, h263, huffyuv, mjpeg, mpeg2, mpeg4, msmpeg4, prores, theora, utvideo,
+    vc1,
+};
 
 /// A video format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -47,6 +50,12 @@ pub enum Codec {
     /// HuffYUV, and FFVHUFF, which FFmpeg made out of it for more kinds of samples. Both
     /// keep every sample as it was.
     HuffYuv,
+    /// Ut Video in all variants, which keeps every sample as it was.
+    UtVideo,
+    /// Cinepak, which many AVI and MOV files of the 1990s have.
+    Cinepak,
+    /// Theora, from Ogg and MKV files. VP3 is an older format, which is similar.
+    Theora,
 }
 
 impl Codec {
@@ -88,6 +97,11 @@ impl Codec {
             | b"DVH4" | b"DVH5" | b"DVH6" | b"AVDV" | b"AVD1" => Codec::Dv,
             b"FFV1" => Codec::Ffv1,
             b"HFYU" | b"FFVH" => Codec::HuffYuv,
+            b"ULRG" | b"ULRA" | b"ULY0" | b"ULY2" | b"ULY4" | b"ULH0" | b"ULH2" | b"ULH4"
+            | b"UQY0" | b"UQY2" | b"UQRG" | b"UQRA" | b"UMY2" | b"UMY4" | b"UMH2" | b"UMH4"
+            | b"UMRG" | b"UMRA" => Codec::UtVideo,
+            b"CVID" => Codec::Cinepak,
+            b"THEO" => Codec::Theora,
             _ => return None,
         })
     }
@@ -101,6 +115,7 @@ impl Codec {
             "V_FFV1" => Some(Codec::Ffv1),
             "V_MJPEG" => Some(Codec::MotionJpeg),
             "V_PRORES" => Some(Codec::ProRes),
+            "V_THEORA" => Some(Codec::Theora),
             _ => None,
         }
     }
@@ -108,8 +123,8 @@ impl Codec {
 
 /// Splits a raw stream, such as an `.m2v` file, into packets for
 /// [`Decoder::decode`](crate::Decoder::decode). Each has one frame, or one field.
-/// FFV1, HuffYUV, WMV1, WMV2, Microsoft MPEG-4 and Sorenson Spark have no raw streams, so
-/// everything is taken for one packet there.
+/// FFV1, HuffYUV, Ut Video, Cinepak, Theora, WMV1, WMV2, Microsoft MPEG-4 and Sorenson Spark
+/// have no raw streams, so everything is taken for one packet there.
 ///
 /// A demuxer for MPEG transport or program streams can use this too, after it
 /// has put together the contents of the packets there.
@@ -128,6 +143,9 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
             msmpeg4::packet_starts(stream)
         }
         Codec::HuffYuv => huffyuv::packet_starts(stream),
+        Codec::UtVideo => utvideo::packet_starts(stream),
+        Codec::Cinepak => cinepak::packet_starts(stream),
+        Codec::Theora => theora::packet_starts(stream),
         Codec::SorensonSpark if stream.is_empty() => Vec::new(),
         Codec::SorensonSpark => vec![0],
     }

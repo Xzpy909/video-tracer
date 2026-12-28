@@ -15,12 +15,13 @@ checksums_from() { # file for FFmpeg, decoder options
     source=$1
     shift
     ffmpeg -nostdin -v error -threads 1 -flags bitexact "$@" -i "$source" \
-        -fps_mode passthrough -f rawvideo - | python3 -c '
+        -fps_mode passthrough ${PLANES:+-pix_fmt "$PLANES"} -f rawvideo - | python3 -c '
 import sys, zlib
 size = int(sys.argv[1])
 while frame := sys.stdin.buffer.read(size):
     print(f"{zlib.crc32(frame):08x}")
-' "$(ffmpeg -nostdin -v error "$@" -i "$source" -frames:v 1 -f rawvideo - | wc -c)" >"$file.crc32"
+' "$(ffmpeg -nostdin -v error "$@" -i "$source" -frames:v 1 \
+        ${PLANES:+-pix_fmt "$PLANES"} -f rawvideo - | wc -c)" >"$file.crc32"
 }
 
 mpeg() { # file, source, encoder options
@@ -87,3 +88,9 @@ FORMAT=avi mpeg frames.wmv2.avi "$small" -frames:v 7 -c:v wmv2 -g 6 -q:v 6 -flag
 FORMAT=avi mpeg frames.spark.avi "$small" -frames:v 7 -c:v flv -g 6 -q:v 3 -flags +mv4
 FORMAT=avi mpeg frames.huffyuv.avi "$small" -frames:v 1 -c:v huffyuv -pred median \
     -pix_fmt yuv422p
+FORMAT=avi mpeg frames.utvideo.avi "$small" -frames:v 2 -c:v utvideo -pred median -slices 3 \
+    -pix_fmt yuv420p
+# Here the planes are green, blue and red.
+FORMAT=avi PLANES=gbrp mpeg frames.cinepak.avi "$small" -frames:v 4 -c:v cinepak -g 3
+FORMAT=avi mpeg frames.theora.avi testsrc2=size=118x70:rate=25 -frames:v 7 -c:v libtheora -g 6 \
+    -q:v 6

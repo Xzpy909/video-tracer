@@ -30,6 +30,7 @@
 //! ```
 
 mod bits;
+mod cinepak;
 mod codec;
 mod decoder;
 mod dnxhd;
@@ -53,6 +54,8 @@ mod prores;
 mod random;
 mod scan;
 mod startcode;
+mod theora;
+mod utvideo;
 #[allow(dead_code)]
 mod vc1;
 mod vlc;

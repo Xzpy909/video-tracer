@@ -21,6 +21,9 @@ code for them. There are no encoders.
 | DV | DV, DVCAM, DVCPRO, DVCPRO50 and DVCPRO HD | Sound, which is ignored |
 | FFV1 | Versions 0 to 3, both ways to store numbers, 8 to 16 bits, gray, YCbCr and RGB, transparency | Version 4, which is still new, less than 8 bits |
 | HuffYUV and FFVHUFF | All versions, also with codes for each frame, 8 to 16 bits, gray, YCbCr and RGB, transparency, interlaced video | HYMT, which is another format |
+| Ut Video | All 18 variants that FFmpeg knows: 8 and 10 bits, YCbCr and RGB, transparency, interlaced video, and the fast ones whose names start with UM | Gradient and median prediction with 10 bits |
+| Theora | Version 3.2, which nearly all files have, with 4:2:0, 4:2:2 and 4:4:4 | Older test versions, and VP3, which is similar |
+| Cinepak | Color, gray and palettes, partial frames, and the variant in games for the Sega Saturn | |
 
 What is not supported is reported as `Error::Unsupported`.
 
@@ -86,8 +89,8 @@ cargo test ffmpeg -- --ignored
 They write streams with random contents, which reach what encoders hardly ever use, and
 compare every sample of every frame. `VIDEO_TRACER_ROUNDS` and `VIDEO_TRACER_SEED` choose
 how many and which ones. For FFV1 and some of HuffYUV, FFmpeg encodes random pictures
-instead, which have to come back exactly. It also encodes videos in every Microsoft format
-that it can write.
+instead, which have to come back exactly. The same is true of some of Ut Video. It also
+encodes videos in every Microsoft format that it can write.
 
 FFmpeg up to version 8.0 has wrong tables for one kind of DNxHR, HQX. A newer one can be
 compared with `VIDEO_TRACER_NEW_FFMPEG=1`.
@@ -126,6 +129,19 @@ are the same. In rare files of version 2 that were made with two passes, FFmpeg 
 checksum of the header for a part of it, and then shows something else than what it encoded.
 This happened in one of 300 random videos, but in none of the test files.
 
+Cinepak, Theora and Ut Video were tried on 135 more files from the same collections, some
+of them more than once, and 126 of them are the same. In eight damaged Cinepak files all
+frames are the same too, but this decoder also reports an error. The last one has a test
+version of Theora.
+
+Theora was also compared with libtheora, the reference decoder, on 4,300 random videos, and
+every sample is the same. FFmpeg differs from both in rare cases:
+
+- coefficients that are too large for 16 bits, where what FFmpeg shows depends on the processor
+- blocks whose only token after the first coefficient stands for zeros up to the end
+
+FFmpeg also refuses videos with a width of less than 18 pixels.
+
 ### What is not verified
 
 No real file had any of these, and most of them were not compared with another decoder at all:
@@ -136,12 +152,17 @@ No real file had any of these, and most of them were not compared with another d
 - the first version of Sorenson Spark, which was only compared on random streams
 - DNxHD with red, green and blue: the two files with it switch to YCbCr within a frame, which
   is not supported
+- the variants of Ut Video whose names start with UM, which were only compared on random
+  streams. Files may fill up their rows in another way than expected here. Of the variants with
+  10 bits, there was only one file
 - H.263 with vectors of any size in PB frames or before a new slice in videos with B
   pictures, and slices in pictures of 704x576
 
 FFmpeg has no counterpart for a few more things, so they only follow the standards:
 
 - which frames of DV and DNxHD are interlaced, and which field comes first
+- interlaced Ut Video: the file does not say which field comes first, so it is always given as
+  the top one
 - tapes of DV with lost parts: these keep what the last frame had there
 - Sorenson Spark with a picture that no other one is predicted from right after the first
   one: FFmpeg leaves it out
@@ -157,9 +178,13 @@ tables of H.263, and what is different there was learned from FFmpeg's source co
 tables of Motion JPEG are in ITU-T T.81, and were taken from libjpeg-turbo. Those of DV agree
 with ITU-R BT.1618 and BT.1620.
 
-There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV and FFVHUFF. How they
-work was learned from FFmpeg's source code, and all of their tables have its values. The
-same is true of version 2 of FFV1, which was an experiment that RFC 9043 does not describe.
+Theora follows its public specification. Where that was not clear, libtheora, which has a BSD
+license, and FFmpeg's source code served as guides. Its few tables are in the specification.
+
+There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video and
+Cinepak. How they work was learned from FFmpeg's source code, and all of their tables have its
+values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043 does not
+describe.
 
 ## License
 
