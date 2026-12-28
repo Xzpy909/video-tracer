@@ -256,6 +256,16 @@ fn decoding_times_go_on_with_b_frames() {
     assert_eq!(times, Vec::from_iter(0..packets.len() as i64));
 }
 
+/// MKV files leave out the size and `icpf` at the start.
+#[test]
+fn prores_as_in_mkv_files() {
+    let packets = stream("422.prores").packets();
+    let packets = packets.iter().map(|packet| &packet[8..]);
+    let (frames, errors) = decode(stream("422.prores"), packets, 1);
+    assert_eq!(errors, []);
+    assert_checksums(stream("422.prores"), &frames);
+}
+
 #[test]
 fn facts_about_frames() {
     let (frames, _) = decode_all("422.m2v");

@@ -243,10 +243,13 @@ impl Decoder {
     }
 
     fn decode_frame(&self, data: &[u8], timestamp: Option<i64>) -> Result<(Frame, Result<()>)> {
-        if data.get(4..8) != Some(MAGIC) {
-            return Err(Error::Invalid("this is no frame of ProRes"));
-        }
-        let (header, mut data) = Header::parse(&data[8..])?;
+        let data = match data {
+            _ if data.get(4..8) == Some(MAGIC) => &data[8..],
+            // MKV files leave out the size and the magic number.
+            [0, 20..=148, 0, 0 | 1, ..] => data,
+            _ => return Err(Error::Invalid("this is no frame of ProRes")),
+        };
+        let (header, mut data) = Header::parse(data)?;
         let is_444 = header.chroma == ChromaFormat::Yuv444;
         let bit_depth = self.bit_depth.unwrap_or(if is_444 { 12 } else { 10 });
         let fields = header.fields();

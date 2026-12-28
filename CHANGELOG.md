@@ -17,5 +17,6 @@ For programs that used the repository before:
   in the order of the packets.
 - `Frame::rows` and `Frame::rows_16` return `None` for planes that do not exist, which was a
   panic. `Frame::plane_size` and `Frame::bit_depth` return zeros.
+- ProRes from MKV files works. They leave out the first eight bytes of each frame.
 - WMV2 with a huge size, as from a damaged file, gives an error. It used to end the program,
   because there was not enough memory.
