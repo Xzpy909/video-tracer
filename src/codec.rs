@@ -63,7 +63,7 @@ impl Codec {
             b"MP4V" | b"FMP4" | b"DIVX" | b"DX50" | b"XVID" | b"XVIX" | b"MP4S" | b"M4S2"
             | b"3IV2" | b"BLZ0" | b"UMP4" | b"RMP4" | b"ZMP4" | b"SEDG" | b"DM4V" | b"SMP4"
             | b"HDX4" | b"SIPP" | b"SM4V" | b"PM4V" | b"FFDS" | b"FVFW" | b"DCOD" | b"MVXM"
-            | b"DXGM" | b"VIDM" | b"M4T3" | b"QMP4" | b"\x04\0\0\0" => Codec::Mpeg4,
+            | b"WV1F" | b"DXGM" | b"VIDM" | b"M4T3" | b"QMP4" | b"\x04\0\0\0" => Codec::Mpeg4,
             b"MPG4" | b"MP41" => Codec::MsMpeg4V1,
             b"MP42" | b"DIV2" => Codec::MsMpeg4V2,
             b"MP43" | b"DIV3" | b"DIV4" | b"DIV5" | b"DIV6" | b"MPG3" | b"DVX3" | b"AP41"

@@ -72,6 +72,9 @@ struct Component {
     blocks: Vec<idct::Block>,
 }
 
+/// Avid's files have 10 rows more in American television, and 16 in European.
+const MOST_HIDDEN_ROWS: usize = 16;
+
 /// An image that is being decoded: a frame or a field.
 struct Image {
     width: usize,
@@ -116,6 +119,9 @@ pub(crate) struct Decoder {
     /// Which field comes first in interlaced video.
     order: FieldOrder,
     has_fourcc: bool,
+    /// Whether the images can have more rows than the container says. The first ones are not
+    /// part of the picture then, but hold what television sends between pictures.
+    has_hidden_rows: bool,
     weights: [Option<[u16; 64]>; 4],
     tables: Tables,
     /// The last frame, for what is lost in the next one.
@@ -129,6 +135,7 @@ impl Decoder {
             height: None,
             order: FieldOrder::TopFirst,
             has_fourcc: false,
+            has_hidden_rows: false,
             weights: [None; 4],
             tables: Tables {
                 dc: [table(tables::DC_LUMA), table(tables::DC_CHROMA), None, None],
@@ -417,7 +424,12 @@ impl Decoder {
             ..Facts::default()
         };
         let is_interlaced = match image_sizes(data) {
-            [Some(first), Some(second)] => first == second && self.are_fields(first.1),
+            [Some(first), Some(second)] => {
+                // With an odd number of rows, the second field has one row less.
+                let is_alike = first.1 == second.1
+                    || first.1 == second.1 + 1 && first.1.div_ceil(16) == second.1.div_ceil(16);
+                first.0 == second.0 && is_alike && self.are_fields(first.1)
+            }
             _ => false,
         };
         // Nobody else may have this frame any more, and then it need not be copied.
@@ -456,12 +468,31 @@ impl Decoder {
         info.is_key = true;
         info.missing_macroblocks = missing;
         info.is_damaged = result.is_err();
+        let shown = self.height.filter(|_| self.has_hidden_rows);
+        if let Some(hidden) = shown.and_then(|shown| height.checked_sub(shown))
+            && (1..=MOST_HIDDEN_ROWS).contains(&hidden)
+        {
+            info.height -= hidden;
+            let samples = Samples::Bytes(Arc::new(without_first(&picture, hidden)));
+            return Ok((Frame { samples, info }, result));
+        }
         let samples = Samples::Bytes(match facts.is_upside_down {
             true => Arc::new(turn(&picture, height)),
             false => picture,
         });
         Ok((Frame { samples, info }, result))
     }
+}
+
+/// Leaves out some rows at the top.
+fn without_first(picture: &Picture<u8>, rows: usize) -> Picture<u8> {
+    let mut picture = picture.clone();
+    for (index, plane) in picture.planes.iter_mut().enumerate() {
+        let rows = rows >> picture.chroma.shifts(index).1;
+        plane.samples.drain(..rows * plane.width);
+        plane.height -= rows;
+    }
+    picture
 }
 
 /// Puts the last row first.
@@ -596,7 +627,9 @@ impl Format for Decoder {
         // The capture cards that made this in AVI files mostly were for American
         // television, which has the bottom field first.
         self.has_fourcc = true;
-        self.order = match &fourcc.map(|c| c.to_ascii_uppercase()) {
+        let fourcc = fourcc.map(|c| c.to_ascii_uppercase());
+        self.has_hidden_rows = matches!(&fourcc, b"AVRN" | b"AVDJ");
+        self.order = match &fourcc {
             b"MJPG" => FieldOrder::BottomFirst,
             _ => FieldOrder::TopFirst,
         };

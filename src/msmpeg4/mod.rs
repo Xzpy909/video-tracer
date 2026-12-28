@@ -9,8 +9,8 @@ mod headers;
 mod macroblocks;
 mod predict;
 #[cfg(test)]
-mod random;
-mod spatial;
+pub(crate) mod random;
+pub(crate) mod spatial;
 mod spatial_tables;
 mod tables;
 mod transform;
@@ -113,7 +113,8 @@ impl Format for Decoder {
         let all = size.map(|size| size.div_ceil(16)).iter().product::<usize>();
         let (count, result) = if header.is_other_kind {
             let quant = header.quant;
-            spatial::Reader::new(&mut bits, &mut picture, quant, has_filter).read()
+            let scale = (2 * quant, (quant - 1) | 1);
+            spatial::Reader::new(&mut bits, &mut picture, quant, scale, has_filter).read()
         } else {
             let mut reader = Reader {
                 version: self.version,

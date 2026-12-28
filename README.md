@@ -14,7 +14,7 @@ code for them. There are no encoders.
 | WMV1 and WMV2 (Windows Media Video 7 and 8) | All that FFmpeg can decode, with both kinds of I pictures in WMV2 | |
 | H.263 | The first version, and most of what later ones added: vectors of any size, overlapped blocks, predicted intra blocks, deblocking, slices, other codes and quantisers, B pictures, any size | Arithmetic coding, other reference pictures, layers, resampling, slices in any order; the second picture of PB frames is left out |
 | Sorenson Spark (FLV1, old Flash videos) | Both versions, any size, pictures that no other one is predicted from | The deblocking that a player may do before it shows a picture |
-| VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform | Windows Media Image, X8 intra pictures, pictures that change their size |
+| VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform, both kinds of I pictures | Windows Media Image, pictures that change their size |
 | ProRes | From Proxy to 4444 XQ, 10 and 12 bits, transparency, interlaced video | ProRes RAW, which is another format |
 | Motion JPEG | Baseline and progressive JPEG with 8 bits, every common arrangement of colors, two fields in a packet | Lossless and hierarchical JPEG, arithmetic coding, 12 bits, JPEG-LS |
 | DNxHD and DNxHR (VC-3) | All kinds from the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:4:4 with 8 bits; transparency is ignored |
@@ -99,35 +99,45 @@ causes a panic:
 cargo test --profile fuzz --test fuzz -- --ignored
 ```
 
+### Real files
+
+All formats were also compared with FFmpeg 6.1 on files from two public collections, those of
+MPlayer and of FFmpeg's own tests. There were about 1,400 files from cameras, discs,
+television, phones and many programs, some of them more than once, with up to 300 packets
+from each. About 1,150 are the same in every sample of every frame. Most of the others are
+damaged, start in the middle of a video or have something that is not supported. The files
+are not in this repository.
+
+For VC-1 and WMV3, 70 files are the same, and some of them are official conformance streams.
+
+Where the results differ on intact files, FFmpeg does something else:
+
+- MPEG-2 with vectors that lead out of the picture: FFmpeg leaves such a block out, and here
+  the edge goes on
+- MPEG-1 with vectors in whole samples: FFmpeg halves them where B pictures skip macroblocks
+- MPEG-1, MPEG-2 and others with coefficients that are too large: what FFmpeg shows depends on
+  the processor
+- MPEG-4 with coefficients that are 0 although the standard forbids it: FFmpeg changes them
+- WMV3 with packets that end exactly at the last bit: FFmpeg loses the last macroblock
+- H.263 with overlapped blocks: FFmpeg predicts some of them from the wrong vectors
+
 ### What is not verified
 
-VC-1 has only been compared on random streams, because there is no free encoder for it and
-the official conformance streams have not been tried. In a few places FFmpeg does
-not follow the standard or lacks something, or there was no other decoder to compare with.
-These parts of VC-1 have been written with care, but not checked:
+No real file had any of these, and most of them were not compared with another decoder at all:
 
-- the direct mode of B pictures between frames and fields, which is only approximate
-- the range mapping of the Advanced profile, and P pictures with range reduction
-- skipped frames
-- another quantizer at all four edges of a picture at once (`DQUANT` 2)
-
-Sorenson Spark has been compared on random streams, on what FFmpeg encodes, and on ten Flash
-videos from the public sample collection of MPlayer. All of those have the second version of
-the format, so the first one has only been compared on random streams.
-
-The other formats have been compared on random streams and on some that FFmpeg encoded, but
-not on files from cameras, phones or other programs. FFmpeg cannot write version 1 of
-Microsoft MPEG-4 or the second kind of I pictures in WMV2, so these have only been compared
-on random streams. A few things have no counterpart in
-FFmpeg or differ there, and so they only follow the standards:
-
-- DNxHD with red, green and blue
-- which frames of DV and DNxHD are interlaced, and which field comes first
-- tapes of DV with lost parts: these keep what the last frame had there
-- H.263 with overlapped blocks: FFmpeg predicts some of them from the wrong vectors, so
-  only streams where that makes no difference were compared
+- VC-1: the direct mode of B pictures between frames and fields, which is only approximate
+- VC-1: the range mapping of the Advanced profile, and range reduction in P pictures
+- VC-1: another quantizer at all four edges of a picture at once (`DQUANT` 2)
+- the first version of Sorenson Spark, which was only compared on random streams
+- DNxHD with red, green and blue: the two files with it switch to YCbCr within a frame, which
+  is not supported
 - H.263 with vectors of any size in PB frames or before a new slice in videos with B
   pictures, and slices in pictures of 704x576
+
+FFmpeg has no counterpart for a few more things, so they only follow the standards:
+
+- which frames of DV and DNxHD are interlaced, and which field comes first
+- tapes of DV with lost parts: these keep what the last frame had there
 - Sorenson Spark with a picture that no other one is predicted from right after the first
   one: FFmpeg leaves it out
 

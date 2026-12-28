@@ -357,6 +357,9 @@ pub(super) struct PictureHeader {
     /// If not, whether it is the one with the same parity.
     pub same_parity: bool,
 
+    /// Whether it is an I picture of the second kind, which has nothing in common with the
+    /// first one. WMV2 has it too.
+    pub is_x8: bool,
     /// `ACPRED`
     pub ac_prediction: Bitplane,
     /// `FIELDTX`
@@ -641,6 +644,7 @@ impl PictureHeader {
             fades: None,
             two_fields: false,
             same_parity: false,
+            is_x8: false,
             ac_prediction: Bitplane::InMacroblocks,
             field_transforms: Bitplane::All(false),
             smooth: Bitplane::All(sequence.overlap && quantizer >= 9),
@@ -669,8 +673,10 @@ impl PictureHeader {
             if sequence.has_sizes && kind != Kind::B && kind != Kind::BI && bits.take(2) != 0 {
                 return Err(Error::Unsupported("pictures of another size"));
             }
-            if sequence.has_x8 && kind.is_intra() && bits.flag() {
-                return Err(Error::Unsupported("X8 intra pictures"));
+            header.is_x8 = sequence.has_x8 && kind.is_intra() && bits.flag();
+            if header.is_x8 {
+                bits.check()?;
+                return Ok(header);
             }
         }
 

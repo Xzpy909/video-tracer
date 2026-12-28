@@ -12,6 +12,7 @@ use super::headers::{FrameHeader, Kind, PictureHeader, Structure};
 use super::{Decoder, ENTRY_POINT, FIELD, FRAME, Reference, SEQUENCE, SLICE};
 use crate::bits::BitReader;
 use crate::decoder::Format;
+use crate::msmpeg4::random::last_macroblock;
 use crate::output::Output;
 use crate::random::{BitWriter, Random, compare, decode};
 use crate::{Codec, Frame};
@@ -47,6 +48,10 @@ struct Writer {
     decoder: Decoder,
     stream: Vec<u8>,
     is_advanced: bool,
+    /// Whether there are I pictures of the second kind.
+    has_x8: bool,
+    /// Whether the last picture that others can be predicted from is one.
+    is_after_x8: bool,
     /// Pictures with half of the contrast are only compared if nothing depends on them.
     has_only_intra: bool,
     number: u32,
@@ -89,6 +94,8 @@ impl Writer {
             decoder: Decoder::new(1),
             stream: Vec::new(),
             is_advanced,
+            has_x8: false,
+            is_after_x8: false,
             has_only_intra: false,
             number: 0,
         }
@@ -131,7 +138,8 @@ impl Writer {
         bits.put(u32::from(is_main), 2);
         bits.put(0, 2 + 3 + 5);
         bits.flag(is_main && !self.has_only_intra && random.one_in(2)); // Loop filter
-        bits.put(0, 2);
+        bits.flag(self.has_x8);
+        bits.put(0, 1);
         bits.flag(!random.one_in(4)); // The exact transform
         bits.flag(!is_main || random.one_in(2)); // Fast chroma
         bits.flag(is_main && random.one_in(2)); // Long vectors
@@ -245,8 +253,16 @@ impl Writer {
     /// Whether FFmpeg can decode it. It leaves out some rare combinations.
     fn is_comparable(&self, header: &Header, first: Option<&Header>) -> bool {
         let frame = &header.frame;
+        // It shows I pictures of the second kind with half of the contrast.
+        if header.picture.is_x8 && frame.is_reduced {
+            return false;
+        }
         let last = self.decoder.references[1].as_ref();
         if last.is_none() && frame.kinds != [Kind::I; 2] {
+            return false;
+        }
+        // It does not forget the vectors of the picture before one of those.
+        if self.is_after_x8 && frame.kinds[0] == Kind::B {
             return false;
         }
         let is_fields = frame.structure == Structure::Fields;
@@ -302,6 +318,15 @@ impl Writer {
                 parts.push((SLICE, bits));
             }
         }
+        if header.picture.kind.is_reference() {
+            self.is_after_x8 = header.picture.is_x8;
+        }
+        if header.picture.is_x8 {
+            let bits = self.x8_picture(&parts[0].1);
+            self.part(FRAME, bits);
+            self.number += 1;
+            return;
+        }
         // Finds bits for the macroblocks.
         let filled: Vec<(u8, Cow<[u8]>)> = parts
             .iter()
@@ -331,6 +356,37 @@ impl Writer {
             self.part(code, bits);
         }
         self.number += 1;
+    }
+
+    /// Finds bits for an I picture of the second kind. When a block goes wrong, it gets others.
+    fn x8_picture(&mut self, header: &BitWriter) -> BitWriter {
+        let references = self.decoder.references.clone();
+        let mut data = header.bytes.clone();
+        let mut start = header.len();
+        for _ in 0..3000 {
+            let mut bits = BitWriter::default();
+            copy(&mut bits, &data, 0..start);
+            while !bits.is_aligned() {
+                bits.flag(self.random.one_in(2));
+            }
+            data = bits.bytes;
+            data.extend((0..20_000).map(|_| self.random.below(256) as u8));
+            USED.set(Some(Vec::new()));
+            let parts = [(FRAME, Cow::from(&data))];
+            let result = self
+                .decoder
+                .decode_frame(&parts, None, &mut Output::default());
+            let used = USED.take().unwrap();
+            if result.is_ok() {
+                let mut bits = BitWriter::default();
+                copy(&mut bits, &data, 0..used[0][0].end);
+                bits.flag(true);
+                return bits;
+            }
+            self.decoder.references = references.clone();
+            start = last_macroblock().max(header.len());
+        }
+        panic!("no picture came out");
     }
 
     fn part(&mut self, code: u8, bits: BitWriter) {
@@ -374,4 +430,15 @@ fn random_vc1_matches_ffmpeg() {
 fn random_wmv3_matches_ffmpeg() {
     let write = |seed| Writer::new(seed, false).write();
     compare("rcv", &[], write, decode_rcv);
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_x8_matches_ffmpeg() {
+    let write = |seed| {
+        let mut writer = Writer::new(seed, false);
+        writer.has_x8 = true;
+        writer.write()
+    };
+    compare("x8.rcv", &[], write, decode_rcv);
 }

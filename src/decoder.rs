@@ -101,8 +101,10 @@ impl Decoder {
     }
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4,
-    /// FFV1 and HuffYUV need it. Motion JPEG uses it to tell fields from frames. The other
-    /// formats have it in their own headers and ignore this.
+    /// FFV1 and HuffYUV need it. So do a few MPEG-4 files that lack headers or have a wrong
+    /// size in them. Motion JPEG uses it to tell fields from frames, and to leave out rows that
+    /// are not part of the picture. The other formats have it in their own headers and ignore
+    /// this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
@@ -110,7 +112,7 @@ impl Decoder {
     /// Tells the four characters that the container has for the format. This is
     /// optional. For ProRes they tell whether samples have 10 or 12 bits. Some old
     /// MPEG-4 encoders do things in their own way, and at times this is the only
-    /// sign of them.
+    /// sign of them. The same is true of Avid's Motion JPEG.
     pub fn set_fourcc(&mut self, fourcc: [u8; 4]) {
         self.format.set_fourcc(fourcc);
     }

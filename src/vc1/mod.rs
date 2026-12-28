@@ -23,6 +23,7 @@ use crate::codec::starts_before_pictures;
 use crate::decoder::Format;
 use crate::error::{Error, Result};
 use crate::frame::{FieldOrder, Frame, FrameInfo, Samples};
+use crate::msmpeg4::spatial;
 use crate::output::Output;
 use crate::parallel;
 use crate::picture::{ChromaFormat, Picture};
@@ -320,6 +321,9 @@ impl Decoder {
         picture: &mut Picture<u8>,
         pieces: Vec<Piece>,
     ) -> (Vec<Macroblock>, usize, Option<Error>) {
+        if pieces[0].header.is_x8 {
+            return decode_x8(sequence, picture, &pieces[0]);
+        }
         let header = pieces[0].header.clone();
         let structure = header.frame.structure;
         let (columns, rows) = (sequence.columns(), sequence.rows(structure));
@@ -453,6 +457,31 @@ impl Decoder {
             false => output.show(frame),
         }
     }
+}
+
+/// Decodes an I picture of the second kind. Returns the same as [`Decoder::decode_field`].
+fn decode_x8(
+    sequence: &Sequence,
+    picture: &mut Picture<u8>,
+    piece: &Piece,
+) -> (Vec<Macroblock>, usize, Option<Error>) {
+    let header = &piece.header;
+    let mut bits = piece.bits.clone();
+    #[cfg(test)]
+    let start = bits.position();
+    let quant = header.quantizer;
+    let gap = if header.has_gap { quant } else { 0 };
+    let scale = (2 * quant + header.half_step, gap);
+    let has_filter = sequence.loop_filter;
+    let mut reader = spatial::Reader::new(&mut bits, picture, quant, scale, has_filter);
+    let (count, result) = reader.read();
+    #[cfg(test)]
+    if random::is_writing() {
+        random::keep_used(std::iter::once(start..bits.position()).collect());
+    }
+    let all = sequence.columns() * sequence.rows(Structure::Progressive);
+    // B pictures find no vectors in it.
+    (vec![Macroblock::default(); all], all - count, result.err())
 }
 
 /// Replaces each sample with one that depends only on it.

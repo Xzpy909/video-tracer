@@ -62,6 +62,11 @@ pub fn start_macroblock(position: usize) {
     START.set(position);
 }
 
+/// Where the last macroblock starts.
+pub fn last_macroblock() -> usize {
+    START.get()
+}
+
 pub fn end_picture(position: usize) {
     END.set(Some(position));
 }
