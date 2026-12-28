@@ -89,21 +89,27 @@ impl Header {
     /// Reads what containers store apart from the frames. Only newer versions have it.
     pub fn from_config(config: &[u8]) -> Result<Header> {
         let transitions = Transitions::default();
-        // The last numbers can reach beyond the end, where zeros are left out. So the
-        // checksum must not get there.
-        let (data, _) = config.split_at(config.len().saturating_sub(4));
-        let mut coder = RangeCoder::new(data, &transitions);
+        let mut coder = RangeCoder::new(config, &transitions);
         let mut states = [EVEN; 32];
         let version = coder.unsigned(&mut states);
+        let has_checksum = config.len() >= 4 && checksum(config) == 0;
         match version {
             0 | 1 => return Err(Error::Invalid("the version")),
-            3 => {}
+            // FFmpeg writes a checksum here too, but does not check it.
+            2 => {}
+            3 if has_checksum => {}
+            3 => return Err(Error::Invalid("the checksum of the header")),
             _ => return Err(Error::Unsupported("this version of FFV1")),
         }
-        if config.len() < 4 || checksum(config) != 0 {
-            return Err(Error::Invalid("the checksum of the header"));
+        if has_checksum {
+            // The last numbers can reach beyond the end, where zeros are left out. So the
+            // checksum must not get there.
+            coder.shorten(config.len() - 4);
         }
-        let revision = coder.unsigned(&mut states);
+        let revision = match version {
+            2 => 0,
+            _ => coder.unsigned(&mut states),
+        };
         let mut header = Header::read_format(&mut coder, &mut states, version, revision)?;
         header.columns = coder.unsigned(&mut states) as usize + 1;
         header.rows = coder.unsigned(&mut states) as usize + 1;
@@ -132,12 +138,14 @@ impl Header {
             }
             contexts.first_states = Some(first_states);
         }
-        header.has_checksums = match coder.unsigned(&mut states) {
-            0 => false,
-            1 => true,
-            _ => return Err(Error::Unsupported("this kind of checksum")),
-        };
-        // It goes on with whether all frames are key frames.
+        if version > 2 {
+            header.has_checksums = match coder.unsigned(&mut states) {
+                0 => false,
+                1 => true,
+                _ => return Err(Error::Unsupported("this kind of checksum")),
+            };
+            // It goes on with whether all frames are key frames.
+        }
         if coder.is_past_end() {
             return Err(Error::UnexpectedEnd);
         }

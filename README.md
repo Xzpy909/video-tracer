@@ -19,7 +19,7 @@ code for them. There are no encoders.
 | Motion JPEG | Baseline and progressive JPEG with 8 bits, every common arrangement of colors, two fields in a packet | Lossless and hierarchical JPEG, arithmetic coding, 12 bits, JPEG-LS |
 | DNxHD and DNxHR (VC-3) | All kinds from the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:4:4 with 8 bits; transparency is ignored |
 | DV | DV, DVCAM, DVCPRO, DVCPRO50 and DVCPRO HD | Sound, which is ignored |
-| FFV1 | Versions 0, 1 and 3, both ways to store numbers, 8 to 16 bits, gray, YCbCr and RGB, transparency | Versions 2 and 4, which were never finished or are still new, less than 8 bits |
+| FFV1 | Versions 0 to 3, both ways to store numbers, 8 to 16 bits, gray, YCbCr and RGB, transparency | Version 4, which is still new, less than 8 bits |
 | HuffYUV and FFVHUFF | All versions, also with codes for each frame, 8 to 16 bits, gray, YCbCr and RGB, transparency, interlaced video | HYMT, which is another format |
 
 What is not supported is reported as `Error::Unsupported`.
@@ -104,7 +104,7 @@ cargo test --profile fuzz --test fuzz -- --ignored
 All formats were also compared with FFmpeg 6.1 on files from two public collections, those of
 MPlayer and of FFmpeg's own tests. There were about 1,400 files from cameras, discs,
 television, phones and many programs, some of them more than once, with up to 300 packets
-from each. About 1,150 are the same in every sample of every frame. Most of the others are
+from each. About 1,220 are the same in every sample of every frame. Most of the others are
 damaged, start in the middle of a video or have something that is not supported. The files
 are not in this repository.
 
@@ -120,6 +120,11 @@ Where the results differ on intact files, FFmpeg does something else:
 - MPEG-4 with coefficients that are 0 although the standard forbids it: FFmpeg changes them
 - WMV3 with packets that end exactly at the last bit: FFmpeg loses the last macroblock
 - H.263 with overlapped blocks: FFmpeg predicts some of them from the wrong vectors
+
+FFV1 has its own set of test files, 384 in all, and 72 of them are of version 2. All of these
+are the same. In rare files of version 2 that were made with two passes, FFmpeg takes the
+checksum of the header for a part of it, and then shows something else than what it encoded.
+This happened in one of 300 random videos, but in none of the test files.
 
 ### What is not verified
 
@@ -153,7 +158,8 @@ tables of Motion JPEG are in ITU-T T.81, and were taken from libjpeg-turbo. Thos
 with ITU-R BT.1618 and BT.1620.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV and FFVHUFF. How they
-work was learned from FFmpeg's source code, and all of their tables have its values.
+work was learned from FFmpeg's source code, and all of their tables have its values. The
+same is true of version 2 of FFV1, which was an experiment that RFC 9043 does not describe.
 
 ## License
 
