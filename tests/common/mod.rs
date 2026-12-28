@@ -166,6 +166,37 @@ pub const STREAMS: &[Stream] = streams! {
     HuffYuv "random-38.encoded.huffyuv.avi"
     HuffYuv "random-47.encoded.huffyuv.avi"
     HuffYuv "random-54.encoded.huffyuv.avi"
+    UtVideo "frames.utvideo.avi"
+    UtVideo "random-2.utvideo.avi"
+    UtVideo "random-6.utvideo.avi"
+    UtVideo "random-11.utvideo.avi"
+    UtVideo "random-13.utvideo.avi"
+    UtVideo "random-14.utvideo.avi"
+    UtVideo "random-20.utvideo.avi"
+    UtVideo "random-25.utvideo.avi"
+    UtVideo "random-26.utvideo.avi"
+    UtVideo "random-30.utvideo.avi"
+    UtVideo "random-31.utvideo.avi"
+    UtVideo "random-41.utvideo.avi"
+    UtVideo "random-42.utvideo.avi"
+    UtVideo "random-2.encoded.utvideo.avi"
+    UtVideo "random-13.encoded.utvideo.avi"
+    UtVideo "random-23.encoded.utvideo.avi"
+    UtVideo "random-50.encoded.utvideo.avi"
+    Cinepak "frames.cinepak.avi"
+    Cinepak "random-11.cinepak.avi"
+    Cinepak "random-35.cinepak.avi"
+    Cinepak "random-36.cinepak.avi"
+    Cinepak "random-41.cinepak.avi"
+    Cinepak "random-52.cinepak.avi"
+    Theora "frames.theora.avi"
+    Theora "random-1.theora.avi"
+    Theora "random-7.theora.avi"
+    Theora "random-13.theora.avi"
+    Theora "random-19.theora.avi"
+    Theora "random-20.theora.avi"
+    Theora "random-29.theora.avi"
+    Theora "random-60.theora.avi"
 };
 
 /// These start with a B picture, which cannot be decoded. It tells that there are more of
@@ -208,8 +239,8 @@ impl Stream {
         self.name.ends_with(".rcv")
     }
 
-    /// FFV1, HuffYUV, WMV1, WMV2, Microsoft MPEG-4 and Sorenson Spark have no raw streams
-    /// either, and Motion JPEG needs the size of the frame if there are fields.
+    /// FFV1, HuffYUV, Ut Video, Cinepak, Theora, WMV1, WMV2, Microsoft MPEG-4 and Sorenson
+    /// Spark have no raw streams either, and Motion JPEG needs the size of the frame if there are fields.
     fn is_avi(&self) -> bool {
         self.name.ends_with(".avi")
     }

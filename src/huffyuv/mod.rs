@@ -4,7 +4,7 @@
 //! Every sample is expected to be like those next to it, and the difference has a code
 //! that is shorter the more often it occurs.
 
-mod codes;
+pub(crate) mod codes;
 #[cfg(test)]
 mod random;
 mod rows;

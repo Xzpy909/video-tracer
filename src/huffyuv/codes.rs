@@ -1,4 +1,5 @@
-//! Codes with different lengths. Unlike in other formats, the files bring their own.
+//! Codes with different lengths. Unlike in other formats, the files bring their own. Ut Video
+//! uses this too.
 
 use crate::bits::BitReader;
 use crate::error::{Error, Result};
@@ -67,7 +68,7 @@ impl Codes {
     }
 
     /// The codes have to be complete, so that everything starts with one of them.
-    fn new(codes: impl Iterator<Item = (u32, u8, u16)>) -> Codes {
+    pub fn new(codes: impl Iterator<Item = (u32, u8, u16)>) -> Codes {
         let mut all: Vec<Code> = codes
             .map(|(code, length, value)| Code {
                 bits: code << (32 - u32::from(length)),

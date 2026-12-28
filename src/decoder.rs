@@ -1,5 +1,6 @@
 //! The decoder that programs use, which is the same for all formats.
 
+use crate::cinepak;
 use crate::codec::Codec;
 use crate::dnxhd;
 use crate::dv;
@@ -14,6 +15,8 @@ use crate::mpeg4;
 use crate::msmpeg4::{self, Version};
 use crate::output::Output;
 use crate::prores;
+use crate::theora;
+use crate::utvideo;
 use crate::vc1;
 
 /// What each format has to do.
@@ -71,6 +74,7 @@ impl Decoder {
     /// A decoder that uses up to this many threads, with the same result.
     pub fn with_threads(codec: Codec, threads: usize) -> Decoder {
         let format: Box<dyn Format> = match codec {
+            Codec::Cinepak => Box::new(cinepak::Decoder::new()),
             Codec::Dnxhd => Box::new(dnxhd::Decoder::new(threads)),
             Codec::Dv => Box::new(dv::Decoder::new(threads)),
             Codec::Ffv1 => Box::new(ffv1::Decoder::new(threads)),
@@ -86,6 +90,8 @@ impl Decoder {
             Codec::Wmv2 => Box::new(msmpeg4::Decoder::new(Version::Wmv2)),
             Codec::ProRes => Box::new(prores::Decoder::new(threads)),
             Codec::SorensonSpark => Box::new(h263::Decoder::new(Variant::SorensonSpark, threads)),
+            Codec::Theora => Box::new(theora::Decoder::new(threads)),
+            Codec::UtVideo => Box::new(utvideo::Decoder::new(threads)),
             Codec::Vc1 => Box::new(vc1::Decoder::new(threads)),
         };
         Decoder {
@@ -101,10 +107,10 @@ impl Decoder {
     }
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4,
-    /// FFV1 and HuffYUV need it. So do a few MPEG-4 files that lack headers or have a wrong
-    /// size in them. Motion JPEG uses it to tell fields from frames, and to leave out rows that
-    /// are not part of the picture. The other formats have it in their own headers and ignore
-    /// this.
+    /// FFV1, HuffYUV and Ut Video need it. So do a few MPEG-4 files that lack headers or
+    /// have a wrong size in them. Motion JPEG uses it to tell fields from frames, and to
+    /// leave out rows that are not part of the picture. Cinepak takes this one rather than its
+    /// own. The other formats have it in their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
@@ -112,13 +118,15 @@ impl Decoder {
     /// Tells the four characters that the container has for the format. This is
     /// optional. For ProRes they tell whether samples have 10 or 12 bits. Some old
     /// MPEG-4 encoders do things in their own way, and at times this is the only
-    /// sign of them. The same is true of Avid's Motion JPEG.
+    /// sign of them. The same is true of Avid's Motion JPEG. Ut Video needs them, because
+    /// nothing else tells which variant it is.
     pub fn set_fourcc(&mut self, fourcc: [u8; 4]) {
         self.format.set_fourcc(fourcc);
     }
 
     /// Tells the number of bits per pixel that the container has: `biBitCount` in AVI.
-    /// Only old HuffYUV files need this, where it also tells how samples are predicted.
+    /// Old HuffYUV files need this, where it also tells how samples are predicted. So does
+    /// Cinepak if the video has a palette: then it is 8.
     pub fn set_bits_per_pixel(&mut self, bits: u16) {
         self.format.set_bits_per_pixel(bits);
     }
@@ -126,6 +134,12 @@ impl Decoder {
     /// Takes the headers that a container stores apart from the packets:
     /// `CodecPrivate` in MKV, `DecoderSpecificInfo` in MP4, or what comes after
     /// the `BITMAPINFOHEADER` in AVI.
+    ///
+    /// For Cinepak with a palette this is the palette, as AVI has it: four bytes for each
+    /// color, which are blue, green, red and one that is not used. If it changes later, give
+    /// the new one before the next packet. For Theora these are the three headers, either as
+    /// in MKV or each one after its size in two bytes. They can also go to
+    /// [`decode`](Self::decode) one by one, as Ogg has them.
     pub fn configure(&mut self, config: &[u8]) -> Result<()> {
         self.format.configure(config)
     }

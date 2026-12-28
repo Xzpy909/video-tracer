@@ -451,3 +451,99 @@ fn damaged_streams_do_not_panic() {
         }
     }
 }
+
+/// MKV and MP4 have the headers of Theora in one piece, and Ogg has them as packets.
+#[test]
+fn theora_headers_can_be_packets() {
+    let stream = stream("frames.theora.avi");
+    let (expected, _) = decode(stream, stream.packets(), 1);
+    let config = stream.config();
+    // This file has the size of each header before it.
+    let mut headers = Vec::new();
+    let mut rest = config;
+    while let Some((size, others)) = rest.split_first_chunk() {
+        let (header, others) = others.split_at(u16::from_be_bytes(*size).into());
+        headers.push(header);
+        rest = others;
+    }
+    assert_eq!(headers.len(), 3);
+    let mut decoder = Decoder::new(Codec::Theora);
+    let packets = stream.packets();
+    let without_headers = decoder.decode(packets[0], None);
+    assert!(matches!(without_headers, Err(Error::Missing(_))));
+    for header in &headers {
+        decoder.decode(header, None).unwrap();
+        assert!(decoder.next_frame().is_none());
+    }
+    let without_key_frame = decoder.decode(packets[1], None);
+    assert!(matches!(without_key_frame, Err(Error::Missing(_))));
+    for (packet, expected) in packets.iter().zip(&expected) {
+        decoder.decode(packet, None).unwrap();
+        assert_eq!(raw(&decoder.next_frame().unwrap()), raw(expected));
+    }
+    // The last picture stays for longer.
+    decoder.decode(&[], None).unwrap();
+    assert!(decoder.next_frame().is_none());
+
+    // The way of MKV: sizes as sums of bytes.
+    let mut config = vec![2];
+    for header in &headers[..2] {
+        config.resize(config.len() + header.len() / 255, 255);
+        config.push((header.len() % 255) as u8);
+    }
+    config.extend(headers.concat());
+    let mut decoder = Decoder::new(Codec::Theora);
+    decoder.configure(&config).unwrap();
+    decoder.decode(packets[0], None).unwrap();
+    assert_eq!(raw(&decoder.next_frame().unwrap()), raw(&expected[0]));
+}
+
+#[test]
+fn cinepak_with_a_palette() {
+    let stream = stream("random-41.cinepak.avi");
+    let packet = stream.packets()[0];
+    let (frames, _) = decode(stream, [packet], 1);
+    let frame = &frames[0];
+    // Green, blue and red.
+    assert_eq!((frame.plane_count(), frame.color().matrix), (3, 0));
+    assert_eq!(frame.chroma_format(), ChromaFormat::Yuv444);
+
+    let mut decoder = Decoder::new(Codec::Cinepak);
+    decoder.set_bits_per_pixel(8);
+    let without_palette = decoder.decode(packet, None);
+    assert!(matches!(without_palette, Err(Error::Missing(_))));
+    // The palette can change at any time.
+    for color in [[10, 20, 30, 0], [40, 50, 60, 0]] {
+        decoder.configure(&color.repeat(256)).unwrap();
+        decoder.decode(packet, None).unwrap();
+        let frame = decoder.next_frame().unwrap();
+        for (plane, place) in [(0, 1), (1, 0), (2, 2)] {
+            let mut samples = frame.rows(plane).unwrap().flatten();
+            assert!(samples.all(|&sample| sample == color[place]));
+        }
+    }
+}
+
+#[test]
+fn facts_from_ut_video() {
+    let (frames, _) = decode_all("random-14.utvideo.avi");
+    let frame = &frames[0];
+    // Green, blue, red and how opaque it is.
+    assert_eq!((frame.plane_count(), frame.color().matrix), (4, 0));
+    assert_eq!((frame.bit_depth(0), frame.bit_depth(3)), (10, 10));
+    let (frames, _) = decode_all("random-31.utvideo.avi");
+    assert!(frames[0].interlaced().is_some());
+
+    let stream = stream("frames.utvideo.avi");
+    let mut decoder = Decoder::new(Codec::UtVideo);
+    decoder.configure(stream.config()).unwrap();
+    decoder.set_size(120, 72);
+    let without_variant = decoder.decode(stream.packets()[0], None);
+    assert!(matches!(without_variant, Err(Error::Missing(_))));
+    decoder.set_fourcc(*b"ULY0");
+    decoder.decode(stream.packets()[0], None).unwrap();
+    assert!(decoder.next_frame().is_some());
+    decoder.set_fourcc(*b"ULX0");
+    let unknown = decoder.decode(stream.packets()[0], None);
+    assert!(matches!(unknown, Err(Error::Unsupported(_))));
+}
