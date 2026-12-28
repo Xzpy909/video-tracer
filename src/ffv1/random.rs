@@ -5,8 +5,9 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use super::header::checksum;
 use crate::random::{Random, decode_avi, for_each_seed};
-use crate::{Codec, FieldOrder};
+use crate::{Codec, Decoder, FieldOrder};
 
 /// What FFmpeg calls a kind of samples, the number of bits, and the planes with their
 /// shifts.
@@ -209,4 +210,36 @@ fn random_ffv1_matches_ffmpeg() {
         }
         (frames, expected)
     });
+}
+
+/// Headers have a checksum, so other tests with damaged data do not get beyond it.
+#[test]
+fn damaged_headers_do_not_panic() {
+    let file = include_bytes!("../../tests/data/random-4.ffv1.avi");
+    let find = |name: &[u8]| {
+        let at = file.windows(name.len()).position(|w| w == name).unwrap() + name.len() + 4;
+        let size = u32::from_le_bytes(file[at - 4..at].try_into().unwrap());
+        &file[at..at + size as usize]
+    };
+    let format = find(b"strf");
+    let size = u32::from_le_bytes(format[..4].try_into().unwrap());
+    let config = &format[40..size as usize];
+    let packet = find(b"movi00dc");
+    let mut decoded = 0;
+    for seed in 0..500 {
+        let mut random = Random::new(seed);
+        let mut config = config[..config.len() - 4].to_vec();
+        for _ in 0..random.below(4) {
+            let place = random.below(config.len() as u32) as usize;
+            config[place] ^= 1 << random.below(8);
+        }
+        config.extend(checksum(&config).to_be_bytes());
+        let mut decoder = Decoder::new(Codec::Ffv1);
+        decoder.set_size(5, 139);
+        if decoder.configure(&config).is_ok() {
+            decoded += u32::from(decoder.decode(packet, None).is_ok());
+        }
+    }
+    // Some of them have no damage at all.
+    assert!(decoded > 80, "{decoded}");
 }

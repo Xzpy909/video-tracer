@@ -244,7 +244,7 @@ fn decode_segment(data: &[u8], steps: &Steps, codes: &Vlc) -> Decoded {
     let mut rest = Pool::default();
     // After an error nobody knows whose bits come next.
     let mut result = Ok(());
-    for (number, data) in data.chunks_exact(BLOCK).enumerate() {
+    for (number, data) in data.as_chunks::<BLOCK>().0.iter().enumerate() {
         let quantizer = usize::from(data[3] & 15);
         let mut data = &data[4..];
         pool.clear();

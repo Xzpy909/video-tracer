@@ -12,6 +12,10 @@ code for them. There are no encoders.
 | MPEG-4 Part 2 (DivX, Xvid) | Simple and Advanced Simple profile: B frames, quarter samples, global motion compensation, interlaced frames, data partitioning, packed frames in AVI | Other profiles: shapes, static sprites, scalable video, more than 8 bits |
 | VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform | WMV1 and WMV2, which are other formats, Windows Media Image, X8 intra pictures, pictures that change their size |
 | ProRes | From Proxy to 4444 XQ, 10 and 12 bits, transparency, interlaced video | ProRes RAW, which is another format |
+| Motion JPEG | Baseline and progressive JPEG with 8 bits, every common arrangement of colors, two fields in a packet | Lossless and hierarchical JPEG, arithmetic coding, 12 bits, JPEG-LS |
+| DNxHD and DNxHR (VC-3) | All kinds from the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:4:4 with 8 bits; transparency is ignored |
+| DV | DV, DVCAM, DVCPRO, DVCPRO50 and DVCPRO HD | Sound, which is ignored |
+| FFV1 | Versions 0, 1 and 3, both ways to store numbers, 8 to 16 bits, gray, YCbCr and RGB, transparency | Versions 2 and 4, which were never finished or are still new, less than 8 bits |
 
 What is not supported is reported as `Error::Unsupported`.
 
@@ -43,7 +47,7 @@ if let Err(error) = decoder.decode(&packet, Some(time)) {
     eprintln!("{error}");
 }
 while let Some(frame) = decoder.next_frame() {
-    // Rows of 8-bit samples. ProRes has more bits, and `rows_16` for them.
+    // Rows of 8-bit samples. If there are more bits, `rows_16` has them.
     for row in frame.rows(0).into_iter().flatten() {
         // ...
     }
@@ -56,7 +60,7 @@ decoder.flush();
 Frames come out in the order in which they are shown. After a jump to another place in the
 file, call `Decoder::reset` and go on with a key frame.
 
-`packets` splits raw streams (`.m2v`, `.m4v`, `.vc1` and others) into packets. From the
+`packets` splits raw streams (`.m2v`, `.m4v`, `.vc1`, `.dv` and others) into packets. From the
 command line, to a raw file with the planes of each frame:
 
 ```sh
@@ -71,12 +75,16 @@ pictures or random numbers, and the checksums are those of FFmpeg's decoder.
 Larger tests run on request and need FFmpeg:
 
 ```sh
-cargo test matches_ffmpeg -- --ignored
+cargo test ffmpeg -- --ignored
 ```
 
 They write streams with random contents, which reach what encoders hardly ever use, and
 compare every sample of every frame. `VIDEO_TRACER_ROUNDS` and `VIDEO_TRACER_SEED` choose
-how many and which ones.
+how many and which ones. For FFV1, FFmpeg encodes random pictures instead, which have to
+come back exactly.
+
+FFmpeg up to version 8.0 has wrong tables for one kind of DNxHR, HQX. A newer one can be
+compared with `VIDEO_TRACER_NEW_FFMPEG=1`.
 
 `tests/fuzz.rs` decodes damaged streams with overflow checks on, and fails if any of them
 causes a panic:
@@ -97,13 +105,23 @@ These parts of VC-1 have been written with care, but not checked:
 - skipped frames
 - another quantizer at all four edges of a picture at once (`DQUANT` 2)
 
+The other formats have been compared on random streams and on some that FFmpeg encoded, but
+hardly on files from cameras or other programs. A few things have no counterpart in
+FFmpeg or differ there, and so they only follow the standards:
+
+- DNxHD with red, green and blue
+- which frames of DV and DNxHD are interlaced, and which field comes first
+- tapes of DV with lost parts: these keep what the last frame had there
+
 ## Origin
 
 The code was written for this project. The standards were not at hand for all of it, so
 FFmpeg's source code served as a guide to how the formats behave, and for VC-1 also the
 decoder in Intel's Media SDK. No code was copied. The constant tables, such as the codes
 of VC-1, have the values that the standards define, but many of these values were taken
-from the tables in FFmpeg.
+from the tables in FFmpeg. This is also true of DNxHD. The tables of Motion JPEG are in
+ITU-T T.81, and were taken from libjpeg-turbo. Those of DV agree with ITU-R BT.1618 and
+BT.1620.
 
 ## License
 

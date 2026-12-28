@@ -146,7 +146,7 @@ impl Writer {
             if next > 63 || length == 15 || bits.len() + usize::from(length) + 4 > most {
                 continue;
             }
-            let size = u64::from(value >> 1 & 0xff) * u64::from(steps[next]) >> 14;
+            let size = (u64::from(value >> 1 & 0xff) * u64::from(steps[next])) >> 14;
             if size > room {
                 continue;
             }

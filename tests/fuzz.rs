@@ -69,7 +69,7 @@ fn round(stream: &Stream, seed: u64) {
         }
     }
     if random.below(8) == 0 {
-        let mut config = stream.data[..stream.data.len().min(60)].to_vec();
+        let mut config = stream.config().to_vec();
         damage(&mut config, &mut random);
         let _ = decoder.configure(&config);
     }

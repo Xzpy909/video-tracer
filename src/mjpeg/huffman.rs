@@ -56,7 +56,7 @@ mod tests {
 
     #[test]
     fn numbers_of_all_sizes() {
-        let mut bits = BitReader::new(&[0b0_1_00_11_01, 0b1000_0111]);
+        let mut bits = BitReader::new(&[0b0100_1101, 0b1000_0111]);
         assert_eq!(take_number(&mut bits, 0), 0);
         let numbers = [1, 1, 2, 2, 2, 4, 4].map(|size| take_number(&mut bits, size));
         assert_eq!(numbers, [-1, 1, -3, 3, -2, 8, -8]);
