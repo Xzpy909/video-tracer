@@ -3,3 +3,5 @@
 *.m1v binary
 *.m4v binary
 *.prores binary
+*.vc1 binary
+*.rcv binary

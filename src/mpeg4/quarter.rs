@@ -140,7 +140,9 @@ fn with_width<const W: usize>(
     for (line, row) in target.samples.chunks_mut(target.stride).zip(&result[..W]) {
         for (sample, &value) in line.iter_mut().zip(row) {
             *sample = match mode {
-                Mode::Average => ((u16::from(*sample) + u16::from(value) + 1) >> 1) as u8,
+                Mode::Average | Mode::AverageDown => {
+                    ((u16::from(*sample) + u16::from(value) + 1) >> 1) as u8
+                }
                 Mode::Put | Mode::PutDown => value,
             };
         }

@@ -12,6 +12,9 @@ use crate::picture::check_size;
 use crate::scan::ZIGZAG;
 use crate::vlc::Vlc;
 
+/// The largest quantiser for samples of 8 bits.
+const MOST_QUANT: u32 = 31;
+
 /// Global motion compensation: the whole picture is moved, turned or zoomed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Sprite {
@@ -442,7 +445,7 @@ impl PictureHeader {
             Some(sprite) if kind == Kind::S => Some(read_warp(bits, layer, sprite, quirks)?),
             _ => None,
         };
-        let quant = bits.take(layer.quant_bits);
+        let quant = bits.take(layer.quant_bits).min(MOST_QUANT);
         if quant == 0 {
             return Err(Error::Invalid("a picture has the quantiser 0"));
         }
@@ -543,7 +546,7 @@ impl PacketHeader {
         if !(1..count).contains(&first) {
             return Err(Error::Invalid("a packet starts outside of the picture"));
         }
-        let quant = bits.take(layer.quant_bits);
+        let quant = bits.take(layer.quant_bits).min(MOST_QUANT);
         let mut warp = None;
         if bits.flag() {
             // The most important parts of the picture's header again.

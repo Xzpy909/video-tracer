@@ -46,6 +46,8 @@ mod prores;
 mod random;
 mod scan;
 mod startcode;
+#[allow(dead_code)]
+mod vc1;
 mod vlc;
 
 pub use codec::{Codec, packets};

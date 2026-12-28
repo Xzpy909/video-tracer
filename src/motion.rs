@@ -20,11 +20,14 @@ pub(crate) enum Mode {
     PutDown,
     /// Take the mean with what is there.
     Average,
+    /// The same, but round halves down between samples of the other picture.
+    AverageDown,
 }
 
 const PUT: u8 = 0;
 const PUT_DOWN: u8 = 1;
 const AVERAGE: u8 = 2;
+const AVERAGE_DOWN: u8 = 3;
 
 /// Predicts a block of up to 16x16 samples. `x` and `y` are its place in the
 /// reference picture, in halves of a sample.
@@ -34,6 +37,7 @@ pub(crate) fn predict(target: Target, source: View, x: i32, y: i32, mode: Mode) 
         Mode::Put => with_mode::<PUT>(target, source, x, y),
         Mode::PutDown => with_mode::<PUT_DOWN>(target, source, x, y),
         Mode::Average => with_mode::<AVERAGE>(target, source, x, y),
+        Mode::AverageDown => with_mode::<AVERAGE_DOWN>(target, source, x, y),
     }
 }
 
@@ -55,7 +59,7 @@ fn with_width<const MODE: u8, const W: usize>(target: Target, source: View, x: i
     let rows = rows.take(target.height).enumerate();
     let row_at =
         |y: usize, x: usize| -> &[u8; W] { source[y * stride + x..][..W].try_into().unwrap() };
-    let down = u16::from(MODE == PUT_DOWN);
+    let down = u16::from(matches!(MODE, PUT_DOWN | AVERAGE_DOWN));
     for (y, row) in rows {
         let row: &mut [u8; W] = (&mut row[..W]).try_into().unwrap();
         let a = row_at(y, 0);
@@ -82,7 +86,7 @@ fn with_width<const MODE: u8, const W: usize>(target: Target, source: View, x: i
 fn write<const MODE: u8, const W: usize>(row: &mut [u8; W], sample: impl Fn(usize) -> u8) {
     for (i, target) in row.iter_mut().enumerate() {
         *target = match MODE {
-            AVERAGE => ((u16::from(*target) + u16::from(sample(i)) + 1) >> 1) as u8,
+            AVERAGE | AVERAGE_DOWN => ((u16::from(*target) + u16::from(sample(i)) + 1) >> 1) as u8,
             _ => sample(i),
         };
     }

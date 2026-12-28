@@ -94,6 +94,9 @@ pub(crate) enum Lines {
     /// Those of one field too, but above and below the picture there are those at
     /// the edge of the whole frame, so they can come from the other field.
     FieldInFrame(usize),
+    /// All too, but above and below the picture there are the first and the last
+    /// row of each field in turn.
+    Interleaved,
 }
 
 /// A plane, or one of its fields, to predict from.
@@ -106,14 +109,24 @@ pub(crate) struct View<'a> {
     pub stride: usize,
     pub width: usize,
     pub height: usize,
-    /// If samples above and below come from both fields, the height of the frame.
-    frame_height: Option<usize>,
+    edges: Edges,
+}
+
+/// Where samples above and below a [`View`] come from.
+#[derive(Debug, Clone, Copy)]
+enum Edges {
+    /// From its own first and last row.
+    Own,
+    /// From a frame of this height, where it is one of the fields.
+    Frame(usize),
+    /// From its first two and last two rows.
+    Fields,
 }
 
 impl Plane<u8> {
     pub fn view(&self, lines: Lines) -> View<'_> {
         let (first, step) = match lines {
-            Lines::All => (0, 1),
+            Lines::All | Lines::Interleaved => (0, 1),
             Lines::Field(parity) | Lines::FieldInFrame(parity) => (parity * self.width, 2),
         };
         View {
@@ -122,7 +135,11 @@ impl Plane<u8> {
             stride: step * self.width,
             width: self.width,
             height: self.height / step,
-            frame_height: matches!(lines, Lines::FieldInFrame(_)).then_some(self.height),
+            edges: match lines {
+                Lines::All | Lines::Field(_) => Edges::Own,
+                Lines::FieldInFrame(_) => Edges::Frame(self.height),
+                Lines::Interleaved => Edges::Fields,
+            },
         }
     }
 }
@@ -131,13 +148,15 @@ impl<'a> View<'a> {
     /// Leaves out what is to the right of a width, and below a height in rows of
     /// the frame.
     pub fn limit(mut self, width: usize, height: usize) -> View<'a> {
+        // There is always something at the edge, even in pictures without a whole row.
+        let (width, height) = (width.max(1), height.max(1));
         self.width = self.width.min(width);
-        match &mut self.frame_height {
-            Some(frame_height) => {
+        match &mut self.edges {
+            Edges::Frame(frame_height) => {
                 *frame_height = height.min(*frame_height);
                 self.height = *frame_height / 2;
             }
-            None => self.height = self.height.min(height),
+            Edges::Own | Edges::Fields => self.height = self.height.min(height),
         }
         self
     }
@@ -171,13 +190,20 @@ impl<'a> View<'a> {
     #[cold]
     fn block_at_edge(&self, x: i32, y: i32, width: usize, height: usize, room: &mut [u8]) {
         for (row, y) in room.chunks_exact_mut(width).take(height).zip(y..) {
-            let start = match self.frame_height {
-                Some(height) => {
+            let start = match self.edges {
+                Edges::Frame(height) => {
                     let stride = self.stride / 2;
                     let y = 2 * y + (self.first / stride) as i32;
                     y.clamp(0, height as i32 - 1) as usize * stride
                 }
-                None => self.first + y.clamp(0, self.height as i32 - 1) as usize * self.stride,
+                Edges::Own => {
+                    self.first + y.clamp(0, self.height as i32 - 1) as usize * self.stride
+                }
+                Edges::Fields => {
+                    let last = self.height as i32 / 2 - 1;
+                    let y = 2 * (y >> 1).clamp(0, last.max(0)) + (y & 1);
+                    y as usize * self.stride
+                }
             };
             let source = &self.samples[start..][..self.width];
             for (sample, x) in row.iter_mut().zip(x..) {
@@ -215,6 +241,8 @@ mod tests {
             view.limit(3, 5).block(2, 2, 2, 2, &mut room).0[..4],
             [34; 4]
         );
+        let view = picture.planes[1].view(Lines::Interleaved);
+        assert_eq!(view.block(0, -3, 1, 6, &mut room).0, [8, 0, 8, 0, 8, 16]);
         assert!(Picture::new(1 << 20, 1 << 20, ChromaFormat::Yuv420, 3, 0u8).is_err());
     }
 }

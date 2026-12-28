@@ -9,6 +9,10 @@ fn stream(name: &str) -> &'static Stream {
     STREAMS.iter().find(|stream| stream.name == name).unwrap()
 }
 
+fn decode_all(name: &str) -> (Vec<Frame>, Vec<Error>) {
+    decode(stream(name), stream(name).packets(), 1)
+}
+
 /// The samples of a frame, with two bytes each if they have more than 8 bits.
 fn raw(frame: &Frame) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -31,7 +35,7 @@ fn crc32(data: &[u8]) -> u32 {
 #[test]
 fn frames_match_the_reference() {
     for stream in STREAMS {
-        let (frames, errors) = decode(stream.codec, stream.packets(), 1);
+        let (frames, errors) = decode(stream, stream.packets(), 1);
         assert_eq!(errors, [], "{}", stream.name);
         let actual = frames
             .iter()
@@ -45,8 +49,8 @@ fn frames_match_the_reference() {
 #[test]
 fn threads_change_nothing() {
     for stream in STREAMS {
-        let (expected, _) = decode(stream.codec, stream.packets(), 1);
-        let (frames, _) = decode(stream.codec, stream.packets(), 3);
+        let (expected, _) = decode(stream, stream.packets(), 1);
+        let (frames, _) = decode(stream, stream.packets(), 3);
         assert!(frames == expected, "{}", stream.name);
     }
 }
@@ -55,7 +59,7 @@ fn threads_change_nothing() {
 /// they are shown.
 #[test]
 fn timestamps_go_with_their_frames() {
-    let (frames, _) = decode(Codec::Mpeg2, stream("frames.m2v").packets(), 1);
+    let (frames, _) = decode_all("frames.m2v");
     let times: Vec<_> = frames
         .iter()
         .map(|frame| frame.timestamp().unwrap())
@@ -67,7 +71,7 @@ fn timestamps_go_with_their_frames() {
 
 #[test]
 fn facts_about_frames() {
-    let (frames, _) = decode(Codec::Mpeg2, stream("422.m2v").packets(), 1);
+    let (frames, _) = decode_all("422.m2v");
     let frame = &frames[0];
     assert_eq!((frame.width(), frame.height()), (118, 70));
     assert_eq!(frame.chroma_format(), ChromaFormat::Yuv422);
@@ -77,13 +81,13 @@ fn facts_about_frames() {
     assert!(frame.rows_16(0).is_none());
     assert_eq!(frame.interlaced(), None);
 
-    let (frames, _) = decode(Codec::Mpeg2, stream("interlaced.m2v").packets(), 1);
+    let (frames, _) = decode_all("interlaced.m2v");
     assert_eq!(frames[0].interlaced(), Some(FieldOrder::TopFirst));
 }
 
 #[test]
 fn more_than_8_bits() {
-    let (frames, _) = decode(Codec::ProRes, stream("4444.prores").packets(), 1);
+    let (frames, _) = decode_all("4444.prores");
     let frame = &frames[0];
     assert_eq!(frame.chroma_format(), ChromaFormat::Yuv444);
     assert_eq!(frame.plane_count(), 4);
@@ -94,7 +98,7 @@ fn more_than_8_bits() {
     let row = frame.rows_16(3).unwrap().last().unwrap();
     assert!(row.iter().all(|&sample| sample.abs_diff(2048) < 16));
 
-    let (frames, _) = decode(Codec::ProRes, stream("interlaced.prores").packets(), 1);
+    let (frames, _) = decode_all("interlaced.prores");
     assert_eq!(frames[0].interlaced(), Some(FieldOrder::BottomFirst));
     assert_eq!((frames[0].bit_depth(0), frames[0].bit_depth(3)), (10, 0));
     // The container can say that it is another kind.
@@ -110,8 +114,8 @@ fn more_than_8_bits() {
 fn decoding_can_start_again() {
     for stream in STREAMS {
         let packets = stream.packets();
-        let (expected, _) = decode(stream.codec, packets.iter().copied(), 1);
-        let mut decoder = Decoder::new(stream.codec);
+        let (expected, _) = decode(stream, packets.iter().copied(), 1);
+        let mut decoder = stream.decoder(1);
         for packet in &packets[..packets.len() / 2] {
             decoder.decode(packet, None).unwrap();
         }
@@ -131,7 +135,7 @@ fn decoding_can_start_again() {
 #[test]
 fn packed_frames() {
     let packets = stream("frames.m4v").packets();
-    let (expected, _) = decode(Codec::Mpeg4, packets.iter().copied(), 1);
+    let (expected, _) = decode(stream("frames.m4v"), packets.iter().copied(), 1);
     let mut first = b"\0\0\x01\xb2DivX503b1393p".to_vec();
     first.extend(packets[0]);
     let mut packed = vec![first];
@@ -141,7 +145,7 @@ fn packed_frames() {
         // A P picture without any contents.
         packed.push(b"\0\0\x01\xb6\x50\x9f".to_vec());
     }
-    let (frames, errors) = decode(Codec::Mpeg4, packed.iter().map(Vec::as_slice), 1);
+    let (frames, errors) = decode(stream("frames.m4v"), packed.iter().map(Vec::as_slice), 1);
     assert_eq!(errors, []);
     assert_eq!(frames.len(), expected.len());
     let pairs = frames.iter().zip(&expected);
@@ -155,7 +159,7 @@ fn packed_frames() {
 fn missing_things_are_errors() {
     let packets = stream("frames.m2v").packets();
     // Without the sequence header, and then without an I frame.
-    let (frames, errors) = decode(Codec::Mpeg2, packets[1..4].iter().copied(), 1);
+    let (frames, errors) = decode(stream("frames.m2v"), packets[1..4].iter().copied(), 1);
     assert_eq!(frames.len(), 0);
     assert!(
         errors
@@ -185,11 +189,11 @@ fn difference(a: &Frame, b: &Frame) -> f64 {
 #[test]
 fn lost_macroblocks_are_filled_in() {
     let packets = stream("frames.m2v").packets();
-    let (intact, _) = decode(Codec::Mpeg2, packets.iter().copied(), 1);
+    let (intact, _) = decode(stream("frames.m2v"), packets.iter().copied(), 1);
     // The first P frame ends early.
     let mut damaged = packets.clone();
     damaged[1] = &packets[1][..packets[1].len() / 2];
-    let (frames, _) = decode(Codec::Mpeg2, damaged, 1);
+    let (frames, _) = decode(stream("frames.m2v"), damaged, 1);
     assert_eq!(frames.len(), intact.len());
     assert!(frames[3].missing_macroblocks() > 0 && frames[3].is_damaged());
     assert!(difference(&frames[3], &intact[3]) < 12.0);
@@ -218,11 +222,7 @@ fn damaged_streams_do_not_panic() {
                     *byte ^= 1 << random(8);
                 }
             }
-            decode(
-                stream.codec,
-                video_tracer::packets(stream.codec, &damaged),
-                1,
-            );
+            decode(stream, stream.split(&damaged), 1);
         }
     }
 }

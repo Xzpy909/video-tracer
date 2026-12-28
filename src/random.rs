@@ -69,6 +69,11 @@ impl BitWriter {
         self.put(code, length.into());
     }
 
+    /// How many bits there are.
+    pub fn len(&self) -> usize {
+        8 * self.bytes.len() - (8 - self.used as usize) % 8
+    }
+
     pub fn is_aligned(&self) -> bool {
         self.used == 0
     }
@@ -118,6 +123,16 @@ pub(crate) fn compare_with_ffmpeg(
     options: &[&str],
     write: impl Fn(u64) -> Vec<u8> + Sync,
 ) {
+    compare(extension, options, write, |stream| decode(codec, stream));
+}
+
+/// The same with another way to decode the streams.
+pub(crate) fn compare(
+    extension: &str,
+    options: &[&str],
+    write: impl Fn(u64) -> Vec<u8> + Sync,
+    decode: impl Fn(&[u8]) -> Vec<Frame> + Sync,
+) {
     let number = |name: &str, default: u64| {
         env::var(name).map_or(default, |value| value.parse().expect("a number"))
     };
@@ -130,8 +145,8 @@ pub(crate) fn compare_with_ffmpeg(
         let path = folder.join(format!("{seed}.{extension}"));
         let stream = write(seed);
         fs::write(&path, &stream).unwrap();
-        let frames = decode(codec, &stream);
-        compare(seed, &frames, &ffmpeg(&path, options));
+        let frames = decode(&stream);
+        compare_frames(seed, &frames, &ffmpeg(&path, options));
         fs::remove_file(path).unwrap();
         if let Some(save) = &save {
             let name = format!("random-{seed}.{extension}");
@@ -146,7 +161,7 @@ pub(crate) fn compare_with_ffmpeg(
     fs::remove_dir_all(folder).unwrap();
 }
 
-fn compare(seed: u64, frames: &[Frame], expected: &[u8]) {
+fn compare_frames(seed: u64, frames: &[Frame], expected: &[u8]) {
     let mut at = 0;
     for (number, frame) in frames.iter().enumerate() {
         let ours = raw(frame);

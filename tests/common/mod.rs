@@ -59,15 +59,30 @@ pub const STREAMS: &[Stream] = streams! {
     ProRes "random-0.4444.prores"
     ProRes "random-1.4444.prores"
     ProRes "random-2.4444.prores"
+    Vc1 "random-0.vc1"
+    Vc1 "random-1.vc1"
+    Vc1 "random-2.vc1"
+    Vc1 "random-4.vc1"
+    Vc1 "random-8.vc1"
+    Vc1 "random-12.vc1"
+    Vc1 "random-13.vc1"
+    Vc1 "random-15.vc1"
+    Vc1 "random-0.rcv"
+    Vc1 "random-1.rcv"
+    Vc1 "random-2.rcv"
+    Vc1 "random-3.rcv"
+    Vc1 "random-4.rcv"
+    Vc1 "random-5.rcv"
 };
 
 /// Decodes packets as an application does. Returns the frames and the errors.
+#[allow(dead_code)]
 pub fn decode<'a>(
-    codec: Codec,
+    stream: &Stream,
     packets: impl IntoIterator<Item = &'a [u8]>,
     threads: usize,
 ) -> (Vec<Frame>, Vec<Error>) {
-    let mut decoder = Decoder::with_threads(codec, threads);
+    let mut decoder = stream.decoder(threads);
     let mut frames = Vec::new();
     let mut errors = Vec::new();
     for (number, packet) in packets.into_iter().enumerate() {
@@ -81,6 +96,39 @@ pub fn decode<'a>(
 
 impl Stream {
     pub fn packets(&self) -> Vec<&'static [u8]> {
-        packets(self.codec, self.data).collect()
+        self.split(self.data)
+    }
+
+    /// WMV3 has no raw streams, so it is in a simple container: a header of 36 bytes, and
+    /// 8 bytes before each frame.
+    fn is_rcv(&self) -> bool {
+        self.name.ends_with(".rcv")
+    }
+
+    /// The packets of this stream or of a damaged version.
+    pub fn split<'a>(&self, data: &'a [u8]) -> Vec<&'a [u8]> {
+        if !self.is_rcv() {
+            return packets(self.codec, data).collect();
+        }
+        let mut packets = Vec::new();
+        let mut rest = data.get(36..).unwrap_or_default();
+        while let Some((header, frames)) = rest.split_at_checked(8) {
+            let size = u32::from_le_bytes([header[0], header[1], header[2], 0]);
+            let (frame, others) = frames.split_at(frames.len().min(size as usize));
+            packets.push(frame);
+            rest = others;
+        }
+        packets
+    }
+
+    /// A decoder that knows what the container tells.
+    pub fn decoder(&self, threads: usize) -> Decoder {
+        let mut decoder = Decoder::with_threads(self.codec, threads);
+        if self.is_rcv() {
+            let number = |at: usize| u32::from_le_bytes(self.data[at..at + 4].try_into().unwrap());
+            decoder.set_size(number(16) as usize, number(12) as usize);
+            decoder.configure(&self.data[8..12]).unwrap();
+        }
+        decoder
     }
 }

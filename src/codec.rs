@@ -1,6 +1,6 @@
 //! The formats, and what containers call them.
 
-use crate::{mpeg2, mpeg4, prores};
+use crate::{mpeg2, mpeg4, prores, vc1};
 
 /// A video format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -15,6 +15,9 @@ pub enum Codec {
     /// Apple ProRes (SMPTE RDD 36), from Proxy to 4444 XQ. ProRes RAW is another
     /// format.
     ProRes,
+    /// VC-1 (SMPTE 421M), and WMV3 (Windows Media Video 9), which is a part of it.
+    /// WMV1 and WMV2 are other formats.
+    Vc1,
 }
 
 impl Codec {
@@ -33,6 +36,7 @@ impl Codec {
             | b"HDX4" | b"SIPP" | b"SM4V" | b"PM4V" | b"FFDS" | b"FVFW" | b"DCOD" | b"MVXM"
             | b"DXGM" | b"VIDM" | b"M4T3" | b"QMP4" | b"\x04\0\0\0" => Codec::Mpeg4,
             b"APCO" | b"APCS" | b"APCN" | b"APCH" | b"AP4H" | b"AP4X" => Codec::ProRes,
+            b"WMV3" | b"WVC1" | b"VC-1" | b"WMVA" | b"WMVP" | b"WVP2" => Codec::Vc1,
             _ => return None,
         })
     }
@@ -58,6 +62,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Mpeg2 => mpeg2::packet_starts(stream),
         Codec::Mpeg4 => mpeg4::packet_starts(stream),
         Codec::ProRes => prores::packet_starts(stream),
+        Codec::Vc1 => vc1::packet_starts(stream),
     }
     .into_iter()
     .peekable();

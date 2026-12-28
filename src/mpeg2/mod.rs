@@ -247,7 +247,7 @@ impl Decoder {
             first_line = parity;
         }
         // In MPEG-1, slices can go over several rows.
-        let rows_per_band = if sequence.is_mpeg1 { rows } else { 1 };
+        let rows_per_band = if sequence.is_mpeg1 { rows.max(1) } else { 1 };
         let mut chunks: Vec<_> = picture
             .planes
             .iter_mut()

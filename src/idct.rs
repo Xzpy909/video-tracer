@@ -69,6 +69,12 @@ struct Rounding {
 /// that has only its first value.
 #[inline(always)]
 fn transform(block: &mut Block, how: &Rounding, flat_row: impl Fn(i32) -> i16) {
+    transform_rows(block, how, flat_row);
+    transform_columns(block, how);
+}
+
+#[inline(always)]
+fn transform_rows(block: &mut Block, how: &Rounding, flat_row: impl Fn(i32) -> i16) {
     for row in block.as_chunks_mut::<8>().0 {
         if row[1..].iter().all(|&value| value == 0) {
             *row = [flat_row(row[0].into()); 8];
@@ -78,6 +84,10 @@ fn transform(block: &mut Block, how: &Rounding, flat_row: impl Fn(i32) -> i16) {
         let values = transform_8(row.map(i32::from), &how.weights, half);
         *row = values.map(|value| (value >> how.row_shift) as i16);
     }
+}
+
+#[inline(always)]
+fn transform_columns(block: &mut Block, how: &Rounding) {
     let source = *block;
     let bias = how.weights[3] * how.column_bias;
     for x in 0..8 {
@@ -89,15 +99,27 @@ fn transform(block: &mut Block, how: &Rounding, flat_row: impl Fn(i32) -> i16) {
     }
 }
 
+const SIMPLE: Rounding = Rounding {
+    weights: WEIGHTS,
+    row_shift: 11,
+    column_shift: 20,
+    column_bias: (1 << 19) / WEIGHTS[3],
+};
+
 /// The same results as FFmpeg's `simple` transform for 8 bits per sample.
 pub(crate) fn simple(block: &mut Block) {
-    const HOW: Rounding = Rounding {
-        weights: WEIGHTS,
-        row_shift: 11,
-        column_shift: 20,
-        column_bias: (1 << 19) / WEIGHTS[3],
-    };
-    transform(block, &HOW, |first| (first << 3) as i16);
+    simple_rows(block);
+    simple_columns(block);
+}
+
+/// Only the first half of [`simple`]. Some formats have blocks with another height.
+pub(crate) fn simple_rows(block: &mut Block) {
+    transform_rows(block, &SIMPLE, |first| (first << 3) as i16);
+}
+
+/// Only the second half of [`simple`].
+pub(crate) fn simple_columns(block: &mut Block) {
+    transform_columns(block, &SIMPLE);
 }
 
 /// The same results as FFmpeg for ProRes with 10 bits per sample. The transform

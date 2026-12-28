@@ -7,6 +7,7 @@ use crate::mpeg2;
 use crate::mpeg4;
 use crate::output::Output;
 use crate::prores;
+use crate::vc1;
 
 /// What each format has to do.
 pub(crate) trait Format: Send {
@@ -63,6 +64,7 @@ impl Decoder {
             Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
             Codec::Mpeg4 => Box::new(mpeg4::Decoder::new(threads)),
             Codec::ProRes => Box::new(prores::Decoder::new(threads)),
+            Codec::Vc1 => Box::new(vc1::Decoder::new(threads)),
         };
         Decoder {
             format,
