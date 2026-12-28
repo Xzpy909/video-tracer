@@ -202,7 +202,7 @@ fn crc32(data: &[u8]) -> u32 {
 }
 
 /// Decodes a file with FFmpeg.
-fn ffmpeg(path: &Path, options: &[&str]) -> Vec<u8> {
+pub(crate) fn ffmpeg(path: &Path, options: &[&str]) -> Vec<u8> {
     let program = env::var_os("TRACER_FFMPEG").map_or_else(|| "ffmpeg".into(), PathBuf::from);
     let output = Command::new(program)
         .args([
@@ -223,6 +223,17 @@ fn ffmpeg(path: &Path, options: &[&str]) -> Vec<u8> {
 /// `config` comes after the usual header of the video.
 pub(crate) fn avi(
     fourcc: [u8; 4],
+    size: (usize, usize),
+    config: &[u8],
+    packets: &[Vec<u8>],
+) -> Vec<u8> {
+    avi_with_depth(fourcc, 24, size, config, packets)
+}
+
+/// The same with a number of bits per pixel.
+pub(crate) fn avi_with_depth(
+    fourcc: [u8; 4],
+    bits_per_pixel: usize,
     (width, height): (usize, usize),
     config: &[u8],
     packets: &[Vec<u8>],
@@ -250,7 +261,7 @@ pub(crate) fn avi(
         40 + config.len(),
         width,
         height,
-        24 << 16 | 1,
+        bits_per_pixel << 16 | 1,
         name,
         0,
         0,
@@ -295,6 +306,7 @@ pub(crate) fn decode_avi(codec: Codec, file: &[u8]) -> Vec<Frame> {
                 continue;
             }
             b"strf" => {
+                decoder.set_bits_per_pixel((number(at + 20) >> 16) as u16);
                 decoder.set_size(number(at + 12), number(at + 16));
                 decoder.set_fourcc(contents[16..20].try_into().unwrap());
                 // There can be a byte more to make the size even.

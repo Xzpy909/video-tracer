@@ -4,15 +4,15 @@
 //! The names in capitals in the source are those of the standard.
 
 mod bitplane;
-mod coefficients;
+pub(crate) mod coefficients;
 mod filter;
 mod headers;
 mod macroblocks;
 mod predict;
 #[cfg(test)]
 mod random;
-mod tables;
-mod transform;
+pub(crate) mod tables;
+pub(crate) mod transform;
 mod vectors;
 
 use std::borrow::Cow;

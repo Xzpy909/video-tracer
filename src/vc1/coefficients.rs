@@ -9,13 +9,13 @@ use crate::error::{Error, Result};
 use crate::vlc::Vlc;
 
 /// One table for coefficients.
-struct Table {
+pub(crate) struct Table {
     codes: Vlc,
     /// The largest value that has a code, for each number of zeros before it. First
     /// for coefficients that others follow, then for the last ones.
-    largest: [[u8; 64]; 2],
+    pub largest: [[u8; 64]; 2],
     /// The most zeros, for each value.
-    longest: [[u8; 64]; 2],
+    pub longest: [[u8; 64]; 2],
 }
 
 impl Table {
@@ -36,7 +36,8 @@ impl Table {
         table
     }
 
-    fn read(&self, bits: &mut BitReader) -> Result<Option<(bool, usize, usize)>> {
+    /// Reads one coefficient without its sign. There is none for an escape code.
+    pub fn read(&self, bits: &mut BitReader) -> Result<Option<(bool, usize, usize)>> {
         Ok(split(self.codes.read(bits)?))
     }
 }
@@ -55,13 +56,13 @@ fn split(value: u16) -> Option<(bool, usize, usize)> {
     ))
 }
 
-fn table(index: usize) -> &'static Table {
+pub(crate) fn table(index: usize) -> &'static Table {
     static TABLES: OnceLock<[Table; 8]> = OnceLock::new();
     &TABLES.get_or_init(|| tables::COEFFICIENTS.map(Table::new))[index]
 }
 
 /// Codes for the first coefficient of luma and chroma blocks.
-fn dc_codes(table: usize) -> &'static [Vlc; 2] {
+pub(crate) fn dc_codes(table: usize) -> &'static [Vlc; 2] {
     static CODES: OnceLock<[[Vlc; 2]; 2]> = OnceLock::new();
     &CODES.get_or_init(|| {
         [0, 1]

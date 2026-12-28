@@ -14,8 +14,8 @@ use crate::scan::{HORIZONTAL, VERTICAL, ZIGZAG};
 use crate::vlc::Vlc;
 
 /// Codes for coefficients, and what is needed for those that have none.
-pub(super) struct Coefficients {
-    codes: Vlc,
+pub(crate) struct Coefficients {
+    pub codes: Vlc,
     /// The largest value with a code, by whether it is the last one and by the
     /// number of zeros before it.
     pub most_level: [[u8; 64]; 2],
@@ -25,7 +25,7 @@ pub(super) struct Coefficients {
 }
 
 impl Coefficients {
-    fn new(codes: &[(u32, u8, u16)]) -> Coefficients {
+    pub fn new(codes: &[(u32, u8, u16)]) -> Coefficients {
         let mut most_level = [[0; 64]; 2];
         let mut most_run = [[0; 64]; 2];
         for &(_, _, event) in codes.iter().filter(|code| code.2 != ESCAPE) {
@@ -44,7 +44,7 @@ impl Coefficients {
 }
 
 /// The opposite of [`event`].
-pub(super) fn split(event: u16) -> (bool, usize, u8) {
+pub(crate) fn split(event: u16) -> (bool, usize, u8) {
     (event >> 14 != 0, usize::from(event >> 8 & 63), event as u8)
 }
 
@@ -76,11 +76,11 @@ pub(super) static CODES: LazyLock<Codes> = LazyLock::new(|| Codes {
     ],
 });
 
-pub(super) type Vector = [i16; 2];
+pub(crate) type Vector = [i16; 2];
 
 /// How a macroblock is predicted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Motion {
+pub(crate) enum Motion {
     /// It was lost.
     Missing,
     /// It is not predicted from other pictures.
@@ -100,7 +100,7 @@ pub(super) enum Motion {
 
 /// What is known about a macroblock.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Macroblock {
+pub(crate) struct Macroblock {
     pub motion: Motion,
     pub has_field_blocks: bool,
     /// Whether it is predicted from the picture before and from the one after.
@@ -125,7 +125,7 @@ impl Macroblock {
         counts: [0; 6],
     };
 
-    fn predicted(motion: Motion, vector: Vector) -> Macroblock {
+    pub fn predicted(motion: Motion, vector: Vector) -> Macroblock {
         Macroblock {
             motion,
             vectors: [[vector; 4], [[0; 2]; 4]],
@@ -133,7 +133,7 @@ impl Macroblock {
         }
     }
 
-    fn intra() -> Macroblock {
+    pub fn intra() -> Macroblock {
         Macroblock::predicted(Motion::Intra, [0; 2])
     }
 
@@ -151,7 +151,7 @@ impl Macroblock {
 }
 
 /// A coefficient that is not 0: its place by rows, and its value.
-pub(super) type Coefficient = (u8, i16);
+pub(crate) type Coefficient = (u8, i16);
 
 /// What neighbors need to know about an intra block.
 #[derive(Debug, Clone, Copy, Default)]
@@ -1095,7 +1095,7 @@ impl Reader<'_> {
 
 /// Scales a coefficient as in H.263.
 #[inline(always)]
-fn scale_level(level: i32, quant: i32) -> i32 {
+pub(crate) fn scale_level(level: i32, quant: i32) -> i32 {
     2 * quant * level + ((quant - 1) | 1) * level.signum()
 }
 

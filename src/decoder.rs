@@ -6,9 +6,12 @@ use crate::dv;
 use crate::error::Result;
 use crate::ffv1;
 use crate::frame::Frame;
+use crate::h263;
+use crate::huffyuv;
 use crate::mjpeg;
 use crate::mpeg2;
 use crate::mpeg4;
+use crate::msmpeg4::{self, Version};
 use crate::output::Output;
 use crate::prores;
 use crate::vc1;
@@ -21,6 +24,9 @@ pub(crate) trait Format: Send {
     /// Takes the name of the format in the container. It can tell which encoder made
     /// the video.
     fn set_fourcc(&mut self, _fourcc: [u8; 4]) {}
+
+    /// Takes the number of bits for a pixel in the container.
+    fn set_bits_per_pixel(&mut self, _bits: u16) {}
 
     /// Takes the headers that a container stores apart from the packets.
     fn configure(&mut self, config: &[u8]) -> Result<()>;
@@ -68,9 +74,16 @@ impl Decoder {
             Codec::Dnxhd => Box::new(dnxhd::Decoder::new(threads)),
             Codec::Dv => Box::new(dv::Decoder::new(threads)),
             Codec::Ffv1 => Box::new(ffv1::Decoder::new(threads)),
+            Codec::H263 => Box::new(h263::Decoder::new(threads)),
+            Codec::HuffYuv => Box::new(huffyuv::Decoder::new()),
             Codec::MotionJpeg => Box::new(mjpeg::Decoder::new()),
             Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
             Codec::Mpeg4 => Box::new(mpeg4::Decoder::new(threads)),
+            Codec::MsMpeg4V1 => Box::new(msmpeg4::Decoder::new(Version::V1)),
+            Codec::MsMpeg4V2 => Box::new(msmpeg4::Decoder::new(Version::V2)),
+            Codec::MsMpeg4V3 => Box::new(msmpeg4::Decoder::new(Version::V3)),
+            Codec::Wmv1 => Box::new(msmpeg4::Decoder::new(Version::Wmv1)),
+            Codec::Wmv2 => Box::new(msmpeg4::Decoder::new(Version::Wmv2)),
             Codec::ProRes => Box::new(prores::Decoder::new(threads)),
             Codec::Vc1 => Box::new(vc1::Decoder::new(threads)),
         };
@@ -86,9 +99,9 @@ impl Decoder {
         self.codec
     }
 
-    /// Tells the size of the video in the container. WMV3 and FFV1 need it. Motion JPEG
-    /// uses it to tell fields from frames. The other formats have it in their own headers
-    /// and ignore this.
+    /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4,
+    /// FFV1 and HuffYUV need it. Motion JPEG uses it to tell fields from frames. The other
+    /// formats have it in their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
@@ -99,6 +112,12 @@ impl Decoder {
     /// sign of them.
     pub fn set_fourcc(&mut self, fourcc: [u8; 4]) {
         self.format.set_fourcc(fourcc);
+    }
+
+    /// Tells the number of bits per pixel that the container has: `biBitCount` in AVI.
+    /// Only old HuffYUV files need this, where it also tells how samples are predicted.
+    pub fn set_bits_per_pixel(&mut self, bits: u16) {
+        self.format.set_bits_per_pixel(bits);
     }
 
     /// Takes the headers that a container stores apart from the packets:

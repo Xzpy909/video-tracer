@@ -1,6 +1,6 @@
 //! The formats, and what containers call them.
 
-use crate::{dnxhd, dv, ffv1, mjpeg, mpeg2, mpeg4, prores, vc1};
+use crate::{dnxhd, dv, ffv1, h263, huffyuv, mjpeg, mpeg2, mpeg4, msmpeg4, prores, vc1};
 
 /// A video format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -12,6 +12,19 @@ pub enum Codec {
     /// MPEG-4 Part 2 (ISO/IEC 14496-2), as DivX from version 4 on, Xvid and many
     /// phones and cameras write it. DivX 3 is another format.
     Mpeg4,
+    /// Microsoft MPEG-4 version 1, which came before MPEG-4 was finished.
+    MsMpeg4V1,
+    /// Microsoft MPEG-4 version 2.
+    MsMpeg4V2,
+    /// Microsoft MPEG-4 version 3, and DivX 3, which is the same.
+    MsMpeg4V3,
+    /// WMV1 (Windows Media Video 7).
+    Wmv1,
+    /// WMV2 (Windows Media Video 8).
+    Wmv2,
+    /// H.263 (ITU-T H.263), as phones and video calls used it. Sorenson Spark is another
+    /// format.
+    H263,
     /// Apple ProRes (SMPTE RDD 36), from Proxy to 4444 XQ. ProRes RAW is another
     /// format.
     ProRes,
@@ -28,6 +41,9 @@ pub enum Codec {
     Dv,
     /// FFV1 (RFC 9043), versions 0, 1 and 3, which keeps every sample as it was.
     Ffv1,
+    /// HuffYUV, and FFVHUFF, which FFmpeg made out of it for more kinds of samples. Both
+    /// keep every sample as it was.
+    HuffYuv,
 }
 
 impl Codec {
@@ -45,6 +61,16 @@ impl Codec {
             | b"3IV2" | b"BLZ0" | b"UMP4" | b"RMP4" | b"ZMP4" | b"SEDG" | b"DM4V" | b"SMP4"
             | b"HDX4" | b"SIPP" | b"SM4V" | b"PM4V" | b"FFDS" | b"FVFW" | b"DCOD" | b"MVXM"
             | b"DXGM" | b"VIDM" | b"M4T3" | b"QMP4" | b"\x04\0\0\0" => Codec::Mpeg4,
+            b"MPG4" | b"MP41" => Codec::MsMpeg4V1,
+            b"MP42" | b"DIV2" => Codec::MsMpeg4V2,
+            b"MP43" | b"DIV3" | b"DIV4" | b"DIV5" | b"DIV6" | b"MPG3" | b"DVX3" | b"AP41"
+            | b"COL0" | b"COL1" | b"3IVD" => Codec::MsMpeg4V3,
+            b"WMV1" => Codec::Wmv1,
+            b"WMV2" | b"GXVE" => Codec::Wmv2,
+            // In capitals, `s263` would also be the name of Sorenson Spark in AVI.
+            b"H263" | b"X263" | b"T263" | b"L263" | b"VX1K" | b"ZYGO" | b"M263" | b"LSVM"
+            | b"U263" | b"VSM4" => Codec::H263,
+            _ if &code == b"s263" => Codec::H263,
             b"APCO" | b"APCS" | b"APCN" | b"APCH" | b"AP4H" | b"AP4X" => Codec::ProRes,
             b"WMV3" | b"WVC1" | b"VC-1" | b"WMVA" | b"WMVP" | b"WVP2" => Codec::Vc1,
             b"MJPG" | b"JPEG" | b"AVRN" | b"AVDJ" | b"MJPA" | b"DMB1" | b"MJPX" | b"JPGL"
@@ -57,6 +83,7 @@ impl Codec {
             b"DVCP" | b"DVPP" | b"DV5N" | b"DV5P" | b"DVHQ" | b"DVHP" | b"DVH2" | b"DVH3"
             | b"DVH4" | b"DVH5" | b"DVH6" | b"AVDV" | b"AVD1" => Codec::Dv,
             b"FFV1" => Codec::Ffv1,
+            b"HFYU" | b"FFVH" => Codec::HuffYuv,
             _ => return None,
         })
     }
@@ -66,6 +93,7 @@ impl Codec {
         match id {
             "V_MPEG1" | "V_MPEG2" => Some(Codec::Mpeg2),
             "V_MPEG4/ISO/SP" | "V_MPEG4/ISO/ASP" | "V_MPEG4/ISO/AP" => Some(Codec::Mpeg4),
+            "V_MPEG4/MS/V3" => Some(Codec::MsMpeg4V3),
             "V_FFV1" => Some(Codec::Ffv1),
             "V_MJPEG" => Some(Codec::MotionJpeg),
             "V_PRORES" => Some(Codec::ProRes),
@@ -76,7 +104,8 @@ impl Codec {
 
 /// Splits a raw stream, such as an `.m2v` file, into packets for
 /// [`Decoder::decode`](crate::Decoder::decode). Each has one frame, or one field.
-/// FFV1 has no raw streams, so everything is taken for one packet there.
+/// FFV1, HuffYUV, WMV1, WMV2 and Microsoft MPEG-4 have no raw streams, so everything is
+/// taken for one packet there.
 ///
 /// A demuxer for MPEG transport or program streams can use this too, after it
 /// has put together the contents of the packets there.
@@ -90,6 +119,11 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Dnxhd => dnxhd::packet_starts(stream),
         Codec::Dv => dv::packet_starts(stream),
         Codec::Ffv1 => ffv1::packet_starts(stream),
+        Codec::H263 => h263::packet_starts(stream),
+        Codec::MsMpeg4V1 | Codec::MsMpeg4V2 | Codec::MsMpeg4V3 | Codec::Wmv1 | Codec::Wmv2 => {
+            msmpeg4::packet_starts(stream)
+        }
+        Codec::HuffYuv => huffyuv::packet_starts(stream),
     }
     .into_iter()
     .peekable();

@@ -5,3 +5,8 @@
 *.prores binary
 *.vc1 binary
 *.rcv binary
+*.h263 binary
+*.avi binary
+*.mjpeg binary
+*.dnxhr binary
+*.dv binary

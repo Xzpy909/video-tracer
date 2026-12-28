@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{STREAMS, Stream, decode};
+use common::{B_PICTURES_FIRST, STREAMS, Stream, decode};
 use video_tracer::{ChromaFormat, Codec, Decoder, Error, FieldOrder, Frame};
 
 fn stream(name: &str) -> &'static Stream {
@@ -37,13 +37,52 @@ fn frames_match_the_reference() {
     for stream in STREAMS {
         let (frames, errors) = decode(stream, stream.packets(), 1);
         assert_eq!(errors, [], "{}", stream.name);
-        let actual = frames
-            .iter()
-            .map(|frame| format!("{:08x}", crc32(&raw(frame))));
-        let expected: Vec<_> = stream.checksums.lines().collect();
-        assert_eq!(actual.collect::<Vec<_>>(), expected, "{}", stream.name);
-        assert!(frames.iter().all(|frame| !frame.is_damaged()));
+        assert_checksums(stream, &frames);
     }
+}
+
+fn assert_checksums(stream: &Stream, frames: &[Frame]) {
+    let actual = frames
+        .iter()
+        .map(|frame| format!("{:08x}", crc32(&raw(frame))));
+    let expected: Vec<_> = stream.checksums.lines().collect();
+    assert_eq!(actual.collect::<Vec<_>>(), expected, "{}", stream.name);
+    assert!(frames.iter().all(|frame| !frame.is_damaged()));
+}
+
+#[test]
+fn b_pictures_change_the_order() {
+    for stream in B_PICTURES_FIRST {
+        let (frames, errors) = decode(stream, stream.packets(), 2);
+        assert!(matches!(errors[..], [Error::Missing(_)]), "{}", stream.name);
+        assert_checksums(stream, &frames);
+    }
+}
+
+/// These formats do not have their size in their own headers, and WMV2 needs some more.
+#[test]
+fn windows_formats_need_the_container() {
+    let first = stream("frames.wmv2.avi");
+    let packet = first.packets()[0];
+    let mut decoder = Decoder::new(Codec::Wmv2);
+    for _ in 0..2 {
+        assert!(matches!(
+            decoder.decode(packet, None),
+            Err(Error::Missing(_))
+        ));
+        decoder.set_size(120, 72);
+    }
+    decoder.configure(first.config()).unwrap();
+    decoder.decode(packet, None).unwrap();
+    assert!(decoder.next_frame().unwrap().is_key());
+
+    // Without the second half, the rest comes from the last frame.
+    let packets = stream("frames.msmpeg4.avi").packets();
+    let half = &packets[1][..packets[1].len() / 2];
+    let (frames, errors) = decode(stream("frames.msmpeg4.avi"), [packets[0], half], 1);
+    assert_eq!((frames.len(), errors.len()), (2, 1));
+    assert!((1..40).contains(&frames[1].missing_macroblocks()));
+    assert!(difference(&frames[0], &frames[1]) < 12.0);
 }
 
 #[test]

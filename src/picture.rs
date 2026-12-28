@@ -237,6 +237,36 @@ impl<'a> View<'a> {
     }
 }
 
+/// A sample with one or two bytes, for code that works with both.
+pub(crate) trait Sample: Copy {
+    fn from_word(value: u16) -> Self;
+    fn to_word(self) -> u16;
+}
+
+impl Sample for u8 {
+    #[inline(always)]
+    fn from_word(value: u16) -> u8 {
+        value as u8
+    }
+
+    #[inline(always)]
+    fn to_word(self) -> u16 {
+        self.into()
+    }
+}
+
+impl Sample for u16 {
+    #[inline(always)]
+    fn from_word(value: u16) -> u16 {
+        value
+    }
+
+    #[inline(always)]
+    fn to_word(self) -> u16 {
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -84,7 +84,7 @@ pub(super) fn exact(block: &mut Block, width: usize, height: usize) {
 }
 
 /// The same for early encoders, which used an ordinary cosine transform.
-pub(super) fn early(block: &mut Block, width: usize, height: usize) {
+pub(crate) fn early(block: &mut Block, width: usize, height: usize) {
     // cos(k * PI / 8), or for the first one cos(PI / 4), with 15 and 12 bits.
     const ROW: [i32; 3] = [23170, 30274, 12540];
     const COLUMN: [i32; 3] = [2896, 3784, 1567];

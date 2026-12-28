@@ -507,7 +507,7 @@ fn read_warp(bits: &mut BitReader, layer: &Layer, sprite: Sprite, quirks: &Quirk
 
 /// Reads a number whose size is known. If the first bit is 0, it is negative.
 #[inline(always)]
-pub(super) fn read_difference(bits: &mut BitReader, size: u32) -> i32 {
+pub(crate) fn read_difference(bits: &mut BitReader, size: u32) -> i32 {
     if size == 0 {
         return 0;
     }
@@ -588,7 +588,7 @@ pub(super) struct Encoder {
 
 /// What some encoders do in another way than the standard says.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct Quirks {
+pub(crate) struct Quirks {
     /// Use the same inverse transform as Xvid.
     pub has_xvid_transform: bool,
     /// Beyond the size of the video, the samples of its edge are repeated even if
@@ -608,7 +608,7 @@ pub(super) struct Quirks {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum QuarterChroma {
+pub(crate) enum QuarterChroma {
     #[default]
     Standard,
     /// Halves are rounded to odd values.
