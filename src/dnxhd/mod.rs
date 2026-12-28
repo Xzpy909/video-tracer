@@ -112,6 +112,10 @@ impl Header {
             return Err(Error::Invalid("the number of bits in samples"));
         }
         let is_444 = data[0x2c] >> 6 & 1 != 0;
+        // Older versions of the format do not have it.
+        if version >= 3 && data[0x2c] >> 5 & 3 == 1 {
+            return Err(Error::Unsupported("DNxHR 4:2:0"));
+        }
         if bit_depth == 8 && (is_444 || kind.bit_depth.is_none()) {
             return Err(Error::Unsupported("DNxHD 4:4:4 with 8 bits"));
         }

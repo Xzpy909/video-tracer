@@ -297,6 +297,11 @@ fn facts_from_editing_formats() {
     let (frames, _) = decode_all("random-4.dnxhr");
     assert_eq!(frames[0].chroma_format(), ChromaFormat::Yuv444);
     assert_eq!(frames[0].bit_depth(1), 10);
+    // The same with 4:2:0, which is not supported.
+    let mut packet = stream("random-4.dnxhr").packets()[0].to_vec();
+    packet[0x2c] = packet[0x2c] & 0x9f | 1 << 5;
+    let is_420 = Decoder::new(Codec::Dnxhd).decode(&packet, None);
+    assert!(matches!(is_420, Err(Error::Unsupported(_))));
     // Green, blue and red.
     let (frames, _) = decode_all("random-12.mjpeg");
     assert_eq!(frames[0].color().matrix, 0);

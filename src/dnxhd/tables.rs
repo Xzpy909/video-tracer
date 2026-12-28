@@ -1,4 +1,5 @@
-//! The constant tables of VC-3. The values were taken from FFmpeg.
+//! The constant tables of VC-3. The values were taken from FFmpeg, and are the same in
+//! SMPTE ST 2019-1.
 
 use crate::vlc::Vlc;
 
