@@ -17,7 +17,7 @@ code for them. There are no encoders.
 | VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform, both kinds of I pictures | Windows Media Image, pictures that change their size |
 | ProRes | From Proxy to 4444 XQ, 10 and 12 bits, transparency, interlaced video | ProRes RAW, which is another format |
 | Motion JPEG | Baseline and progressive JPEG with 8 bits, every common arrangement of colors, two fields in a packet | Lossless and hierarchical JPEG, arithmetic coding, 12 bits, JPEG-LS |
-| DNxHD and DNxHR (VC-3) | All kinds from the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:4:4 with 8 bits; transparency is ignored |
+| DNxHD and DNxHR (VC-3) | All kinds from the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:4:4 that switches between RGB and YCbCr within a frame, as both real files with 4:4:4 that were found do; 4:4:4 with 8 bits; transparency is ignored |
 | DV | DV, DVCAM, DVCPRO, DVCPRO50 and DVCPRO HD | Sound, which is ignored |
 | FFV1 | Versions 0 to 3, both ways to store numbers, 8 to 16 bits, gray, YCbCr and RGB, transparency | Version 4, which is still new, less than 8 bits |
 | HuffYUV and FFVHUFF | All versions, also with codes for each frame, 8 to 16 bits, gray, YCbCr and RGB, transparency, interlaced video | HYMT, which is another format |
@@ -37,6 +37,15 @@ More formats can be added next to these. Each has a module of its own and implem
 `Format` trait in `src/decoder.rs`.
 
 ## Use
+
+It needs Rust 1.88 or newer. In `Cargo.toml`:
+
+```toml
+[dependencies]
+video-tracer = { git = "https://github.com/Xzpy909/video-tracer", tag = "v1.0.0" }
+```
+
+[CHANGELOG.md](CHANGELOG.md) tells what is new in each version.
 
 This library does not read containers such as MKV, MP4 or AVI. When another one does, give
 the decoder what it finds:

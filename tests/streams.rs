@@ -249,6 +249,9 @@ fn facts_about_frames() {
     assert_eq!(frame.rows(2).unwrap().len(), 70);
     assert!(frame.rows_16(0).is_none());
     assert_eq!(frame.interlaced(), None);
+    // There are only three planes.
+    assert!(frame.rows(3).is_none() && frame.rows_16(3).is_none());
+    assert_eq!((frame.plane_size(3), frame.bit_depth(3)), ((0, 0), 0));
 
     let (frames, _) = decode_all("interlaced.m2v");
     assert_eq!(frames[0].interlaced(), Some(FieldOrder::TopFirst));
@@ -372,6 +375,27 @@ fn missing_things_are_errors() {
         decoder.decode(packets[1], None),
         Err(Error::Missing(_))
     ));
+}
+
+#[test]
+fn huge_sizes_are_errors() {
+    for stream in STREAMS {
+        let mut decoder = stream.decoder(1);
+        decoder.set_size(0x7fff_ffff, 0x7fff_ffff);
+        for packet in stream.packets() {
+            // Many formats have the size in the packets instead.
+            let _ = decoder.decode(packet, None);
+        }
+    }
+    let stream = stream("frames.wmv2.avi");
+    let mut decoder = stream.decoder(1);
+    decoder.set_size(0x7fff_ffff, 0x7fff_ffff);
+    for packet in stream.packets() {
+        assert!(matches!(
+            decoder.decode(packet, None),
+            Err(Error::Unsupported(_))
+        ));
+    }
 }
 
 /// Mean difference between the luma samples of two frames.

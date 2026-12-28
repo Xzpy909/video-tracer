@@ -45,7 +45,7 @@ pub enum Codec {
     /// DV with 25, 50 or 100 Mbit/s: DV and DVCAM (IEC 61834), DVCPRO, DVCPRO50 (ITU-R
     /// BT.1618) and DVCPRO HD (ITU-R BT.1620).
     Dv,
-    /// FFV1 (RFC 9043), versions 0, 1 and 3, which keeps every sample as it was.
+    /// FFV1 (RFC 9043), versions 0 to 3, which keeps every sample as it was.
     Ffv1,
     /// HuffYUV, and FFVHUFF, which FFmpeg made out of it for more kinds of samples. Both
     /// keep every sample as it was.
