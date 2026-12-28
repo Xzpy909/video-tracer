@@ -1,0 +1,17 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org).
+
+## 1.0.0 (not released yet)
+
+The first release. One interface decodes MPEG-1, MPEG-2, MPEG-4 Part 2, Microsoft MPEG-4, WMV1,
+WMV2, WMV3 and VC-1, H.263, Sorenson Spark, ProRes, Motion JPEG, DNxHD and DNxHR, DV, FFV1,
+HuffYUV and FFVHUFF, Ut Video, Theora, VP3, VP6 and Cinepak. The README tells what is
+supported of each.
+
+For programs that used the repository before:
+
+- `Frame::rows` and `Frame::rows_16` return `None` for planes that do not exist, which was a
+  panic. `Frame::plane_size` and `Frame::bit_depth` return zeros.
+- WMV2 with a huge size, as from a damaged file, gives an error. It used to end the program,
+  because there was not enough memory.

@@ -51,6 +51,9 @@ fn damage(data: &mut Vec<u8>, random: &mut Random) {
     }
 }
 
+/// Widths and heights to try in place of the right ones.
+const SIZES: [usize; 9] = [0, 1, 15, 16, 17, 100, 0xffff, 0x7fff_ffff, 0xffff_ffff];
+
 fn round(stream: &Stream, seed: u64) {
     let mut random = Random(seed.wrapping_add(1).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     let mut decoder = stream.decoder(1 + random.below(2));
@@ -73,7 +76,13 @@ fn round(stream: &Stream, seed: u64) {
         damage(&mut config, &mut random);
         let _ = decoder.configure(&config);
     }
-    for packet in &packets {
+    // The size in a damaged container can be anything.
+    let wrong_size = (random.below(8) == 0).then(|| random.below(packets.len()));
+    for (index, packet) in packets.iter().enumerate() {
+        if wrong_size == Some(index) {
+            let mut side = || SIZES[random.below(SIZES.len())];
+            decoder.set_size(side(), side());
+        }
         let _ = decoder.decode(packet, None);
         while decoder.next_frame().is_some() {}
         if random.below(40) == 0 {

@@ -23,7 +23,7 @@ use crate::error::{Error, Result};
 use crate::frame::{Frame, FrameInfo, Samples};
 use crate::h263::render::filter;
 use crate::output::Output;
-use crate::picture::Picture;
+use crate::picture::{Picture, check_size};
 
 use headers::{Config, PictureHeader, State};
 use macroblocks::{Macroblocks, Reader};
@@ -93,6 +93,7 @@ impl Format for Decoder {
         if self.version == Version::Wmv2 && self.config.is_none() {
             return Err(Error::Missing("the headers"));
         }
+        check_size(size[0], size[1])?;
         let config = self.config.as_ref();
         let mut bits = BitReader::new(data);
         let header = PictureHeader::read(&mut bits, self.version, config, &mut self.state, size)?;

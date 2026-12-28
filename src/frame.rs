@@ -150,8 +150,12 @@ impl Frame {
         }
     }
 
-    /// Width and height of a plane: 0 for Y, 1 for Cb, 2 for Cr.
+    /// Width and height of a plane: 0 for Y, 1 for Cb, 2 for Cr. Both are 0 if there is no
+    /// such plane.
     pub fn plane_size(&self, plane: usize) -> (usize, usize) {
+        if plane >= self.plane_count() {
+            return (0, 0);
+        }
         let (x, y) = self.chroma_format().shifts(plane);
         (
             self.width().div_ceil(1 << x),
@@ -159,28 +163,29 @@ impl Frame {
         )
     }
 
-    /// Bits per sample of a plane.
+    /// Bits per sample of a plane, or 0 if there is no such plane.
     pub fn bit_depth(&self, plane: usize) -> u8 {
         match (plane, self.chroma_format()) {
+            _ if plane >= self.plane_count() => 0,
             (3, _) | (1, ChromaFormat::Gray) => self.info.alpha_depth,
             _ => self.info.bit_depth,
         }
     }
 
-    /// The rows of a plane from top to bottom, if the video has 8 bits per
-    /// sample.
+    /// The rows of a plane from top to bottom, if there is such a plane and the
+    /// video has 8 bits per sample.
     pub fn rows(&self, plane: usize) -> Option<impl ExactSizeIterator<Item = &[u8]>> {
         match &self.samples {
-            Samples::Bytes(picture) => Some(self.visible(picture, plane)),
+            Samples::Bytes(picture) => self.visible(picture, plane),
             Samples::Words(_) => None,
         }
     }
 
-    /// The rows of a plane from top to bottom, if the video has more than 8 bits
-    /// per sample. Values go up to 2^[`Frame::bit_depth`] - 1.
+    /// The rows of a plane from top to bottom, if there is such a plane and the
+    /// video has more than 8 bits per sample. Values go up to 2^[`Frame::bit_depth`] - 1.
     pub fn rows_16(&self, plane: usize) -> Option<impl ExactSizeIterator<Item = &[u16]>> {
         match &self.samples {
-            Samples::Words(picture) => Some(self.visible(picture, plane)),
+            Samples::Words(picture) => self.visible(picture, plane),
             Samples::Bytes(_) => None,
         }
     }
@@ -189,11 +194,11 @@ impl Frame {
         &self,
         picture: &'a Picture<S>,
         plane: usize,
-    ) -> impl ExactSizeIterator<Item = &'a [S]> + use<'a, S> {
+    ) -> Option<impl ExactSizeIterator<Item = &'a [S]> + use<'a, S>> {
         let (width, height) = self.plane_size(plane);
-        let plane = &picture.planes[plane];
+        let plane = picture.planes.get(plane)?;
         let rows = plane.samples.chunks_exact(plane.width).take(height);
-        rows.map(move |row| &row[..width])
+        Some(rows.map(move |row| &row[..width]))
     }
 
     /// The width of a pixel and its height in relation to it, if the video says
