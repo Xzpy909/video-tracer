@@ -12,7 +12,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{env, thread};
 
-use common::{STREAMS, Stream};
+use common::{B_PICTURES_FIRST, STREAMS, Stream};
 
 struct Random(u64);
 
@@ -94,8 +94,9 @@ fn damaged_streams() {
     let rounds = number("VIDEO_TRACER_ROUNDS", 300);
     let next = AtomicUsize::new(0);
     let failures = AtomicUsize::new(0);
+    let streams: Vec<&Stream> = STREAMS.iter().chain(B_PICTURES_FIRST).collect();
     let work = || {
-        while let Some(stream) = STREAMS.get(next.fetch_add(1, Ordering::Relaxed)) {
+        while let Some(&stream) = streams.get(next.fetch_add(1, Ordering::Relaxed)) {
             for seed in first..first + rounds {
                 if catch_unwind(AssertUnwindSafe(|| round(stream, seed))).is_err() {
                     eprintln!("{} fails with seed {seed}", stream.name);

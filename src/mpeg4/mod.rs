@@ -4,13 +4,13 @@
 //! Early encoders have bugs that others had to follow. The ones that FFmpeg knows
 //! are handled here too, see [`headers::Quirks`].
 
-mod headers;
-mod macroblocks;
+pub(crate) mod headers;
+pub(crate) mod macroblocks;
 mod quarter;
 #[cfg(test)]
 mod random;
-mod render;
-mod tables;
+pub(crate) mod render;
+pub(crate) mod tables;
 mod warp;
 
 use std::collections::VecDeque;
@@ -22,13 +22,12 @@ use crate::decoder::Format;
 use crate::error::{Error, Result};
 use crate::frame::{Color, FieldOrder, Frame, FrameInfo, Samples};
 use crate::output::Output;
-use crate::parallel;
 use crate::picture::Picture;
 use crate::startcode::sections;
 
 use headers::{Clock, Encoder, Kind, Layer, PictureHeader};
 use macroblocks::{Macroblock, Macroblocks, Motion};
-use render::{Context, Row};
+use render::Context;
 
 const FIRST_LAYER: u8 = 0x20;
 const LAST_LAYER: u8 = 0x2f;
@@ -169,15 +168,18 @@ impl Decoder {
             return result;
         }
         let context = Context {
-            layer: &layer,
-            header: &header,
-            quirks: &quirks,
+            width: layer.width,
+            height: layer.height,
+            has_quarter_pixels: layer.has_quarter_pixels,
+            rounds_down: header.rounds_down,
+            warp: header.warp.as_ref(),
+            quirks,
             references: references
                 .each_ref()
                 .map(|r| r.as_ref().map(|r| &*r.picture)),
             coefficients: &self.macroblocks.coefficients,
         };
-        let picture = self.render(&context, width, height)?;
+        let picture = context.render_picture(&self.macroblocks.all, self.threads)?;
 
         let mut info = FrameInfo::new(layer.width, layer.height, timestamp);
         info.pixel_aspect = layer.pixel_aspect;
@@ -213,34 +215,6 @@ impl Decoder {
             is_damaged,
         });
         result
-    }
-
-    fn render(&self, context: &Context, width: usize, height: usize) -> Result<Picture<u8>> {
-        let mut picture = Picture::new(width, height, Default::default(), 3, 128)?;
-        let [y, cb, cr] = &mut picture.planes[..] else {
-            unreachable!("there are three planes");
-        };
-        let columns = width / 16;
-        let luma = y.samples.chunks_mut(16 * width);
-        let chroma = cb.samples.chunks_mut(4 * width);
-        let chroma = chroma.zip(cr.samples.chunks_mut(4 * width));
-        let macroblocks = self.macroblocks.all.chunks(columns);
-        let rows = luma.zip(chroma).zip(macroblocks).enumerate();
-        let rows: Vec<Row> = rows
-            .map(|(number, ((y, (cb, cr)), macroblocks))| Row {
-                number,
-                planes: [y, cb, cr],
-                macroblocks,
-            })
-            .collect();
-        // Threads take longer to start than small pictures to decode.
-        let threads = if width * height < 100_000 {
-            1
-        } else {
-            self.threads
-        };
-        parallel::for_each(threads, rows, |mut row| context.render(&mut row));
-        Ok(picture)
     }
 }
 

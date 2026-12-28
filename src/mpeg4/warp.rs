@@ -7,7 +7,7 @@ use crate::picture::View;
 
 /// How the current picture lies on the last one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Warp {
+pub(crate) struct Warp {
     accuracy: u32,
     is_divx_413: bool,
     motion: Motion,
@@ -34,7 +34,7 @@ const FRACTION: u32 = 24;
 impl Warp {
     /// The vectors tell how much the corners of the picture move: top left, and
     /// then top right and bottom left in relation to it.
-    pub fn new(
+    pub(super) fn new(
         width: usize,
         height: usize,
         sprite: Sprite,

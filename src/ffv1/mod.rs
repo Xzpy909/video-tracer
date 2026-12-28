@@ -17,7 +17,7 @@ use crate::error::{Error, Result};
 use crate::frame::{Color, FieldOrder, Frame, FrameInfo, Samples as FrameSamples, reduce};
 use crate::output::Output;
 use crate::parallel;
-use crate::picture::{Picture, check_size};
+use crate::picture::{Picture, Sample, check_size};
 
 use header::{Coding, Header};
 use range::{EVEN, RangeCoder, Transitions};
@@ -383,24 +383,6 @@ fn put<S: Sample>(
         }
     }
     Ok(Arc::new(picture))
-}
-
-trait Sample: Copy {
-    fn from_word(value: u16) -> Self;
-}
-
-impl Sample for u8 {
-    #[inline(always)]
-    fn from_word(value: u16) -> u8 {
-        value as u8
-    }
-}
-
-impl Sample for u16 {
-    #[inline(always)]
-    fn from_word(value: u16) -> u16 {
-        value
-    }
 }
 
 /// Finds the slices of a frame. Each one ends with its size.

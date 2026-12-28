@@ -106,6 +106,62 @@ pub const STREAMS: &[Stream] = streams! {
     Ffv1 "random-28.ffv1.avi"
     Ffv1 "random-31.ffv1.avi"
     Ffv1 "random-34.ffv1.avi"
+    H263 "frames.h263"
+    H263 "tools.h263"
+    H263 "random-2.h263"
+    H263 "random-7.h263"
+    H263 "random-12.h263"
+    H263 "random-17.h263"
+    H263 "random-21.h263"
+    H263 "random-22.h263"
+    H263 "random-8.h263"
+    H263 "random-18.h263"
+    MsMpeg4V2 "frames.msmpeg4v2.avi"
+    MsMpeg4V3 "frames.msmpeg4.avi"
+    Wmv1 "frames.wmv1.avi"
+    Wmv2 "frames.wmv2.avi"
+    MsMpeg4V1 "random-0.msmpeg4.avi"
+    MsMpeg4V1 "random-11.msmpeg4.avi"
+    MsMpeg4V2 "random-5.msmpeg4.avi"
+    MsMpeg4V2 "random-16.msmpeg4.avi"
+    MsMpeg4V3 "random-2.msmpeg4.avi"
+    MsMpeg4V3 "random-12.msmpeg4.avi"
+    Wmv1 "random-4.msmpeg4.avi"
+    Wmv1 "random-8.msmpeg4.avi"
+    Wmv1 "random-18.msmpeg4.avi"
+    Wmv1 "random-19.msmpeg4.avi"
+    Wmv1 "random-21.msmpeg4.avi"
+    Wmv2 "random-3.msmpeg4.avi"
+    Wmv2 "random-9.msmpeg4.avi"
+    Wmv2 "random-17.msmpeg4.avi"
+    Wmv2 "random-33.msmpeg4.avi"
+    Wmv2 "random-49.msmpeg4.avi"
+    Wmv2 "random-73.msmpeg4.avi"
+    Wmv2 "random-133.msmpeg4.avi"
+    HuffYuv "frames.huffyuv.avi"
+    HuffYuv "random-7.huffyuv.avi"
+    HuffYuv "random-11.huffyuv.avi"
+    HuffYuv "random-14.huffyuv.avi"
+    HuffYuv "random-26.huffyuv.avi"
+    HuffYuv "random-30.huffyuv.avi"
+    HuffYuv "random-31.huffyuv.avi"
+    HuffYuv "random-47.huffyuv.avi"
+    HuffYuv "random-21.encoded.huffyuv.avi"
+    HuffYuv "random-31.encoded.huffyuv.avi"
+    HuffYuv "random-34.encoded.huffyuv.avi"
+    HuffYuv "random-38.encoded.huffyuv.avi"
+    HuffYuv "random-47.encoded.huffyuv.avi"
+    HuffYuv "random-54.encoded.huffyuv.avi"
+};
+
+/// These start with a B picture, which cannot be decoded. It tells that there are more of
+/// them, so that other pictures wait until they are shown.
+#[allow(dead_code)]
+pub const B_PICTURES_FIRST: &[Stream] = streams! {
+    H263 "random-0.h263"
+    H263 "random-4.h263"
+    H263 "random-13.h263"
+    H263 "random-20.h263"
 };
 
 /// Decodes packets as an application does. Returns the frames and the errors.
@@ -138,7 +194,7 @@ impl Stream {
         self.name.ends_with(".rcv")
     }
 
-    /// FFV1 has no raw streams either, and Motion JPEG needs the size of the frame if there
+    /// FFV1, HuffYUV, WMV1, WMV2 and Microsoft MPEG-4 have no raw streams either, and Motion JPEG needs the size of the frame if there
     /// are fields.
     fn is_avi(&self) -> bool {
         self.name.ends_with(".avi")
@@ -177,6 +233,7 @@ impl Stream {
             let format = self.avi_format();
             let number = |at: usize| u32::from_le_bytes(format[at..at + 4].try_into().unwrap());
             decoder.set_size(number(4) as usize, number(8) as usize);
+            decoder.set_bits_per_pixel(u16::from_le_bytes([format[14], format[15]]));
             decoder.set_fourcc(format[16..20].try_into().unwrap());
             decoder.configure(self.config()).unwrap();
         }
