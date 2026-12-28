@@ -84,5 +84,6 @@ FORMAT=avi mpeg frames.msmpeg4v2.avi "$small" -frames:v 7 -c:v msmpeg4v2 -g 6 -q
 FORMAT=avi mpeg frames.msmpeg4.avi "$small" -frames:v 7 -c:v msmpeg4 -g 6 -q:v 6
 FORMAT=avi mpeg frames.wmv1.avi "$small" -frames:v 7 -c:v wmv1 -g 6 -q:v 6
 FORMAT=avi mpeg frames.wmv2.avi "$small" -frames:v 7 -c:v wmv2 -g 6 -q:v 6 -flags +loop
+FORMAT=avi mpeg frames.spark.avi "$small" -frames:v 7 -c:v flv -g 6 -q:v 3 -flags +mv4
 FORMAT=avi mpeg frames.huffyuv.avi "$small" -frames:v 1 -c:v huffyuv -pred median \
     -pix_fmt yuv422p

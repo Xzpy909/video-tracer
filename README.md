@@ -13,6 +13,7 @@ code for them. There are no encoders.
 | Microsoft MPEG-4 (v1 to v3, DivX 3) | All three versions | |
 | WMV1 and WMV2 (Windows Media Video 7 and 8) | All that FFmpeg can decode, with both kinds of I pictures in WMV2 | |
 | H.263 | The first version, and most of what later ones added: vectors of any size, overlapped blocks, predicted intra blocks, deblocking, slices, other codes and quantisers, B pictures, any size | Arithmetic coding, other reference pictures, layers, resampling, slices in any order; the second picture of PB frames is left out |
+| Sorenson Spark (FLV1, old Flash videos) | Both versions, any size, pictures that no other one is predicted from | The deblocking that a player may do before it shows a picture |
 | VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform | Windows Media Image, X8 intra pictures, pictures that change their size |
 | ProRes | From Proxy to 4444 XQ, 10 and 12 bits, transparency, interlaced video | ProRes RAW, which is another format |
 | Motion JPEG | Baseline and progressive JPEG with 8 bits, every common arrangement of colors, two fields in a packet | Lossless and hierarchical JPEG, arithmetic coding, 12 bits, JPEG-LS |
@@ -110,6 +111,10 @@ These parts of VC-1 have been written with care, but not checked:
 - skipped frames
 - another quantizer at all four edges of a picture at once (`DQUANT` 2)
 
+Sorenson Spark has been compared on random streams, on what FFmpeg encodes, and on ten Flash
+videos from the public sample collection of MPlayer. All of those have the second version of
+the format, so the first one has only been compared on random streams.
+
 The other formats have been compared on random streams and on some that FFmpeg encoded, but
 not on files from cameras, phones or other programs. FFmpeg cannot write version 1 of
 Microsoft MPEG-4 or the second kind of I pictures in WMV2, so these have only been compared
@@ -123,6 +128,8 @@ FFmpeg or differ there, and so they only follow the standards:
   only streams where that makes no difference were compared
 - H.263 with vectors of any size in PB frames or before a new slice in videos with B
   pictures, and slices in pictures of 704x576
+- Sorenson Spark with a picture that no other one is predicted from right after the first
+  one: FFmpeg leaves it out
 
 ## Origin
 
@@ -130,9 +137,10 @@ The code was written for this project. The standards were not at hand for all of
 FFmpeg's source code served as a guide to how the formats behave, and for VC-1 also the
 decoder in Intel's Media SDK. No code was copied. The constant tables, such as the codes
 of VC-1, have the values that the standards define, but many of these values were taken
-from the tables in FFmpeg. This is also true of DNxHD and H.263. The tables of Motion JPEG
-are in ITU-T T.81, and were taken from libjpeg-turbo. Those of DV agree with ITU-R BT.1618
-and BT.1620.
+from the tables in FFmpeg. This is also true of DNxHD and H.263. Sorenson Spark has the
+tables of H.263, and what is different there was learned from FFmpeg's source code. The
+tables of Motion JPEG are in ITU-T T.81, and were taken from libjpeg-turbo. Those of DV agree
+with ITU-R BT.1618 and BT.1620.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV and FFVHUFF. How they
 work was learned from FFmpeg's source code, and all of their tables have its values.

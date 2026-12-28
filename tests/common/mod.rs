@@ -138,6 +138,12 @@ pub const STREAMS: &[Stream] = streams! {
     Wmv2 "random-49.msmpeg4.avi"
     Wmv2 "random-73.msmpeg4.avi"
     Wmv2 "random-133.msmpeg4.avi"
+    SorensonSpark "frames.spark.avi"
+    SorensonSpark "random-6.spark.avi"
+    SorensonSpark "random-8.spark.avi"
+    SorensonSpark "random-10.spark.avi"
+    SorensonSpark "random-16.spark.avi"
+    SorensonSpark "random-28.spark.avi"
     HuffYuv "frames.huffyuv.avi"
     HuffYuv "random-7.huffyuv.avi"
     HuffYuv "random-11.huffyuv.avi"
@@ -194,8 +200,8 @@ impl Stream {
         self.name.ends_with(".rcv")
     }
 
-    /// FFV1, HuffYUV, WMV1, WMV2 and Microsoft MPEG-4 have no raw streams either, and Motion JPEG needs the size of the frame if there
-    /// are fields.
+    /// FFV1, HuffYUV, WMV1, WMV2, Microsoft MPEG-4 and Sorenson Spark have no raw streams
+    /// either, and Motion JPEG needs the size of the frame if there are fields.
     fn is_avi(&self) -> bool {
         self.name.ends_with(".avi")
     }

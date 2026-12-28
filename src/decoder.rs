@@ -6,7 +6,7 @@ use crate::dv;
 use crate::error::Result;
 use crate::ffv1;
 use crate::frame::Frame;
-use crate::h263;
+use crate::h263::{self, Variant};
 use crate::huffyuv;
 use crate::mjpeg;
 use crate::mpeg2;
@@ -74,7 +74,7 @@ impl Decoder {
             Codec::Dnxhd => Box::new(dnxhd::Decoder::new(threads)),
             Codec::Dv => Box::new(dv::Decoder::new(threads)),
             Codec::Ffv1 => Box::new(ffv1::Decoder::new(threads)),
-            Codec::H263 => Box::new(h263::Decoder::new(threads)),
+            Codec::H263 => Box::new(h263::Decoder::new(Variant::H263, threads)),
             Codec::HuffYuv => Box::new(huffyuv::Decoder::new()),
             Codec::MotionJpeg => Box::new(mjpeg::Decoder::new()),
             Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
@@ -85,6 +85,7 @@ impl Decoder {
             Codec::Wmv1 => Box::new(msmpeg4::Decoder::new(Version::Wmv1)),
             Codec::Wmv2 => Box::new(msmpeg4::Decoder::new(Version::Wmv2)),
             Codec::ProRes => Box::new(prores::Decoder::new(threads)),
+            Codec::SorensonSpark => Box::new(h263::Decoder::new(Variant::SorensonSpark, threads)),
             Codec::Vc1 => Box::new(vc1::Decoder::new(threads)),
         };
         Decoder {
