@@ -9,7 +9,7 @@ use crate::error::{Error, Result};
 use crate::idct::{self, Block};
 use crate::motion::{self, Mode, Target};
 use crate::picture::{ChromaFormat, Lines, Picture, View};
-use crate::scan::ZIGZAG;
+use crate::scan::{VERTICAL, ZIGZAG};
 use crate::vlc::Vlc;
 
 struct Codes {
@@ -115,7 +115,7 @@ impl Context<'_> {
     /// The distance between two rows of samples in this picture.
     fn stride(&self, plane: usize) -> usize {
         let (shift, _) = self.sequence.chroma.shifts(plane);
-        let width = 16 * self.sequence.columns() >> shift;
+        let width = (16 * self.sequence.columns()) >> shift;
         match self.header.structure {
             Structure::Frame => width,
             Structure::Field(_) => 2 * width,
@@ -622,7 +622,7 @@ impl SliceDecoder<'_, '_> {
     ) -> Result<()> {
         let is_mpeg1 = self.context.sequence.is_mpeg1;
         let scan = match self.context.header.alternate_scan {
-            true => &ALTERNATE_SCAN,
+            true => &VERTICAL,
             false => &ZIGZAG,
         };
         loop {

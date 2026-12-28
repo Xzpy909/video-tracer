@@ -37,6 +37,7 @@ mod frame;
 mod idct;
 mod motion;
 mod mpeg2;
+mod mpeg4;
 mod output;
 mod parallel;
 mod picture;

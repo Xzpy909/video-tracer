@@ -69,6 +69,10 @@ impl BitWriter {
         self.put(code, length.into());
     }
 
+    pub fn is_aligned(&self) -> bool {
+        self.used == 0
+    }
+
     /// Fills the last byte with zeros.
     pub fn align(&mut self) {
         self.used = 0;
@@ -177,7 +181,9 @@ fn crc32(data: &[u8]) -> u32 {
 fn ffmpeg(path: &Path, options: &[&str]) -> Vec<u8> {
     let program = env::var_os("TRACER_FFMPEG").map_or_else(|| "ffmpeg".into(), PathBuf::from);
     let output = Command::new(program)
-        .args(["-v", "error", "-flags", "bitexact", "-ec", "0"])
+        .args([
+            "-v", "error", "-flags", "bitexact", "-ec", "0", "-threads", "1",
+        ])
         .args(options)
         .arg("-i")
         .arg(path)

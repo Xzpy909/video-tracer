@@ -101,6 +101,31 @@ fn decoding_can_start_again() {
     }
 }
 
+/// DivX puts a B frame together with the frame after it, and fills the gap with an
+/// empty packet.
+#[test]
+fn packed_frames() {
+    let packets = stream("frames.m4v").packets();
+    let (expected, _) = decode(Codec::Mpeg4, packets.iter().copied(), 1);
+    let mut first = b"\0\0\x01\xb2DivX503b1393p".to_vec();
+    first.extend(packets[0]);
+    let mut packed = vec![first];
+    for group in packets[1..].chunks(3) {
+        packed.push([group[0], group[1]].concat());
+        packed.push(group[2].to_vec());
+        // A P picture without any contents.
+        packed.push(b"\0\0\x01\xb6\x50\x9f".to_vec());
+    }
+    let (frames, errors) = decode(Codec::Mpeg4, packed.iter().map(Vec::as_slice), 1);
+    assert_eq!(errors, []);
+    assert_eq!(frames.len(), expected.len());
+    let pairs = frames.iter().zip(&expected);
+    assert!(pairs.clone().all(|(a, b)| raw(a) == raw(b)));
+    // Each frame has the time of the packet in which it was due.
+    let times = frames.iter().map(|frame| frame.timestamp().unwrap());
+    assert_eq!(times.take(4).collect::<Vec<_>>(), [0, 2, 3, 1]);
+}
+
 #[test]
 fn missing_things_are_errors() {
     let packets = stream("frames.m2v").packets();

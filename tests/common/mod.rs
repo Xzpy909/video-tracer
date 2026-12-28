@@ -38,6 +38,18 @@ pub const STREAMS: &[Stream] = streams! {
     Mpeg2 "random-5.m2v"
     Mpeg2 "random-6.m2v"
     Mpeg2 "random-7.m2v"
+    Mpeg4 "frames.m4v"
+    Mpeg4 "interlaced.m4v"
+    Mpeg4 "parts.m4v"
+    Mpeg4 "gmc.m4v"
+    Mpeg4 "random-0.m4v"
+    Mpeg4 "random-1.m4v"
+    Mpeg4 "random-2.m4v"
+    Mpeg4 "random-3.m4v"
+    Mpeg4 "random-4.m4v"
+    Mpeg4 "random-5.m4v"
+    Mpeg4 "random-6.m4v"
+    Mpeg4 "random-7.m4v"
 };
 
 /// Decodes packets as an application does. Returns the frames and the errors.

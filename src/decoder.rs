@@ -4,12 +4,17 @@ use crate::codec::Codec;
 use crate::error::Result;
 use crate::frame::Frame;
 use crate::mpeg2;
+use crate::mpeg4;
 use crate::output::Output;
 
 /// What each format has to do.
 pub(crate) trait Format: Send {
     /// Takes the size in the container. Only some formats need it.
     fn set_size(&mut self, _width: usize, _height: usize) {}
+
+    /// Takes the name of the format in the container. It can tell which encoder made
+    /// the video.
+    fn set_fourcc(&mut self, _fourcc: [u8; 4]) {}
 
     /// Takes the headers that a container stores apart from the packets.
     fn configure(&mut self, config: &[u8]) -> Result<()>;
@@ -55,6 +60,7 @@ impl Decoder {
     pub fn with_threads(codec: Codec, threads: usize) -> Decoder {
         let format: Box<dyn Format> = match codec {
             Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
+            Codec::Mpeg4 => Box::new(mpeg4::Decoder::new(threads)),
         };
         Decoder {
             format,
@@ -72,6 +78,13 @@ impl Decoder {
     /// their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
+    }
+
+    /// Tells the four characters that the container has for the format. This is
+    /// optional. Some old MPEG-4 encoders do things in their own way, and at times
+    /// this is the only sign of them.
+    pub fn set_fourcc(&mut self, fourcc: [u8; 4]) {
+        self.format.set_fourcc(fourcc);
     }
 
     /// Takes the headers that a container stores apart from the packets:

@@ -1,6 +1,6 @@
 //! The formats, and what containers call them.
 
-use crate::mpeg2;
+use crate::{mpeg2, mpeg4};
 
 /// A video format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -9,6 +9,9 @@ pub enum Codec {
     /// MPEG-2 (ITU-T H.262, ISO/IEC 13818-2) and MPEG-1 (ISO/IEC 11172-2). The
     /// stream tells which one it is.
     Mpeg2,
+    /// MPEG-4 Part 2 (ISO/IEC 14496-2), as DivX from version 4 on, Xvid and many
+    /// phones and cameras write it. DivX 3 is another format.
+    Mpeg4,
 }
 
 impl Codec {
@@ -22,6 +25,10 @@ impl Codec {
             [b'H', b'D', b'V', _] | [b'X', b'D', b'V' | b'5', _] => Codec::Mpeg2,
             // IMX
             [b'M', b'X', b'3' | b'4' | b'5', b'N' | b'P'] => Codec::Mpeg2,
+            b"MP4V" | b"FMP4" | b"DIVX" | b"DX50" | b"XVID" | b"XVIX" | b"MP4S" | b"M4S2"
+            | b"3IV2" | b"BLZ0" | b"UMP4" | b"RMP4" | b"ZMP4" | b"SEDG" | b"DM4V" | b"SMP4"
+            | b"HDX4" | b"SIPP" | b"SM4V" | b"PM4V" | b"FFDS" | b"FVFW" | b"DCOD" | b"MVXM"
+            | b"DXGM" | b"VIDM" | b"M4T3" | b"QMP4" | b"\x04\0\0\0" => Codec::Mpeg4,
             _ => return None,
         })
     }
@@ -30,6 +37,7 @@ impl Codec {
     pub fn from_matroska(id: &str) -> Option<Codec> {
         match id {
             "V_MPEG1" | "V_MPEG2" => Some(Codec::Mpeg2),
+            "V_MPEG4/ISO/SP" | "V_MPEG4/ISO/ASP" | "V_MPEG4/ISO/AP" => Some(Codec::Mpeg4),
             _ => None,
         }
     }
@@ -43,6 +51,7 @@ impl Codec {
 pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
     let mut starts = match codec {
         Codec::Mpeg2 => mpeg2::packet_starts(stream),
+        Codec::Mpeg4 => mpeg4::packet_starts(stream),
     }
     .into_iter()
     .peekable();

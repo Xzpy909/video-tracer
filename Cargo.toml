@@ -17,6 +17,10 @@ publish = false
 unsafe_code = "forbid"
 missing_docs = "warn"
 
+[lints.clippy]
+# The numbers of blocks and vectors mean something of their own.
+needless_range_loop = "allow"
+
 # The decoders are far too slow without optimization to run the tests in a
 # plain debug build.
 [profile.dev]
