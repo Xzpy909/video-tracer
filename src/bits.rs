@@ -75,6 +75,12 @@ impl<'a> BitReader<'a> {
         self.position
     }
 
+    /// Goes back to an earlier position.
+    #[inline(always)]
+    pub fn back_to(&mut self, position: usize) {
+        self.position = position;
+    }
+
     /// Goes to the start of the next byte, unless this is one.
     pub fn align(&mut self) {
         self.position = self.position.next_multiple_of(8);

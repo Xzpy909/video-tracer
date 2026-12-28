@@ -1,6 +1,6 @@
 //! The formats, and what containers call them.
 
-use crate::{dnxhd, mjpeg, mpeg2, mpeg4, prores, vc1};
+use crate::{dnxhd, dv, mjpeg, mpeg2, mpeg4, prores, vc1};
 
 /// A video format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -23,6 +23,9 @@ pub enum Codec {
     MotionJpeg,
     /// VC-3 (SMPTE ST 2019-1), known as Avid DNxHD and DNxHR.
     Dnxhd,
+    /// DV with 25, 50 or 100 Mbit/s: DV and DVCAM (IEC 61834), DVCPRO, DVCPRO50 (ITU-R
+    /// BT.1618) and DVCPRO HD (ITU-R BT.1620).
+    Dv,
 }
 
 impl Codec {
@@ -46,6 +49,11 @@ impl Codec {
             | b"MJLS" | b"LJPG" | b"SMJG" | b"JFIF" | b"CJPG" | b"ACDV" | b"QIVG"
             | b"\x6c\0\0\0" => Codec::MotionJpeg,
             b"AVDN" | b"AVDH" => Codec::Dnxhd,
+            b"DVSD" | b"DVHD" | b"DVH1" | b"DVSL" | b"DV25" | b"DV50" | b"CDVC" | b"CDV5"
+            | b"DVC " | b"DVCS" | b"DVIS" | b"PDVC" | b"SL25" | b"SLDV" | b"IPMA" => Codec::Dv,
+            // DVCPRO, DVCPRO50 and DVCPRO HD in MOV files, for each size and frame rate.
+            b"DVCP" | b"DVPP" | b"DV5N" | b"DV5P" | b"DVHQ" | b"DVHP" | b"DVH2" | b"DVH3"
+            | b"DVH4" | b"DVH5" | b"DVH6" | b"AVDV" | b"AVD1" => Codec::Dv,
             _ => return None,
         })
     }
@@ -75,6 +83,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Vc1 => vc1::packet_starts(stream),
         Codec::MotionJpeg => mjpeg::packet_starts(stream),
         Codec::Dnxhd => dnxhd::packet_starts(stream),
+        Codec::Dv => dv::packet_starts(stream),
     }
     .into_iter()
     .peekable();

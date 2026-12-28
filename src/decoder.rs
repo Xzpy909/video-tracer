@@ -2,6 +2,7 @@
 
 use crate::codec::Codec;
 use crate::dnxhd;
+use crate::dv;
 use crate::error::Result;
 use crate::frame::Frame;
 use crate::mjpeg;
@@ -64,6 +65,7 @@ impl Decoder {
     pub fn with_threads(codec: Codec, threads: usize) -> Decoder {
         let format: Box<dyn Format> = match codec {
             Codec::Dnxhd => Box::new(dnxhd::Decoder::new(threads)),
+            Codec::Dv => Box::new(dv::Decoder::new(threads)),
             Codec::MotionJpeg => Box::new(mjpeg::Decoder::new()),
             Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
             Codec::Mpeg4 => Box::new(mpeg4::Decoder::new(threads)),

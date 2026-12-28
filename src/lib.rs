@@ -33,6 +33,7 @@ mod bits;
 mod codec;
 mod decoder;
 mod dnxhd;
+mod dv;
 mod error;
 mod frame;
 mod idct;

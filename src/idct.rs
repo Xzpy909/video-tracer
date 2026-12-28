@@ -223,6 +223,41 @@ pub(crate) fn xvid(block: &mut Block) {
     }
 }
 
+/// The inverse transform for blocks of DV where the first four rows of coefficients are
+/// for the sum of the two fields, and the others for the difference. Here these rows take
+/// turns. The results are the same as in FFmpeg.
+pub(crate) fn fields_2_4_8(block: &mut Block) {
+    // cos(PI / 8) and cos(3 * PI / 8), divided by the root of 2 and rounded to 12 bits.
+    const C1: i32 = 2676;
+    const C2: i32 = 1108;
+    for rows in block.as_chunks_mut::<16>().0 {
+        for x in 0..8 {
+            let (sum, difference) = (rows[x], rows[8 + x]);
+            rows[x] = sum.wrapping_add(difference);
+            rows[8 + x] = sum.wrapping_sub(difference);
+        }
+    }
+    simple_rows(block);
+    let source = *block;
+    for field in 0..2 {
+        for x in 0..8 {
+            let [a, b, c, d]: [i32; 4] =
+                std::array::from_fn(|y| source[8 * (2 * y + field) + x].into());
+            let even = [a + c, a - c].map(|value| (value << 11) + (1 << 16));
+            let odd = [b * C1 + d * C2, b * C2 - d * C1];
+            let values = [
+                even[0] + odd[0],
+                even[1] + odd[1],
+                even[1] - odd[1],
+                even[0] - odd[0],
+            ];
+            for (y, value) in values.into_iter().enumerate() {
+                block[8 * (2 * y + field) + x] = (value >> 17) as i16;
+            }
+        }
+    }
+}
+
 /// Writes a transformed block as samples.
 #[inline]
 pub(crate) fn put(block: &Block, samples: &mut [u8], stride: usize) {

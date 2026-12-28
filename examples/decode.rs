@@ -23,6 +23,7 @@ fn codec(path: &Path) -> Option<Codec> {
         "vc1" => Codec::Vc1,
         "mjpeg" => Codec::MotionJpeg,
         "dnxhd" | "dnxhr" => Codec::Dnxhd,
+        "dv" => Codec::Dv,
         _ => return None,
     })
 }
