@@ -143,6 +143,9 @@ impl Reader<'_> {
             if read == Ok(self.out.all.len()) {
                 return result;
             }
+            if self.options.is_undivided {
+                return read.and(Err(Error::UnexpectedEnd));
+            }
             let header = match SliceHeader::read(&mut self.bits, self.options) {
                 Ok(header) if read.is_ok() => Some(header),
                 // The next one can be anywhere after the start of this one.
@@ -313,7 +316,8 @@ impl Reader<'_> {
         out.push((0, 8 * dc as i16));
         if is_coded {
             let codes = &self.codes.inter;
-            read_coefficients(&mut self.bits, codes, &ZIGZAG, 1, |at, level| {
+            let is_sized = self.options.has_sized_levels;
+            read_coefficients(&mut self.bits, codes, is_sized, &ZIGZAG, 1, |at, level| {
                 out.push((at, scaled(level, quant)));
             })?;
         }
@@ -336,7 +340,7 @@ impl Reader<'_> {
                 Direction::Above => &HORIZONTAL,
             };
             let codes = &self.codes.intra;
-            read_coefficients(&mut self.bits, codes, scan, 0, |at, level| {
+            read_coefficients(&mut self.bits, codes, false, scan, 0, |at, level| {
                 levels[usize::from(at)] = level as i16;
             })?;
         }
@@ -410,7 +414,8 @@ impl Reader<'_> {
         let position = self.bits.position();
         let out = &mut self.out.coefficients;
         let codes = &self.codes.inter;
-        let read = read_coefficients(&mut self.bits, codes, &ZIGZAG, 0, |at, level| {
+        let is_sized = self.options.has_sized_levels;
+        let read = read_coefficients(&mut self.bits, codes, is_sized, &ZIGZAG, 0, |at, level| {
             out.push((at, scaled(level, quant)));
         });
         if read.is_err() && self.options.has_alternative_codes {
@@ -418,7 +423,7 @@ impl Reader<'_> {
             out.truncate(start);
             self.bits.back_to(position);
             let codes = &self.codes.intra;
-            read_coefficients(&mut self.bits, codes, &ZIGZAG, 0, |at, level| {
+            read_coefficients(&mut self.bits, codes, is_sized, &ZIGZAG, 0, |at, level| {
                 out.push((at, scaled(level, quant)));
             })?;
         } else {
@@ -622,11 +627,13 @@ fn scaled(level: i32, quant: i32) -> i16 {
     scale_level(level, quant).clamp(-2048, 2047) as i16
 }
 
-/// Reads coefficients up to the last one, from the given place on.
+/// Reads coefficients up to the last one, from the given place on. `is_sized` is for
+/// [`Options::has_sized_levels`].
 #[inline]
 fn read_coefficients(
     bits: &mut BitReader,
     codes: &Coefficients,
+    is_sized: bool,
     scan: &[u8; 64],
     mut next: usize,
     mut add: impl FnMut(u8, i32),
@@ -634,11 +641,16 @@ fn read_coefficients(
     loop {
         let event = codes.codes.read(bits)?;
         let (is_last, run, level) = if event == shared::ESCAPE {
+            let size = match is_sized {
+                true if bits.flag() => 11,
+                true => 7,
+                false => 8,
+            };
             let is_last = bits.flag();
             let run = bits.take(6) as usize;
-            let level = match bits.take_signed(8) {
+            let level = match bits.take_signed(size) {
                 // The lower bits come first, so that there are never too many zeros.
-                -128 => bits.take(5) as i32 | bits.take_signed(6) << 5,
+                -128 if !is_sized => bits.take(5) as i32 | bits.take_signed(6) << 5,
                 level => level,
             };
             (is_last, run, level)

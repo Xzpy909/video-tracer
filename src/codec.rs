@@ -22,9 +22,12 @@ pub enum Codec {
     Wmv1,
     /// WMV2 (Windows Media Video 8).
     Wmv2,
-    /// H.263 (ITU-T H.263), as phones and video calls used it. Sorenson Spark is another
-    /// format.
+    /// H.263 (ITU-T H.263), as phones and video calls used it.
     H263,
+    /// Sorenson Spark, also known as Sorenson H.263 or FLV1, which is a variant of H.263.
+    /// Videos in FLV files have it if their `CodecID` is 2. Sorenson Video in MOV files is
+    /// another format.
+    SorensonSpark,
     /// Apple ProRes (SMPTE RDD 36), from Proxy to 4444 XQ. ProRes RAW is another
     /// format.
     ProRes,
@@ -67,10 +70,11 @@ impl Codec {
             | b"COL0" | b"COL1" | b"3IVD" => Codec::MsMpeg4V3,
             b"WMV1" => Codec::Wmv1,
             b"WMV2" | b"GXVE" => Codec::Wmv2,
-            // In capitals, `s263` would also be the name of Sorenson Spark in AVI.
             b"H263" | b"X263" | b"T263" | b"L263" | b"VX1K" | b"ZYGO" | b"M263" | b"LSVM"
             | b"U263" | b"VSM4" => Codec::H263,
+            // In capitals it is another format.
             _ if &code == b"s263" => Codec::H263,
+            b"FLV1" | b"S263" => Codec::SorensonSpark,
             b"APCO" | b"APCS" | b"APCN" | b"APCH" | b"AP4H" | b"AP4X" => Codec::ProRes,
             b"WMV3" | b"WVC1" | b"VC-1" | b"WMVA" | b"WMVP" | b"WVP2" => Codec::Vc1,
             b"MJPG" | b"JPEG" | b"AVRN" | b"AVDJ" | b"MJPA" | b"DMB1" | b"MJPX" | b"JPGL"
@@ -104,8 +108,8 @@ impl Codec {
 
 /// Splits a raw stream, such as an `.m2v` file, into packets for
 /// [`Decoder::decode`](crate::Decoder::decode). Each has one frame, or one field.
-/// FFV1, HuffYUV, WMV1, WMV2 and Microsoft MPEG-4 have no raw streams, so everything is
-/// taken for one packet there.
+/// FFV1, HuffYUV, WMV1, WMV2, Microsoft MPEG-4 and Sorenson Spark have no raw streams, so
+/// everything is taken for one packet there.
 ///
 /// A demuxer for MPEG transport or program streams can use this too, after it
 /// has put together the contents of the packets there.
@@ -124,6 +128,8 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
             msmpeg4::packet_starts(stream)
         }
         Codec::HuffYuv => huffyuv::packet_starts(stream),
+        Codec::SorensonSpark if stream.is_empty() => Vec::new(),
+        Codec::SorensonSpark => vec![0],
     }
     .into_iter()
     .peekable();

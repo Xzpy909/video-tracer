@@ -1,9 +1,9 @@
-//! Writes H.263 streams with random contents.
+//! Writes streams of H.263 and Sorenson Spark with random contents.
 
 use super::tables::*;
 use crate::mpeg4::macroblocks::split;
 use crate::mpeg4::tables as shared;
-use crate::random::{BitWriter, Random, compare};
+use crate::random::{BitWriter, Random, avi, compare, decode_avi, ffmpeg, for_each_seed};
 use crate::{Codec, Decoder, Frame, packets};
 
 const I: u32 = 0;
@@ -22,7 +22,13 @@ struct Features {
     has_alternative_codes: bool,
     has_modified_quant: bool,
     has_own_clock: bool,
+    /// Only for Sorenson Spark.
+    is_undivided: bool,
+    has_sized_levels: bool,
 }
+
+/// The sizes that have a number in Sorenson Spark, from 2 on.
+const SPARK_SIZES: [(u32, u32); 5] = [(352, 288), (176, 144), (128, 96), (320, 240), (160, 120)];
 
 struct Writer {
     random: Random,
@@ -131,6 +137,7 @@ impl Writer {
                 has_alternative_codes: flag(3),
                 has_modified_quant: flag(3) || has_modified_quant,
                 has_own_clock: flag(4) || has_own_clock,
+                ..Features::default()
             },
         };
     }
@@ -185,6 +192,47 @@ impl Writer {
             self.bits.put(0, self.address_bits());
             self.bits.flag(true);
         }
+        self.contents();
+    }
+
+    /// Writes a picture of Sorenson Spark. `kind` is what the header has for it.
+    fn spark_picture(&mut self, kind: u32) {
+        self.kind = kind.min(P);
+        self.quant = 1 + self.random.below(self.largest_quant());
+        let has_sized_levels = !self.random.one_in(3);
+        self.features = Features {
+            is_undivided: true,
+            has_sized_levels,
+            ..Features::default()
+        };
+        self.bits.put(1, 17);
+        self.bits.put(has_sized_levels.into(), 5);
+        let time = self.random.below(256);
+        self.bits.put(time, 8);
+        let (width, height) = (self.width as u32, self.height as u32);
+        let usual = SPARK_SIZES.iter().position(|&size| size == (width, height));
+        match usual {
+            Some(number) if !self.random.one_in(4) => self.bits.put(2 + number as u32, 3),
+            _ if width.max(height) < 256 && self.random.one_in(2) => {
+                self.bits.put(0, 3);
+                self.bits.put(width, 8);
+                self.bits.put(height, 8);
+            }
+            _ => {
+                self.bits.put(1, 3);
+                self.bits.put(width, 16);
+                self.bits.put(height, 16);
+            }
+        }
+        self.bits.put(kind, 2);
+        let is_smoothed = self.random.one_in(2);
+        self.bits.flag(is_smoothed);
+        self.bits.put(self.quant, 5);
+        for _ in 0..self.random.below(3) {
+            let byte = self.random.below(256);
+            self.bits.put(0x100 | byte, 9);
+        }
+        self.bits.flag(false);
         self.contents();
     }
 
@@ -263,10 +311,11 @@ impl Writer {
             // FFmpeg would look for vectors in the header of the next slice if blocks
             // overlap. It can also change a vector before a slice, which B pictures use.
             let is_free = self.features.has_slices && !self.features.overlaps;
-            let can_start = match is_free && !self.has_b_pictures {
-                true => self.random.one_in(6),
-                false => is_row && self.random.one_in(2),
-            };
+            let can_start = !self.features.is_undivided
+                && match is_free && !self.has_b_pictures {
+                    true => self.random.one_in(6),
+                    false => is_row && self.random.one_in(2),
+                };
             if index > 0 && can_start {
                 self.slice(index);
             }
@@ -509,15 +558,23 @@ impl Writer {
                 let is_last = self.random.one_in(4);
                 let run = self.random.below(12) as usize;
                 let level = self.random.signed(most);
-                let has_zeros = level.abs() > 127 && level & 31 == 0;
+                let is_sized = self.features.has_sized_levels;
+                let has_zeros = !is_sized && level.abs() > 127 && level & 31 == 0;
                 let end = if is_last { 64 } else { 63 };
                 if next + run >= end || level == 0 || has_zeros || level.abs() > room {
                     continue;
                 }
                 self.bits.code(codes, event);
+                let is_long = is_sized && (level.abs() > 63 || self.random.one_in(4));
+                if is_sized {
+                    self.bits.flag(is_long);
+                }
                 self.bits.flag(is_last);
                 self.bits.put(run as u32, 6);
-                if level.abs() < 128 {
+                if is_sized {
+                    let size = if is_long { 11 } else { 7 };
+                    self.bits.put(level as u32 & ((1 << size) - 1), size);
+                } else if level.abs() < 128 {
                     self.bits.put(level as u32 & 0xff, 8);
                 } else {
                     self.bits.put(0x80, 8);
@@ -600,4 +657,55 @@ fn decode(stream: &[u8]) -> Vec<Frame> {
 fn random_h263_matches_ffmpeg() {
     let options = ["-f", "h263", "-idct", "simple"];
     compare("h263", &options, write, decode);
+}
+
+/// The size and the packets of a video in Sorenson Spark.
+fn write_spark(seed: u64) -> ((usize, usize), Vec<Vec<u8>>) {
+    let mut random = Random::new(seed);
+    let (width, height) = match random.one_in(4) {
+        true => SPARK_SIZES[random.below(5) as usize],
+        false => (1 + random.below(130), 1 + random.below(130)),
+    };
+    let size = (width as usize, height as usize);
+    let mut writer = Writer {
+        bits: BitWriter::default(),
+        format: 0,
+        width: size.0,
+        height: size.1,
+        is_extended: false,
+        has_b_pictures: false,
+        features: Features::default(),
+        kind: I,
+        has_simple_pair: false,
+        quant: 1,
+        random,
+    };
+    let packets = (0..6).map(|number| {
+        // Nothing is predicted from pictures of kind 2.
+        let kind = match writer.random.below(8) {
+            _ if number == 0 => 0,
+            0 => 0,
+            // FFmpeg leaves out a picture of kind 2 if it is the second one.
+            6.. if number > 1 => 2,
+            _ => 1,
+        };
+        writer.spark_picture(kind);
+        std::mem::take(&mut writer.bits).bytes
+    });
+    let packets = packets.collect();
+    (size, packets)
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_spark_matches_ffmpeg() {
+    for_each_seed("spark.avi", |seed, path| {
+        let (size, packets) = write_spark(seed);
+        let file = avi(*b"FLV1", size, &[], &packets);
+        std::fs::write(path, &file).unwrap();
+        let frames = decode_avi(Codec::SorensonSpark, &file);
+        // With vector instructions, FFmpeg's transform can overflow.
+        let options = ["-cpuflags", "0", "-idct", "simple"];
+        (frames, ffmpeg(path, &options))
+    });
 }

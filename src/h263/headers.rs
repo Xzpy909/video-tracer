@@ -53,6 +53,10 @@ pub struct Options {
     pub has_alternative_codes: bool,
     /// The quantiser changes in another way, and is smaller for chroma (Annex T).
     pub has_modified_quant: bool,
+    /// The codes for other coefficients tell how many bits these have (Sorenson Spark).
+    pub has_sized_levels: bool,
+    /// Pictures have no parts where decoding could go on after an error (Sorenson Spark).
+    pub is_undivided: bool,
     has_own_clock: bool,
 }
 
@@ -191,6 +195,9 @@ pub struct PictureHeader {
     pub quant: u32,
     pub rounds_down: bool,
     pub pair: Pair,
+    /// Whether no other picture is predicted from this one, although it is no B picture
+    /// (Sorenson Spark).
+    pub is_disposable: bool,
     /// For B pictures, see [`Clock::distances`].
     pub distances: (i32, i32),
     /// The number of the first macroblock.
@@ -222,6 +229,7 @@ impl PictureHeader {
             quant: 0,
             rounds_down: false,
             pair: Pair::None,
+            is_disposable: false,
             distances: (1, 2),
             first: 0,
         };
@@ -261,6 +269,67 @@ impl PictureHeader {
             clock.last = clock.now;
         }
         Ok(header)
+    }
+
+    /// Reads the header of a picture of Sorenson Spark. `options` change even if there is an
+    /// error.
+    pub fn read_spark(
+        bits: &mut BitReader,
+        options: &mut Option<Options>,
+    ) -> Result<PictureHeader> {
+        if bits.take(17) != 1 {
+            return Err(Error::Invalid("the picture does not start with its code"));
+        }
+        let version = bits.take(5);
+        if version > 1 {
+            return Err(Error::Invalid("the version of Sorenson Spark"));
+        }
+        // The time, which the container knows better.
+        bits.skip(8);
+        let (width, height) = match bits.take(3) {
+            0 => (bits.take(8), bits.take(8)),
+            1 => (bits.take(16), bits.take(16)),
+            2 => (352, 288),
+            3 => (176, 144),
+            4 => (128, 96),
+            5 => (320, 240),
+            6 => (160, 120),
+            _ => return Err(Error::Invalid("the size of the picture")),
+        };
+        if width == 0 || height == 0 {
+            return Err(Error::Invalid("the picture has no size"));
+        }
+        *options = Some(Options {
+            width: width as usize,
+            height: height as usize,
+            has_sized_levels: version == 1,
+            is_undivided: true,
+            ..Options::default()
+        });
+        let kind = bits.take(2);
+        // Whether a player should smooth the edges of blocks before it shows the picture.
+        // Other pictures are predicted from the one without that.
+        bits.skip(1);
+        let quant = bits.take(5);
+        while bits.flag() {
+            // Something that need not be known.
+            bits.skip(8);
+            bits.check()?;
+        }
+        bits.check()?;
+        if quant == 0 {
+            return Err(Error::Invalid("the quantiser is 0"));
+        }
+        Ok(PictureHeader {
+            kind: if kind == 0 { Kind::I } else { Kind::P },
+            quant,
+            rounds_down: false,
+            pair: Pair::None,
+            // The last value has no meaning, and FFmpeg takes it for the same.
+            is_disposable: kind > 1,
+            distances: (1, 2),
+            first: 0,
+        })
     }
 
     /// Reads the rest of a header as in the first version.

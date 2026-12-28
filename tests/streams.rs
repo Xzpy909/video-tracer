@@ -59,6 +59,24 @@ fn b_pictures_change_the_order() {
     }
 }
 
+/// Nothing is predicted from some pictures of Sorenson Spark. FFmpeg leaves out such a picture
+/// if it is the second one.
+#[test]
+fn disposable_pictures() {
+    let first = stream("frames.spark.avi");
+    let packets = first.packets();
+    let (expected, _) = decode(first, packets.iter().copied(), 1);
+    // The kind of picture is in two bits after the size.
+    let mut disposable = packets[1].to_vec();
+    assert_eq!(disposable[6] & 0x60, 0x20);
+    disposable[6] ^= 0x60;
+    let changed = [packets[0], &disposable, packets[1], packets[2]];
+    let (frames, errors) = decode(first, changed, 1);
+    assert_eq!(errors, []);
+    let shown = [0, 1, 1, 2].map(|number| raw(&expected[number]));
+    assert!(frames.iter().map(raw).eq(shown));
+}
+
 /// These formats do not have their size in their own headers, and WMV2 needs some more.
 #[test]
 fn windows_formats_need_the_container() {

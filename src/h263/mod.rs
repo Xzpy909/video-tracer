@@ -2,6 +2,9 @@
 //!
 //! This covers the first version, and most of what later ones can do. Macroblocks are the
 //! same as in MPEG-4, which has them from here.
+//!
+//! Sorenson Spark is the first version with another header for pictures, and another way to
+//! store large coefficients. Flash videos (`.flv`) have it.
 
 mod headers;
 mod macroblocks;
@@ -41,7 +44,15 @@ struct Reference {
     is_damaged: bool,
 }
 
+/// Which of the formats a stream has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Variant {
+    H263,
+    SorensonSpark,
+}
+
 pub(crate) struct Decoder {
+    variant: Variant,
     threads: usize,
     options: Option<Options>,
     clock: Clock,
@@ -53,8 +64,9 @@ pub(crate) struct Decoder {
 }
 
 impl Decoder {
-    pub fn new(threads: usize) -> Decoder {
+    pub fn new(variant: Variant, threads: usize) -> Decoder {
         Decoder {
+            variant,
             threads,
             options: None,
             clock: Clock::default(),
@@ -71,7 +83,11 @@ impl Decoder {
         output: &mut Output,
     ) -> Result<()> {
         let mut bits = BitReader::new(data);
-        let header = PictureHeader::read(&mut bits, &mut self.options, &mut self.clock)?;
+        let options = &mut self.options;
+        let header = match self.variant {
+            Variant::H263 => PictureHeader::read(&mut bits, options, &mut self.clock)?,
+            Variant::SorensonSpark => PictureHeader::read_spark(&mut bits, options)?,
+        };
         let options = self.options.ok_or(Error::Missing("the first header"))?;
         self.has_late_pictures |= header.kind == Kind::B;
         if options.macroblocks() / 8 > bits.left() || header.first >= options.macroblocks() {
@@ -152,7 +168,7 @@ impl Decoder {
             samples: Samples::Bytes(picture.clone()),
             info,
         };
-        if header.kind == Kind::B {
+        if header.kind == Kind::B || header.is_disposable {
             output.show(frame);
             return result;
         }
@@ -177,6 +193,10 @@ impl Format for Decoder {
     }
 
     fn decode(&mut self, data: &[u8], timestamp: Option<i64>, output: &mut Output) -> Result<()> {
+        if self.variant == Variant::SorensonSpark && !data.is_empty() {
+            // Coefficients can look like the start of a picture.
+            return self.decode_picture(data, timestamp, output);
+        }
         let starts = packet_starts(data);
         if starts.is_empty() {
             return match data.is_empty() {
