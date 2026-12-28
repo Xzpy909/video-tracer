@@ -13,20 +13,25 @@ struct Writer {
     is_interlaced: bool,
     /// 0 for none, 1 for 8 bits and 2 for 16 bits.
     alpha: u8,
+    has_colors: bool,
 }
 
 fn write(is_444: bool, seed: u64) -> Vec<u8> {
+    writer(is_444, seed).frame()
+}
+
+fn writer(is_444: bool, seed: u64) -> Writer {
     let mut random = Random::new(seed);
     let is_interlaced = random.one_in(2);
-    let mut writer = Writer {
+    Writer {
         columns: 1 + random.below(20) as usize,
         rows: 1 + random.below(3) as usize,
         is_444,
         is_interlaced,
         alpha: random.below(3) as u8,
+        has_colors: true,
         random,
-    };
-    writer.frame()
+    }
 }
 
 fn put_number(bytes: &mut Vec<u8>, value: usize) {
@@ -97,10 +102,9 @@ impl Writer {
             false => self.random.below(20),
         };
         let blocks = columns * if self.is_444 { 4 } else { 2 };
-        let planes = match self.random.one_in(10) {
-            // Without any colors.
-            true => [self.plane(4 * columns, scale), Vec::new(), Vec::new()],
-            false => [4 * columns, blocks, blocks].map(|blocks| self.plane(blocks, scale)),
+        let planes = match self.has_colors {
+            true => [4 * columns, blocks, blocks].map(|blocks| self.plane(blocks, scale)),
+            false => [self.plane(4 * columns, scale), Vec::new(), Vec::new()],
         };
         // The last size is only there if the header is longer.
         let is_long = self.alpha > 0 || self.random.one_in(2);
@@ -205,6 +209,24 @@ fn put_code(bits: &mut BitWriter, code: Code, value: u32) {
     let size = 32 - value.leading_zeros();
     let zeros = size - code.golomb + code.last_rice;
     bits.put(value, zeros + size);
+}
+
+/// FFmpeg gives the same since version 8, but another gray before that.
+#[test]
+fn frames_without_colors_are_gray() {
+    for (is_444, gray) in [(false, 512), (true, 2048)] {
+        let mut writer = writer(is_444, 1);
+        writer.has_colors = false;
+        let stream = writer.frame();
+        let mut decoder = crate::Decoder::new(Codec::ProRes);
+        decoder.set_fourcc(if is_444 { *b"ap4h" } else { *b"apcn" });
+        decoder.decode(&stream, None).unwrap();
+        let frame = decoder.next_frame().unwrap();
+        for plane in [1, 2] {
+            let mut samples = frame.rows_16(plane).unwrap().flatten();
+            assert!(samples.all(|&sample| sample == gray));
+        }
+    }
 }
 
 #[test]

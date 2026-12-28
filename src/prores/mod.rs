@@ -379,7 +379,6 @@ impl Context<'_> {
 
         let step = self.header.fields();
         let is_444 = self.header.chroma == ChromaFormat::Yuv444;
-        let has_chroma = sizes[1] + sizes[2] > 0;
         for index in 0..3 {
             let (data, after) = left
                 .split_at_checked(sizes[index])
@@ -391,17 +390,12 @@ impl Context<'_> {
             let first = first_line * area.width + 8 * across * slice.column;
             let samples = &mut area.samples[first..];
             let stride = step * area.width;
-            if index > 0 && !has_chroma {
-                // This is how FFmpeg fills it.
-                let gray = 511 << (self.bit_depth - 10);
-                for line in samples.chunks_mut(stride).take(16) {
-                    line[..8 * across * slice.columns].fill(gray);
-                }
-                continue;
-            }
             let mut blocks: Blocks = [[0; 64]; 32];
             let blocks = &mut blocks[..2 * across * slice.columns];
-            self.read_blocks(data, blocks)?;
+            // Some encoders leave out the colors of gray video.
+            if index == 0 || !data.is_empty() {
+                self.read_blocks(data, blocks)?;
+            }
             let matrix = &self.header.matrices[usize::from(index > 0)];
             let matrix = matrix.map(|weight| (i32::from(weight) * scale) as i16);
             for (number, block) in blocks.iter_mut().enumerate() {
