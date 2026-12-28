@@ -138,6 +138,14 @@ impl Decoder {
         self.format.set_bits_per_pixel(bits);
     }
 
+    /// Tells that the timestamps for [`decode`](Self::decode) are in the order of the packets,
+    /// and not the times at which their frames are shown. AVI files are like that, and so are
+    /// tracks with `V_MS/VFW/FOURCC` in MKV files. Frames then get them in the order in which
+    /// they are shown. This only makes a difference for video with B frames.
+    pub fn set_decoding_times(&mut self, has_decoding_times: bool) {
+        self.output.has_decoding_times = has_decoding_times;
+    }
+
     /// Takes the headers that a container stores apart from the packets:
     /// `CodecPrivate` in MKV, `DecoderSpecificInfo` in MP4, or what comes after
     /// the `BITMAPINFOHEADER` in AVI.
@@ -157,7 +165,8 @@ impl Decoder {
     /// Decodes a packet of the container. [`packets`](crate::packets) finds them
     /// in raw streams.
     ///
-    /// The frame gets `timestamp`, which can be any number. After an error there
+    /// The frame gets `timestamp`, which can be any number, unless
+    /// [`set_decoding_times`](Self::set_decoding_times) says something else. After an error there
     /// can still be a frame, with the damaged parts filled in.
     pub fn decode(&mut self, packet: &[u8], timestamp: Option<i64>) -> Result<()> {
         self.format.decode(packet, timestamp, &mut self.output)

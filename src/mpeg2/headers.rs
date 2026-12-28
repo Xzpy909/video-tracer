@@ -117,7 +117,7 @@ impl Sequence {
                 primaries: bits.take(8) as u8,
                 transfer: bits.take(8) as u8,
                 matrix: bits.take(8) as u8,
-                full_range: false,
+                full_range: Some(false),
             };
         }
         let width = bits.take(14);

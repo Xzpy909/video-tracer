@@ -72,7 +72,7 @@ impl Info {
                     primaries: 3 + color as u8,
                     transfer: 1,
                     matrix: 5,
-                    full_range: false,
+                    full_range: Some(false),
                 },
                 _ => Color::default(),
             },

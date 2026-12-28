@@ -505,7 +505,7 @@ impl Decoder {
             primaries: color,
             transfer: if kind.is_hd() { 1 } else { 6 },
             matrix: color,
-            full_range: false,
+            full_range: Some(false),
         };
         info.pixel_aspect = kind.pixel_aspect(aspect);
         // The pack that describes the video.

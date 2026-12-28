@@ -16,8 +16,9 @@ pub struct Color {
     /// `MatrixCoefficients`
     pub matrix: u8,
     /// Whether the samples use all values, and not only those from 16 to 235 or
-    /// 240, or the same with more bits.
-    pub full_range: bool,
+    /// 240, or the same with more bits. `None` if the video does not say so. A
+    /// container may know it then, and otherwise they rarely use all.
+    pub full_range: Option<bool>,
 }
 
 impl Default for Color {
@@ -26,7 +27,7 @@ impl Default for Color {
             primaries: 2,
             transfer: 2,
             matrix: 2,
-            full_range: false,
+            full_range: None,
         }
     }
 }

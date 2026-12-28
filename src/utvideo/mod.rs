@@ -369,7 +369,7 @@ impl Format for Decoder {
         }
         info.color = Color {
             matrix: kind.matrix,
-            full_range: kind.matrix == 0,
+            full_range: Some(kind.matrix == 0),
             ..Color::default()
         };
         // Which field comes first is not known.

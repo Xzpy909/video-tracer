@@ -283,7 +283,7 @@ impl Format for Decoder {
         if setup.is_rgb() {
             info.color = Color {
                 matrix: 0,
-                full_range: true,
+                full_range: Some(true),
                 ..Color::default()
             };
         }

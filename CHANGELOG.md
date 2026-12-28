@@ -11,6 +11,10 @@ supported of each.
 
 For programs that used the repository before:
 
+- `Color::full_range` is an `Option`, and `None` if the video does not tell. Before, that looked
+  like video that uses only a part of the values.
+- `Decoder::set_decoding_times` is new. AVI files with B frames need it, because their times are
+  in the order of the packets.
 - `Frame::rows` and `Frame::rows_16` return `None` for planes that do not exist, which was a
   panic. `Frame::plane_size` and `Frame::bit_depth` return zeros.
 - WMV2 with a huge size, as from a damaged file, gives an error. It used to end the program,

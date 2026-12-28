@@ -84,7 +84,7 @@ impl Header {
             primaries: value(data[14]),
             transfer: value(data[15]),
             matrix: value(data[16]),
-            full_range: false,
+            full_range: None,
         };
         let (width_32, height_32) = (width as u32, height as u32);
         let mut matrices = [[4; 64]; 2];

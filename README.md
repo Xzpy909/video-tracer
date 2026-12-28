@@ -76,7 +76,9 @@ while let Some(frame) = decoder.next_frame() {
 decoder.flush();
 ```
 
-Frames come out in the order in which they are shown. After a jump to another place in the
+Frames come out in the order in which they are shown. For AVI files, and for tracks with
+`V_MS/VFW/FOURCC` in MKV files, call `Decoder::set_decoding_times`, because the times there are in
+the order of the packets. After a jump to another place in the
 file, call `Decoder::reset` and go on with a key frame.
 
 `packets` splits raw streams (`.m2v`, `.m4v`, `.vc1`, `.dv` and others) into packets. From the

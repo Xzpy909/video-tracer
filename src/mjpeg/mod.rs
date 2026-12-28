@@ -388,7 +388,7 @@ impl Decoder {
             0xee if data.starts_with(b"Adobe") && data.len() >= 12 => {
                 facts.is_rgb = data[11] == 0;
             }
-            0xfe if data.starts_with(b"CS=ITU601") => facts.color.full_range = false,
+            0xfe if data.starts_with(b"CS=ITU601") => facts.color.full_range = Some(false),
             // This is how they are in AVI files from these programs.
             0xfe if data.starts_with(b"Metasoft MJPEG Codec") => facts.is_upside_down = true,
             0xfe if data.starts_with(b"Intel(R) JPEG Library, version 1") => {
@@ -418,7 +418,7 @@ impl Decoder {
             color: Color {
                 // JFIF says that JPEG is like this.
                 matrix: 5,
-                full_range: true,
+                full_range: Some(true),
                 ..Color::default()
             },
             ..Facts::default()
