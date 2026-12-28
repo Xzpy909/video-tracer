@@ -1,0 +1,57 @@
+//! A decoder for many older and professional video formats in safe Rust, with no
+//! dependencies.
+//!
+//! [`Decoder`] takes the packets of a video as a container stores them, and
+//! gives frames in the order in which they are shown. It works in the same way
+//! for all formats; [`Codec`] lists them.
+//!
+//! Damaged data gives errors, never a panic. After an error, decoding can go on
+//! with the next packet.
+//!
+//! # Example
+//!
+//! ```no_run
+//! use video_tracer::{Codec, Decoder, packets};
+//!
+//! let stream = std::fs::read("clip.m2v").unwrap();
+//! let mut decoder = Decoder::new(Codec::Mpeg2);
+//! for packet in packets(Codec::Mpeg2, &stream) {
+//!     if let Err(error) = decoder.decode(packet, None) {
+//!         eprintln!("{error}");
+//!     }
+//!     while let Some(frame) = decoder.next_frame() {
+//!         println!("{}x{}", frame.width(), frame.height());
+//!     }
+//! }
+//! decoder.flush();
+//! while let Some(frame) = decoder.next_frame() {
+//!     println!("{}x{}", frame.width(), frame.height());
+//! }
+//! ```
+
+mod bits;
+mod codec;
+mod decoder;
+mod error;
+mod frame;
+mod idct;
+mod motion;
+mod mpeg2;
+mod mpeg4;
+mod output;
+mod parallel;
+mod picture;
+mod prores;
+#[cfg(test)]
+mod random;
+mod scan;
+mod startcode;
+#[allow(dead_code)]
+mod vc1;
+mod vlc;
+
+pub use codec::{Codec, packets};
+pub use decoder::Decoder;
+pub use error::{Error, Result};
+pub use frame::{Color, FieldOrder, Frame};
+pub use picture::ChromaFormat;

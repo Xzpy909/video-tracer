@@ -1,0 +1,7 @@
+# Test streams must not be changed by line ending conversion.
+*.m2v binary
+*.m1v binary
+*.m4v binary
+*.prores binary
+*.vc1 binary
+*.rcv binary

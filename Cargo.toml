@@ -1,0 +1,37 @@
+[package]
+name = "video-tracer"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A decoder for many older and professional video formats in safe Rust with no dependencies"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Xzpy909/video-tracer"
+keywords = ["mpeg2", "mpeg4", "vc1", "prores", "decoder"]
+categories = ["multimedia::video"]
+readme = "README.md"
+exclude = [".github", "CLAUDE.md"]
+publish = false
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+# The numbers of blocks and vectors mean something of their own.
+needless_range_loop = "allow"
+
+# The decoders are far too slow without optimization to run the tests in a
+# plain debug build.
+[profile.dev]
+opt-level = 2
+
+[profile.test]
+opt-level = 2
+
+# For tests/fuzz.rs.
+[profile.fuzz]
+inherits = "release"
+debug-assertions = true
+overflow-checks = true
