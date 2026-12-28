@@ -1,0 +1,24 @@
+video-tracer
+Copyright 2026 xzpy
+https://github.com/Xzpy909/video-tracer
+
+Licensed under either of the Apache License, Version 2.0 (LICENSE-APACHE) or the MIT
+license (LICENSE-MIT), at your option.
+
+Outside sources
+---------------
+
+The code was written for this project, and no code was copied. These projects served as
+guides to how the formats behave, or as the source of values in the constant tables:
+
+- FFmpeg (https://ffmpeg.org): a guide for many of the formats, and the source of many
+  table values
+- libjpeg-turbo (https://libjpeg-turbo.org): the source of the table values of Motion JPEG
+- libtheora (https://www.theora.org), by the Xiph.Org Foundation: a guide for Theora where
+  the specification was not clear
+- Intel Media SDK (https://github.com/Intel-Media-SDK/MediaSDK): a guide for VC-1
+
+The formats and their tables are defined by public standards and specifications from ITU,
+ISO/IEC, SMPTE, the IETF and the Xiph.Org Foundation, where there are any. The section
+"Origin" in README.md lists the documents, and tells which tables were compared with them
+and which only have FFmpeg's values.

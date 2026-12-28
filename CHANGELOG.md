@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
+  license files say "xzpy". The license is the same as before.
+
 ## 1.0.0 (2026-12-28)
 
 The first release. One interface decodes MPEG-1, MPEG-2, MPEG-4 Part 2, Microsoft MPEG-4, WMV1,
