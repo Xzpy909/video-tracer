@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::{Decoder as Images, Facts, Target, number};
+use super::{Decoder as Images, Facts, Process, Target, number};
 use crate::decoder::Format;
 use crate::error::{Error, Result};
 use crate::frame::{FieldOrder, Frame, Samples};
@@ -96,7 +96,7 @@ impl Images {
         if let Some(segment) = field.codes()? {
             self.read_codes(segment)?;
         }
-        let mut image = self.new_image(field.image()?, false, target, facts)?;
+        let mut image = self.new_image(field.image()?, Process::BASELINE, target, facts)?;
         let result = (field.scan())
             .and_then(|header| image.read_scan_header(header, self))
             .and_then(|scan| image.read_plain_scan(&scan, &self.tables, field.coefficients()?));

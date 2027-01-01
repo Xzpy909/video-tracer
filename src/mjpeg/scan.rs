@@ -3,8 +3,9 @@
 
 use std::sync::LazyLock;
 
+use super::arithmetic::{self, Conditions};
 use super::huffman::take_number;
-use super::{Image, tables};
+use super::{Image, Kind, Pixel, tables};
 use crate::bits::BitReader;
 use crate::error::{Error, Result};
 use crate::idct;
@@ -20,6 +21,8 @@ pub(super) struct Scan {
     pub last: usize,
     /// How many of the lowest bits are left to later scans.
     pub shift: u32,
+    /// Whether there are several scans for a block.
+    pub is_progressive: bool,
     /// Whether an earlier scan had the bits above.
     pub is_refinement: bool,
     /// A bit for each unit, where 0 is for one that stays as it is in the last picture. Without
@@ -46,6 +49,8 @@ pub(super) struct ScanComponent {
 pub(super) struct Tables {
     pub dc: [Option<Vlc>; 4],
     pub ac: [Option<Vlc>; 4],
+    /// For images without such codes.
+    pub conditions: Conditions,
 }
 
 /// Data between two markers, with nothing in it but codes.
@@ -92,9 +97,9 @@ fn split(data: &[u8]) -> (Vec<Part>, usize) {
 
 /// Where the blocks of a scan are.
 #[derive(Clone, Copy)]
-struct Grid {
-    columns: usize,
-    rows: usize,
+pub(super) struct Grid {
+    pub columns: usize,
+    pub rows: usize,
 }
 
 /// What is known while reading a part.
@@ -106,17 +111,10 @@ struct State {
     empty_blocks: u32,
 }
 
-impl Image {
-    /// Decodes a scan, and returns the size of its data.
-    pub(super) fn read_scan(
-        &mut self,
-        scan: &Scan,
-        tables: &Tables,
-        restart_interval: usize,
-        data: &[u8],
-    ) -> (usize, Result<()>) {
-        let (mut parts, size) = split(data);
-        let grid = match scan.components[..] {
+impl<S: Pixel> Image<S> {
+    fn grid(&self, scan: &Scan) -> Grid {
+        match scan.components[..] {
+            _ if self.process.kind == Kind::Lossless => self.lossless_grid(scan),
             // Only those blocks that are in the picture.
             [ScanComponent { index, .. }] => Grid {
                 columns: self.components[index].visible_columns,
@@ -126,7 +124,19 @@ impl Image {
                 columns: self.columns,
                 rows: self.rows,
             },
-        };
+        }
+    }
+
+    /// Decodes a scan, and returns the size of its data.
+    pub(super) fn read_scan(
+        &mut self,
+        scan: &Scan,
+        tables: &Tables,
+        restart_interval: usize,
+        data: &[u8],
+    ) -> (usize, Result<()>) {
+        let (mut parts, size) = split(data);
+        let grid = self.grid(scan);
         let count = grid.columns * grid.rows;
         let interval = match restart_interval {
             0 => {
@@ -178,8 +188,13 @@ impl Image {
         units: std::ops::Range<usize>,
         grid: Grid,
     ) -> Result<()> {
-        let mut bits = BitReader::new(data);
-        let mut state = State::default();
+        if self.process.kind == Kind::Lossless {
+            return self.read_differences(scan, tables, data, units, grid);
+        }
+        let mut source = match self.process.is_arithmetic {
+            true => Source::Arithmetic(Box::new(arithmetic::Reader::new(data))),
+            false => Source::Codes(BitReader::new(data), State::default()),
+        };
         for unit in units {
             let (column, row) = (unit % grid.columns, unit / grid.columns);
             let has_unit = scan.has_unit(unit);
@@ -195,7 +210,7 @@ impl Image {
                     let x = across * column + number % across;
                     let y = down * row + number / across;
                     if has_unit {
-                        self.read_block(scan, tables, place, (x, y), &mut bits, &mut state)?;
+                        self.read_block(scan, tables, place, (x, y), &mut source)?;
                     } else {
                         let component = &mut self.components[component.index];
                         component.lost[y * component.columns + x] = false;
@@ -212,30 +227,45 @@ impl Image {
         tables: &Tables,
         place: usize,
         (x, y): (usize, usize),
-        bits: &mut BitReader,
-        state: &mut State,
+        source: &mut Source,
     ) -> Result<()> {
         let chosen = scan.components[place];
         let component = &mut self.components[chosen.index];
         let number = y * component.columns + x;
+        let (bits, state) = match source {
+            Source::Codes(bits, state) => (bits, state),
+            Source::Arithmetic(reader) => {
+                let conditions = &tables.conditions;
+                if self.process.kind == Kind::Progressive {
+                    let block = &mut component.blocks[number];
+                    reader.read(scan, place, conditions, block)?;
+                    if scan.first == 0 {
+                        component.lost[number] = false;
+                    }
+                    return Ok(());
+                }
+                let mut block = [0; 64];
+                reader.read(scan, place, conditions, &mut block)?;
+                let first = i32::from(block[0]) * i32::from(component.weights[0]);
+                for (&place, &weight) in ZIGZAG.iter().zip(&component.weights).skip(1) {
+                    let value = &mut block[usize::from(place)];
+                    *value = value.wrapping_mul(weight as i16);
+                }
+                self.show_block(chosen.index, (x, y), first, block);
+                return Ok(());
+            }
+        };
         let missing = Error::Invalid("there are no codes for a scan");
         let dc_table = || tables.dc[chosen.dc_table].as_ref().ok_or(missing);
         let ac_table = || tables.ac[chosen.ac_table].as_ref().ok_or(missing);
         let dc = &mut state.dc[place];
-        if !self.is_progressive {
+        if self.process.kind != Kind::Progressive {
             let mut block = [0; 64];
             read_dc(dc_table()?, bits, dc)?;
-            // Gray is 0 in the stream, but 128 in the picture.
             let first = dc.wrapping_mul(component.weights[0].into());
-            block[0] = first.saturating_add(1024).clamp(-32768, 32767) as i16;
             read_all_ac(ac_table()?, bits, &component.weights, &mut block)?;
             bits.check()?;
-            component.lost[number] = false;
-            idct::simple(&mut block);
-            let plane = &mut self.picture.planes[component.plane];
-            let stride = plane.width * self.step;
-            let start = self.first_line * plane.width + 8 * (y * stride + x);
-            idct::put(&block, &mut plane.samples[start..], stride);
+            self.show_block(chosen.index, (x, y), first, block);
             return Ok(());
         }
         let block = &mut component.blocks[number];
@@ -254,6 +284,32 @@ impl Image {
         }
         Ok(())
     }
+
+    /// Puts a block into the picture. `first` is its first coefficient.
+    #[inline(always)]
+    fn show_block(
+        &mut self,
+        index: usize,
+        (x, y): (usize, usize),
+        first: i32,
+        mut block: idct::Block,
+    ) {
+        let component = &mut self.components[index];
+        component.lost[y * component.columns + x] = false;
+        // Gray is 0 in the stream, but 128 in a picture with 8 bits.
+        let first = first.saturating_add(4 << self.depth);
+        block[0] = first.clamp(-32768, 32767) as i16;
+        let plane = &mut self.picture.planes[component.plane];
+        let stride = plane.width * self.step;
+        let start = self.first_line * plane.width + 8 * (y * stride + x);
+        S::put(&mut block, &mut plane.samples[start..], stride);
+    }
+}
+
+/// Where coefficients come from.
+enum Source<'a> {
+    Codes(BitReader<'a>, State),
+    Arithmetic(Box<arithmetic::Reader<'a>>),
 }
 
 /// The codes that images have without their own, for luma, and for Cb and Cr: those of the first

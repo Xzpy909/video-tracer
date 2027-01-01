@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::{Decoder as Images, Facts, Image, Target, number};
+use super::{Decoder as Images, Facts, Image, Process, Target, number};
 use crate::decoder::Format;
 use crate::error::{Error, Result};
 use crate::frame::{Frame, Samples};
@@ -59,7 +59,8 @@ impl Decoder {
         let header = self.header.as_ref();
         let header = header.ok_or(Error::Missing("the header of an image"))?;
         let target = Target::Frame(self.images.take_last());
-        self.images.new_image(header, false, target, facts)
+        self.images
+            .new_image(header, Process::BASELINE, target, facts)
     }
 
     /// Reads all segments. Returns which macroblocks are new, if it does not have all.

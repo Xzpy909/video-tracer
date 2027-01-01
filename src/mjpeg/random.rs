@@ -1,5 +1,7 @@
 //! Writes JPEG images with random contents.
 
+mod kinds;
+
 use super::{bare, huffman::Codes, tables};
 use crate::Codec;
 use crate::random::{BitWriter, Random, avi, compare, compare_with_ffmpeg, decode_avi};
@@ -51,6 +53,8 @@ struct Writer {
     columns: usize,
     rows: usize,
     restart_interval: usize,
+    /// The number of bits of a sample.
+    depth: u32,
     tables: [Table; 2],
     out: Vec<u8>,
 }
@@ -115,8 +119,8 @@ impl Writer {
         self.out.extend(contents);
     }
 
-    fn block(random: &mut Random, weights: &[u16; 64]) -> Block {
-        let limit = |range: i32, weight: u16| range / i32::from(weight);
+    fn block(random: &mut Random, weights: &[u16; 64], depth: u32) -> Block {
+        let limit = |range: i32, weight: u16| (range << (depth - 8)) / i32::from(weight);
         let mut block = [0; 64];
         block[0] = random.signed(limit(1000, weights[0]));
         let count = match random.below(4) {
@@ -159,7 +163,7 @@ impl Writer {
             _ => (self.columns, self.rows),
         };
         let mut bits = BitWriter::default();
-        let mut before = [0; 3];
+        let mut before = [0; 4];
         let mut empty = Empty::default();
         for unit in 0..columns * rows {
             if self.restart_interval > 0 && unit > 0 && unit % self.restart_interval == 0 {
@@ -168,7 +172,7 @@ impl Writer {
                 let marker = 0xd0 + (unit / self.restart_interval - 1) % 8;
                 self.out.extend([0xff, marker as u8]);
                 bits = BitWriter::default();
-                before = [0; 3];
+                before = [0; 4];
             }
             for &index in &scan.components {
                 let component = &self.components[index];
@@ -295,9 +299,11 @@ impl Writer {
     }
 
     fn make_tables(&mut self) {
-        let all = (0..=255u8).filter(|value| value & 15 <= 11);
+        // Larger samples have larger coefficients.
+        let most = self.depth as u8 + 3;
+        let all = (0..=255u8).filter(|value| value & 15 <= most.min(14));
         self.tables = [
-            table(&mut self.random, 0x01, (0..=11).collect()),
+            table(&mut self.random, 0x01, (0..=most).collect()),
             table(&mut self.random, 0x10, all.collect()),
         ];
         let bytes = [&self.tables[0].bytes[..], &self.tables[1].bytes].concat();
@@ -354,6 +360,8 @@ struct Kind {
     size: (usize, usize),
     is_progressive: bool,
     note: &'static [u8],
+    depth: u8,
+    components: usize,
 }
 
 fn kind(random: &mut Random, can_be_progressive: bool) -> Kind {
@@ -364,11 +372,14 @@ fn kind(random: &mut Random, can_be_progressive: bool) -> Kind {
         b"\xe0JFIF\0\x01\x02\0\0\x04\0\x03\0\0",
         b"\xfeMade for a test",
     ];
+    let sampling = SAMPLING[random.below(9) as usize];
     Kind {
-        sampling: SAMPLING[random.below(9) as usize],
+        sampling,
         size: (1 + random.below(90) as usize, 1 + random.below(60) as usize),
         is_progressive: can_be_progressive && random.one_in(2),
         note: notes[random.below(5) as usize],
+        depth: 8,
+        components: if sampling.len() == 1 { 1 } else { 3 },
     }
 }
 
@@ -386,6 +397,7 @@ fn image(random: Random, kind: &Kind) -> (Vec<u8>, Random) {
         columns: 0,
         rows: 0,
         restart_interval: 0,
+        depth: kind.depth.into(),
         tables: [empty(), empty()],
         out: vec![0xff, 0xd8],
     };
@@ -413,17 +425,17 @@ fn image(random: Random, kind: &Kind) -> (Vec<u8>, Random) {
     };
     writer.columns = width.div_ceil(8 * all.0);
     writer.rows = height.div_ceil(8 * all.1);
-    let count = if kind.sampling.len() == 1 { 1 } else { 3 };
-    let mut head = vec![8];
+    let count = kind.components;
+    let mut head = vec![kind.depth];
     head.extend(number(writer.height));
     head.extend(number(writer.width));
     head.push(count as u8);
     for index in 0..count {
-        let stored = kind.sampling[index.min(1)];
+        let stored = kind.sampling[usize::from(index == 1 || index == 2)];
         let (across, down) = if count == 1 { (1, 1) } else { stored };
         let columns = writer.columns * across;
         let table = writer.random.below(2) as usize;
-        let block = |_| Writer::block(&mut writer.random, &weights[table]);
+        let block = |_| Writer::block(&mut writer.random, &weights[table], writer.depth);
         let blocks = (0..columns * writer.rows * down).map(block).collect();
         let name = 1 + index as u8;
         head.extend([name, (stored.0 << 4 | stored.1) as u8, table as u8]);
@@ -439,6 +451,7 @@ fn image(random: Random, kind: &Kind) -> (Vec<u8>, Random) {
     }
     let marker = match kind.is_progressive {
         true => 0xc2,
+        false if kind.depth > 8 => 0xc1,
         false => 0xc0 + writer.random.below(2) as u8,
     };
     writer.segment(marker, &head);
@@ -530,7 +543,7 @@ pub(crate) fn write_blocks(
         for &plane in planes {
             let kind = plane.min(1);
             let (dc, ac) = &codes[kind];
-            let block = Writer::block(random, &weights[kind]);
+            let block = Writer::block(random, &weights[kind], 8);
             let mut put = |codes: &[_], zeros: u16, value: i32| {
                 let size = size(value);
                 bits.code(codes, zeros << 4 | size as u16);

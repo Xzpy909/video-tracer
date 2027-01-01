@@ -94,6 +94,16 @@ pub(crate) enum Samples {
     Words(Arc<Picture<u16>>),
 }
 
+impl Samples {
+    /// The number of planes.
+    pub fn planes(&self) -> usize {
+        match self {
+            Samples::Bytes(picture) => picture.planes.len(),
+            Samples::Words(picture) => picture.planes.len(),
+        }
+    }
+}
+
 /// A decoded frame: planes in the order Y, Cb, Cr. Gray video has only the first
 /// one. After these there can be another one, which tells how opaque the picture is.
 ///
@@ -145,10 +155,7 @@ impl Frame {
     /// 3, or 1 for gray video, and one more if the last one tells how opaque the
     /// picture is.
     pub fn plane_count(&self) -> usize {
-        match &self.samples {
-            Samples::Bytes(picture) => picture.planes.len(),
-            Samples::Words(picture) => picture.planes.len(),
-        }
+        self.samples.planes()
     }
 
     /// Width and height of a plane: 0 for Y, 1 for Cb, 2 for Cr. Both are 0 if there is no
