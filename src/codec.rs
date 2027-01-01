@@ -121,6 +121,59 @@ pub enum Codec {
     MobiClip,
     /// SGA by Digital Pictures, from games for Sega CD.
     Sga,
+    /// MM by American Laser Games. The size goes to [`set_size`](crate::Decoder::set_size).
+    AlgMm,
+    /// The videos of Argonaut Games, in files BRP. They need
+    /// [`set_size`](crate::Decoder::set_size), and
+    /// [`set_bits_per_pixel`](crate::Decoder::set_bits_per_pixel) with 24 if there is no palette.
+    ArgonautVideo,
+    /// AVS, in a game. This is not one of the Chinese standards with this name. A packet has the
+    /// palette, if there is a new one, and the picture, both with the 4 bytes before them.
+    GameAvs,
+    /// VB by Beam Software, in files SIFF. The size goes to [`set_size`](crate::Decoder::set_size).
+    /// A packet starts with the flags of the chunk, and has no sound.
+    BeamVb,
+    /// VID by Bethesda Softworks. The size goes to [`set_size`](crate::Decoder::set_size). A packet
+    /// is what the file has for one picture, without the time after the first byte. Palettes are
+    /// packets of their own, and give no frame.
+    BethesdaVid,
+    /// BFI, in a game. The size goes to [`set_size`](crate::Decoder::set_size), and the palette
+    /// with 6 bits for each color to [`configure`](crate::Decoder::configure).
+    Bfi,
+    /// JV by Bitmap Brothers. The size goes to [`set_size`](crate::Decoder::set_size). In a packet,
+    /// the size of the picture comes first (4 bytes), then its kind, the picture and the palette,
+    /// if there is a new one.
+    Jv,
+    /// DFA, in a game. The size goes to [`set_size`](crate::Decoder::set_size), and the version (2
+    /// bytes) to [`configure`](crate::Decoder::configure). A packet has all chunks of a picture.
+    Dfa,
+    /// CIN by Delphine Software. The size goes to [`set_size`](crate::Decoder::set_size). In a
+    /// packet, the kind of the palette comes first, then the number of its colors (2 bytes), the
+    /// kind of the picture, and the data of both.
+    DelphineCin,
+    /// BMV, in a game. A packet starts with the kind of the chunk, without its size.
+    Bmv,
+    /// DXA of ScummVM. The size goes to [`set_size`](crate::Decoder::set_size).
+    Dxa,
+    /// GDV by Gremlin. The size goes to [`set_size`](crate::Decoder::set_size), and the palette
+    /// from the header of the file to [`configure`](crate::Decoder::configure).
+    GremlinGdv,
+    /// PAF by Amazing Studio. The size goes to [`set_size`](crate::Decoder::set_size).
+    AmazingStudioPaf,
+    /// YOP by Psygnosis. The size goes to [`set_size`](crate::Decoder::set_size).
+    /// [`configure`](crate::Decoder::configure) takes three bytes of the header: how many colors a
+    /// packet has, and the first one for both kinds of pictures.
+    PsygnosisYop,
+    /// RL2, in a game. [`configure`](crate::Decoder::configure) takes from the header where
+    /// pictures start (2 bytes), the number of colors (4 bytes), the palette, and the picture
+    /// behind all others, if there is one.
+    Rl2,
+    /// IMX by Simbiosis. A packet has the chunks of the palette and the picture, each with its size
+    /// and kind (4 bytes each).
+    SimbiosisImx,
+    /// SEQ by Tiertex. In a packet, a byte comes first: 1 if there is a palette, 2 more if there is
+    /// a picture.
+    TiertexSeq,
     /// MxPEG of cameras by Mobotix, JPEG images where only a part is new. A packet can have sound
     /// too, and nothing is shown until all parts of the picture were there.
     MxPeg,
@@ -641,6 +694,23 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Ipu
         | Codec::MobiClip
         | Codec::Sga
+        | Codec::AlgMm
+        | Codec::ArgonautVideo
+        | Codec::GameAvs
+        | Codec::BeamVb
+        | Codec::BethesdaVid
+        | Codec::Bfi
+        | Codec::Jv
+        | Codec::Dfa
+        | Codec::DelphineCin
+        | Codec::Bmv
+        | Codec::Dxa
+        | Codec::GremlinGdv
+        | Codec::AmazingStudioPaf
+        | Codec::PsygnosisYop
+        | Codec::Rl2
+        | Codec::SimbiosisImx
+        | Codec::TiertexSeq
         | Codec::AsusV1
         | Codec::AsusV2
         | Codec::AtiVcr1

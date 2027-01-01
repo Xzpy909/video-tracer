@@ -83,6 +83,8 @@ code for them. There are no encoders.
 | PlayStation MDEC, PlayStation 2 IPU | Everything that FFmpeg knows: versions 1, 2 and 3 of `.str` data, both codes of IPU | The other kinds of data that single games have in `.str` files |
 | MobiClip (Nintendo DS, 3DS) | Everything that FFmpeg knows: prediction from 5 pictures and from the sides, both sets of codes | |
 | Digital Pictures SGA (Sega CD) | Everything that FFmpeg knows: eight kinds of data, maps of tiles | |
+| MM, AVS, VB, VID, BFI, JV, DFA, CIN (Delphine), BMV, DXA, GDV, PAF, YOP, RL2, IMX and SEQ, each in a few games | Everything that FFmpeg knows | |
+| Argonaut Games (BRP) | Everything that FFmpeg knows, with a palette and with 24 bits | One step of pictures with a palette that FFmpeg does not know either |
 | Dxtory | Everything that FFmpeg knows | Sizes that do not fit the chroma |
 | Bink 1 | Everything that FFmpeg knows: versions b, f, g, h, i and k, transparency | Sound, Bink 2, and version b with transparency |
 | Smacker | Everything that FFmpeg knows of versions 2 and 4 | Sound, and rows that a player doubles |
@@ -400,6 +402,15 @@ five formats. In SGA, FFmpeg takes the start of the tiles for the map of palette
 palettes come first. This library expects the map at the end, as in all other cases, and the
 random test leaves this out.
 
+The formats that only a few games have were compared with FFmpeg on all frames of 44 real
+files, 13,216 in total, and they are the same. Only the last frame of one file that was cut off
+is different: FFmpeg leaves it out, and this library marks it as damaged. No real files were
+found for IMX and for Argonaut Games. At least 2,000 random videos of each format are the same
+too. Three mistakes in FFmpeg had to be corrected for this, and the random tests leave them
+out: it takes any skip in the chunk `DDS1` of DFA for an error, which drops 46 frames of a real
+file; it puts all pixels of BMV one place too far to the left if the data goes from the end to
+the start; and when GDV changes to half of the columns, it leaves gaps between the rows.
+
 The formats of old television cards and webcams were compared with FFmpeg on all frames of one
 to three real files each: ASUS V1 and V2, ATI VCR1, Aura 1 and 2, ProSumer, AccuPak, Creative
 YUV, VideoXL, WNV1, Mimic and NuppelVideo, about 3,500 frames in all. They are the same. No real
@@ -562,14 +573,16 @@ Screen Capture, Screen Recorder Gold, Screenpresso, VMware, WinCAM, Go2Meeting, 
 ScreenPressor, TDSC, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson
 Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, CMV, TGV, TGQ, TQI
 and MAD of Electronic Arts, Interplay MVE and C93, LucasArts SMUSH, 4X Movie, Westwood VQA,
-Xan, Sierra VMD, HNM 4, Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1,
-MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and QuickTime. How they work was
-learned from FFmpeg's source code, and all of their own tables have its values. The same is
-true of version 2 of FFV1, which was an experiment that RFC 9043 does not describe. APV has a
-public standard, RFC 9924, but it was written with FFmpeg's source code as the guide too. The
-same goes for H.261 and ITU-T H.261, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T T.800
-and T.814, for Dirac and its specification, and for Flash Screen Video, which Adobe's
-specification of SWF files describes.
+Xan, Sierra VMD, HNM 4, American Laser Games MM, Argonaut Games, AVS of a game, Beam
+Software VB, Bethesda VID, BFI, JV, DFA, Delphine CIN, BMV, DXA, Gremlin GDV, Amazing Studio
+PAF, Psygnosis YOP, RL2, Simbiosis IMX, Tiertex SEQ, Smacker, Bink, TrueMotion, CamStudio,
+TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and
+QuickTime. How they work was learned from FFmpeg's source code, and all of their own tables
+have its values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043
+does not describe. APV has a public standard, RFC 9924, but it was written with FFmpeg's source
+code as the guide too. The same goes for H.261 and ITU-T H.261, for JPEG-LS and ITU-T T.87, for
+JPEG 2000 and ITU-T T.800 and T.814, for Dirac and its specification, and for Flash Screen
+Video, which Adobe's specification of SWF files describes.
 
 ## License
 
