@@ -3,7 +3,6 @@
 //! It was made out of an early draft of H.264: 4x4 blocks, prediction from the samples around
 //! them and macroblocks in many parts. It has B pictures too, and vectors in thirds of a sample.
 
-mod inflate;
 mod intra;
 #[cfg(test)]
 mod random;
@@ -15,6 +14,7 @@ use crate::bits::BitReader;
 use crate::decoder::Format;
 use crate::error::{Error, Result};
 use crate::frame::{Color, Frame, FrameInfo, Samples};
+use crate::inflate::inflate;
 use crate::output::Output;
 use crate::picture::{ChromaFormat, Lines, Picture, check_size};
 
@@ -122,7 +122,7 @@ fn watermark(data: &[u8], bits: &mut BitReader) -> Result<[u8; 2]> {
     bits.align();
     bits.check()?;
     check_size(width, height)?;
-    let picture = inflate::inflate(&data[bits.position() / 8..], 4 * width * height)?;
+    let picture = inflate(&data[bits.position() / 8..], 4 * width * height)?;
     let checksum = picture.iter().fold(0u16, |checksum, &byte| {
         (0..8).fold(checksum ^ u16::from(byte) << 8, |checksum, _| {
             (checksum << 1) ^ ((checksum >> 15) * 0x1021)

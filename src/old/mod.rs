@@ -1,18 +1,24 @@
-//! What the simple formats of the 1990s have in common. All but RoQ do not split colors into luma
+//! What the simple formats of the 1990s and of programs that record the screen have in common. All but RoQ do not split colors into luma
 //! and chroma, and most of them only store what is different from the last picture.
 
 pub(crate) mod animation;
 pub(crate) mod apple_video;
+pub(crate) mod camstudio;
 pub(crate) mod cin;
+pub(crate) mod flash_screen;
 pub(crate) mod flic;
 pub(crate) mod graphics;
+mod lzo;
 pub(crate) mod microsoft_rle;
 pub(crate) mod microsoft_video;
 pub(crate) mod planar;
 pub(crate) mod quickdraw;
 #[cfg(test)]
 mod random;
+#[cfg(test)]
+mod random_screen;
 pub(crate) mod roq;
+pub(crate) mod zmbv;
 
 use std::sync::Arc;
 

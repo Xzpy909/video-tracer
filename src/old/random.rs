@@ -8,18 +8,18 @@ use crate::random::{Random, avi_with_depth, decode_avi, ffmpeg, for_each_seed};
 /// Writes a packet for a picture of this size. The number says which one it is.
 type Write = fn(&mut Random, (usize, usize), u16, u32) -> Vec<u8>;
 
-fn bytes(random: &mut Random, count: usize) -> Vec<u8> {
+pub(super) fn bytes(random: &mut Random, count: usize) -> Vec<u8> {
     (0..count).map(|_| random.below(256) as u8).collect()
 }
 
 /// Puts the samples of FFmpeg's frames in our order.
-fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
+pub(super) fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
     let mut samples = Vec::new();
     let size = match kind {
         "monob" => pixels / 8,
         "pal8" => pixels + 1024,
         "rgb555" | "rgb565" => 2 * pixels,
-        "argb" | "gbrap" => 4 * pixels,
+        "argb" | "gbrap" | "bgr0" => 4 * pixels,
         _ => 3 * pixels,
     };
     for frame in packed.chunks_exact(size) {
@@ -29,6 +29,7 @@ fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
             "gbrp" | "gbrap" => samples.extend(frame),
             "rgb24" => [1, 2, 0].into_iter().for_each(|first| part(first, 3)),
             "bgr24" => [1, 0, 2].into_iter().for_each(|first| part(first, 3)),
+            "bgr0" => [1, 0, 2].into_iter().for_each(|first| part(first, 4)),
             "argb" => [2, 3, 1, 0].into_iter().for_each(|first| part(first, 4)),
             "monob" => {
                 for _ in 0..3 {

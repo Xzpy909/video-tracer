@@ -108,6 +108,18 @@ pub enum Codec {
     /// palette go to [`configure`](crate::Decoder::configure). The palette has 1,024 bytes, as AVI
     /// has it.
     IdCin,
+    /// CamStudio, which records the screen.
+    CamStudio,
+    /// Zip Motion Blocks Video, in which DOSBox records games.
+    Zmbv,
+    /// The first version of Flash Screen Video. Videos in FLV files have it if their `CodecID`
+    /// is 3.
+    FlashScreen1,
+    /// The second version of Flash Screen Video, with a `CodecID` of 6. Only FLV files tell
+    /// which packets are key frames, and the decoder has to know. So a packet starts with the
+    /// byte that has the `FrameType` and the `CodecID`, which other formats leave out. It is
+    /// 0x16 for a key frame, and 0x26 for most others.
+    FlashScreen2,
     /// RoQ, the videos of several games. A packet is a chunk with a picture, and the
     /// chunk with the lists before it if there is one.
     Roq,
@@ -150,6 +162,9 @@ impl Codec {
             b"WMV1" => Codec::Wmv1,
             b"WMV2" | b"GXVE" => Codec::Wmv2,
             b"AFLC" | b"FLIC" => Codec::Flic,
+            b"CSCD" => Codec::CamStudio,
+            b"ZMBV" => Codec::Zmbv,
+            b"FSV1" => Codec::FlashScreen1,
             b"H261" => Codec::H261,
             b"H263" | b"X263" | b"T263" | b"L263" | b"VX1K" | b"ZYGO" | b"M263" | b"LSVM"
             | b"U263" | b"VSM4" => Codec::H263,
@@ -246,6 +261,10 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::QuickDraw
         | Codec::Flic
         | Codec::IdCin
+        | Codec::CamStudio
+        | Codec::Zmbv
+        | Codec::FlashScreen1
+        | Codec::FlashScreen2
         | Codec::Roq => old::packet_starts(stream),
         Codec::Indeo2 => indeo2::packet_starts(stream),
         Codec::Indeo3 => indeo3::packet_starts(stream),
