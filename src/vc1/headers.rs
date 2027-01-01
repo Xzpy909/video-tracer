@@ -118,6 +118,17 @@ impl Sequence {
         Ok(sequence)
     }
 
+    /// What applies to pictures in MSS2, which has no header for it. `is_special` is set if a
+    /// picture can have another size and less contrast.
+    pub fn for_screen(width: usize, height: usize, is_special: bool) -> Result<Sequence> {
+        // The Main profile with the loop filter and all kinds of transforms, and no B pictures.
+        let bytes = [0x40, 0x09, 0x18, 0x01];
+        let mut sequence = Sequence::parse_main(&mut BitReader::new(&bytes), width, height)?;
+        sequence.has_range_reduction = is_special;
+        sequence.has_sizes = is_special;
+        Ok(sequence)
+    }
+
     /// Reads the header for the Advanced profile.
     pub fn parse_advanced(bits: &mut BitReader) -> Result<Sequence> {
         if bits.take(2) != 3 {
@@ -386,6 +397,8 @@ pub(super) struct PictureHeader {
     pub coefficient_tables: [usize; 2],
     /// If all blocks are divided in the same way for the transform, how.
     pub split: Option<u8>,
+    /// `RESPIC`: a bit for each direction in which the picture has only half of its size.
+    pub size: u32,
 }
 
 /// Counts bits up to a certain one, or up to some number.
@@ -661,6 +674,7 @@ impl PictureHeader {
             dc_table: 0,
             coefficient_tables: [0; 2],
             split: Some(split::WHOLE),
+            size: 0,
         };
         let plane = |bits: &mut BitReader| Bitplane::parse(bits, columns, rows);
 
@@ -670,8 +684,8 @@ impl PictureHeader {
             }
         } else {
             header.read_range(bits, sequence, false);
-            if sequence.has_sizes && kind != Kind::B && kind != Kind::BI && bits.take(2) != 0 {
-                return Err(Error::Unsupported("pictures of another size"));
+            if sequence.has_sizes && kind != Kind::B && kind != Kind::BI {
+                header.size = bits.take(2);
             }
             header.is_x8 = sequence.has_x8 && kind.is_intra() && bits.flag();
             if header.is_x8 {

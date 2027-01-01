@@ -8,6 +8,7 @@ use std::{env, fs};
 use crate::{Codec, Decoder, Frame, packets, parallel};
 
 /// Random numbers that are the same each time.
+#[derive(Clone)]
 pub(crate) struct Random(u64);
 
 impl Random {

@@ -114,6 +114,10 @@ impl Decoder {
             Codec::CamStudio => Box::<old::camstudio::Decoder>::default(),
             Codec::Tscc => Box::new(old::Decoder::<Tscc>::default()),
             Codec::Tscc2 => Box::<old::tscc2::Decoder>::default(),
+            Codec::Mss1 => Box::<old::mss::Decoder1>::default(),
+            Codec::Mss2 => Box::<old::mss::Decoder2>::default(),
+            Codec::Msa1 => Box::<old::mss::DecoderMsa1>::default(),
+            Codec::Mts2 => Box::<old::mss::DecoderMts2>::default(),
             Codec::Zmbv => Box::<old::zmbv::Decoder>::default(),
             Codec::FlashScreen1 => Box::new(flash_screen::Decoder::new(flash_screen::Version::One)),
             Codec::FlashScreen2 => Box::new(flash_screen::Decoder::new(flash_screen::Version::Two)),
@@ -186,13 +190,13 @@ impl Decoder {
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4, FFV1,
     /// HuffYUV, Ut Video, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, VP3, VP4, Indeo 2,
-    /// RealVideo 1 to 3, CamStudio, TSCC, TSCC2, ZMBV, Fraps, Dxtory, Smacker, Bink, TrueMotion 2
-    /// and the old formats of Microsoft and QuickTime need it. So do a few MPEG-4 files that lack
-    /// headers or have a wrong size in them, and Sorenson Video 3 without its own header. Motion
-    /// JPEG uses it to tell fields from frames, and to leave out rows that are not part of the
-    /// picture. Cinepak takes this one rather than its own. VP6 in Flash videos uses it to leave
-    /// out hidden columns and rows, unless [`configure`](Self::configure) tells how many there
-    /// are. The other formats have it in their own headers and ignore this.
+    /// RealVideo 1 to 3, CamStudio, TSCC, TSCC2, MSA1, MTS2, ZMBV, Fraps, Dxtory, Smacker, Bink,
+    /// TrueMotion 2 and the old formats of Microsoft and QuickTime need it. So do a few MPEG-4
+    /// files that lack headers or have a wrong size in them, and Sorenson Video 3 without its own
+    /// header. Motion JPEG uses it to tell fields from frames, and to leave out rows that are not
+    /// part of the picture. Cinepak takes this one rather than its own. VP6 in Flash videos uses
+    /// it to leave out hidden columns and rows, unless [`configure`](Self::configure) tells how
+    /// many there are. The other formats have it in their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
@@ -239,8 +243,9 @@ impl Decoder {
     /// tells how many columns and rows are hidden. Every packet there starts with this
     /// byte, and [`decode`](Self::decode) wants only what comes after it. RealVideo needs
     /// what RealMedia files have about the video, either all of it from the size before
-    /// `VIDO` on, as in MKV, or only the part after the frame rate. Bink needs the four
-    /// bytes with flags from the header of the file to know whether there is transparency.
+    /// `VIDO` on, as in MKV, or only the part after the frame rate. MSS1 and MSS2 need
+    /// what ASF files have after the `BITMAPINFOHEADER`. Bink needs the four bytes with
+    /// flags from the header of the file to know whether there is transparency.
     pub fn configure(&mut self, config: &[u8]) -> Result<()> {
         self.format.configure(config)
     }

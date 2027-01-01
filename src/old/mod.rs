@@ -14,6 +14,7 @@ pub(crate) mod graphics;
 mod lzo;
 pub(crate) mod microsoft_rle;
 pub(crate) mod microsoft_video;
+pub(crate) mod mss;
 pub(crate) mod planar;
 pub(crate) mod quickdraw;
 #[cfg(test)]

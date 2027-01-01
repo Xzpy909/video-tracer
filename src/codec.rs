@@ -140,6 +140,15 @@ pub enum Codec {
     Tscc,
     /// TechSmith Screen Codec 2 (`TSC2`), where the same is true.
     Tscc2,
+    /// Windows Media Video 7 Screen. This and the next one need the header from the container,
+    /// with [`configure`](crate::Decoder::configure).
+    Mss1,
+    /// Windows Media Video 9 Screen.
+    Mss2,
+    /// The ATC Screen codec of Live Meeting.
+    Msa1,
+    /// The Screen codec of Expression Encoder.
+    Mts2,
     /// Zip Motion Blocks Video, in which DOSBox records games.
     Zmbv,
     /// The first version of Flash Screen Video. Videos in FLV files have it if their `CodecID`
@@ -214,6 +223,10 @@ impl Codec {
             b"CSCD" => Codec::CamStudio,
             b"TSCC" => Codec::Tscc,
             b"TSC2" => Codec::Tscc2,
+            b"MSS1" => Codec::Mss1,
+            b"MSS2" => Codec::Mss2,
+            b"MSA1" => Codec::Msa1,
+            b"MTS2" => Codec::Mts2,
             b"ZMBV" => Codec::Zmbv,
             b"FSV1" => Codec::FlashScreen1,
             b"H261" => Codec::H261,
@@ -322,6 +335,10 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::CamStudio
         | Codec::Tscc
         | Codec::Tscc2
+        | Codec::Mss1
+        | Codec::Mss2
+        | Codec::Msa1
+        | Codec::Mts2
         | Codec::Smacker
         | Codec::Fraps
         | Codec::Dxtory
