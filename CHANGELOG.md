@@ -9,7 +9,9 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::CanopusHqx`), Hap (`Codec::Hap`), DXV (`Codec::Dxv`), NotchLC (`Codec::NotchLc`),
   NewTek SpeedHQ (`Codec::SpeedHq`), vMix Video (`Codec::Vmix`), Media 100 (`Codec::Media100`),
   JPEG-LS (`Codec::JpegLs`), JPEG 2000 with HTJ2K (`Codec::Jpeg2000`), Dirac and VC-2
-  (`Codec::Dirac`), Motion JPEG B (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV
+  (`Codec::Dirac`), the formats of consoles THP (`Codec::Thp`), PlayStation MDEC
+  (`Codec::Mdec`), PlayStation 2 IPU (`Codec::Ipu`), MobiClip (`Codec::MobiClip`) and Digital
+  Pictures SGA (`Codec::Sga`), Motion JPEG B (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV
   (`Codec::Amv`), Sigmatel Motion Video (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), ASUS V1
   and V2 (`Codec::AsusV1`, `Codec::AsusV2`), ATI VCR1 (`Codec::AtiVcr1`), Auravision Aura 1 and
   2 (`Codec::Aura1`, `Codec::Aura2`), Brooktree ProSumer (`Codec::ProSumer`), Cirrus Logic

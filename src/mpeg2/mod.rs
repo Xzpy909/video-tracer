@@ -23,6 +23,7 @@ use crate::startcode::{Section, sections};
 
 use headers::{Kind, Matrices, PictureHeader, Sequence, Structure};
 use slice::{Band, Context};
+pub(crate) use slice::{CODES, read_dc};
 
 const PICTURE: u8 = 0;
 const FIRST_SLICE: u8 = 1;

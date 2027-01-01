@@ -28,6 +28,7 @@ mod random_screen;
 pub(crate) mod rare;
 pub(crate) mod roq;
 pub(crate) mod screen;
+pub(crate) mod sga;
 pub(crate) mod smacker;
 pub(crate) mod tscc;
 pub(crate) mod tscc2;

@@ -186,6 +186,8 @@ pub(crate) struct Decoder {
     /// Whether the images can have more rows than the container says. The first ones are not
     /// part of the picture then, but hold what television sends between pictures.
     has_hidden_rows: bool,
+    /// Whether the data of a scan goes on to the end, without extra bytes in it.
+    is_plain: bool,
     weights: [Option<[u16; 64]>; 4],
     tables: Tables,
     /// The last frame, for what is lost in the next one.
@@ -200,12 +202,21 @@ impl Decoder {
             order: FieldOrder::TopFirst,
             has_fourcc: false,
             has_hidden_rows: false,
+            is_plain: false,
             weights: [None; 4],
             tables: Tables {
                 dc: [table(tables::DC_LUMA), table(tables::DC_CHROMA), None, None],
                 ac: [table(tables::AC_LUMA), table(tables::AC_CHROMA), None, None],
             },
             last: None,
+        }
+    }
+
+    /// THP, for games on GameCube and Wii.
+    pub fn thp() -> Decoder {
+        Decoder {
+            is_plain: true,
+            ..Decoder::new()
         }
     }
 
@@ -277,6 +288,19 @@ impl Decoder {
                     restart_interval = number(segment, 0);
                     Ok(())
                 }
+                0xda if self.is_plain => match &mut image {
+                    Some(image) => {
+                        let data = &data[at..];
+                        at += data.len();
+                        match restart_interval {
+                            0 => image
+                                .read_scan_header(segment, self)
+                                .and_then(|scan| image.read_plain_scan(&scan, &self.tables, data)),
+                            _ => Err(Error::Unsupported("THP with restarts")),
+                        }
+                    }
+                    None => return Err(Error::Missing("the header of an image")),
+                },
                 0xda => match &mut image {
                     Some(image) => image.read_scan_header(segment, self).and_then(|scan| {
                         let (size, result) =

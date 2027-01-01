@@ -38,6 +38,7 @@ mod capture;
 mod cineform;
 mod cinepak;
 mod codec;
+mod console;
 mod decoder;
 mod dirac;
 mod dnxhd;

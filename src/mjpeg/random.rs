@@ -686,8 +686,8 @@ fn weight_tables(weights: &[[u16; 64]; 2]) -> Vec<u8> {
     (0..2).flat_map(table).collect()
 }
 
-/// A whole image with 4:2:0, without codes.
-pub(crate) fn write_image(random: &mut Random, size: (usize, usize)) -> Vec<u8> {
+/// A whole image with 4:2:0, without codes. `is_plain` is for THP.
+pub(crate) fn write_image(random: &mut Random, size: (usize, usize), is_plain: bool) -> Vec<u8> {
     let weights = weights(random);
     let count = size.0.div_ceil(16) * size.1.div_ceil(16);
     let mut image = vec![0xff, 0xd8];
@@ -703,7 +703,7 @@ pub(crate) fn write_image(random: &mut Random, size: (usize, usize)) -> Vec<u8> 
     }
     image.extend(finish(
         write_blocks(random, &weights, count, PLANES[0]),
-        true,
+        !is_plain,
     ));
     image.extend([0xff, 0xd9]);
     image
