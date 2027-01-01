@@ -33,6 +33,7 @@ mod apple;
 mod apv;
 mod bink;
 mod bits;
+mod canopus;
 mod cineform;
 mod cinepak;
 mod codec;

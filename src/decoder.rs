@@ -3,6 +3,7 @@
 use crate::apple;
 use crate::apv;
 use crate::bink;
+use crate::canopus;
 use crate::cineform;
 use crate::cinepak;
 use crate::codec::Codec;
@@ -105,6 +106,8 @@ impl Decoder {
             Codec::Flic => Box::<old::flic::Decoder>::default(),
             Codec::Fraps => Box::new(old::fraps::Decoder::new(threads)),
             Codec::Dxtory => Box::<old::dxtory::Decoder>::default(),
+            Codec::CanopusHq => Box::new(canopus::hq::Decoder::new(threads)),
+            Codec::CanopusHqx => Box::new(canopus::hqx::Decoder::new(threads)),
             Codec::CanopusLossless => Box::<lossless::Decoder<Canopus>>::default(),
             Codec::LclMszh => Box::<lossless::Decoder<Lcl<false>>>::default(),
             Codec::LclZlib => Box::<lossless::Decoder<Lcl<true>>>::default(),

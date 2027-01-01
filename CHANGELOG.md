@@ -5,7 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 ## Unreleased
 
 - New formats: MagicYUV (`Codec::MagicYuv`), Lagarith (`Codec::Lagarith`), CineForm HD
-  (`Codec::CineForm`), Apple Intermediate Codec (`Codec::AppleIntermediate`), Apple Pixlet
+  (`Codec::CineForm`), Canopus HQ and HQA (`Codec::CanopusHq`), Canopus HQX
+  (`Codec::CanopusHqx`), Apple Intermediate Codec (`Codec::AppleIntermediate`), Apple Pixlet
   (`Codec::Pixlet`), APV (`Codec::Apv`), Microsoft Video 1 (`Codec::MicrosoftVideo1`), Microsoft
   RLE (`Codec::MicrosoftRle`), and from QuickTime Animation (`Codec::QuickTimeAnimation`),
   Graphics (`Codec::QuickTimeGraphics`), Apple Video (`Codec::AppleVideo`), Planar RGB

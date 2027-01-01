@@ -118,6 +118,10 @@ pub enum Codec {
     Fraps,
     /// Dxtory, which records games (`xtor`).
     Dxtory,
+    /// Canopus HQ and HQA (`CUVC`).
+    CanopusHq,
+    /// Canopus HQX (`CHQX`).
+    CanopusHqx,
     /// Canopus Lossless (`CLLC`).
     CanopusLossless,
     /// MSZH, one of the two formats of LCL, the LossLess Codec Library. Packets without data stand
@@ -217,6 +221,8 @@ impl Codec {
             b"AFLC" | b"FLIC" => Codec::Flic,
             b"FPS1" => Codec::Fraps,
             b"XTOR" => Codec::Dxtory,
+            b"CUVC" => Codec::CanopusHq,
+            b"CHQX" => Codec::CanopusHqx,
             b"CLLC" => Codec::CanopusLossless,
             b"MSZH" => Codec::LclMszh,
             b"ZLIB" => Codec::LclZlib,
@@ -350,6 +356,8 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Smacker
         | Codec::Fraps
         | Codec::Dxtory
+        | Codec::CanopusHq
+        | Codec::CanopusHqx
         | Codec::CanopusLossless
         | Codec::LclMszh
         | Codec::LclZlib

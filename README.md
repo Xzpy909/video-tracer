@@ -32,6 +32,8 @@ code for them. There are no encoders.
 | YLC | Everything that is known of it | |
 | APV (Advanced Professional Video) | 4:2:2, 4:4:4 and gray, 10 to 16 bits, transparency | Other pictures in the same packet, such as previews; metadata |
 | CineForm HD | 4:2:2 with 10 bits, RGB with 12 bits, transparency, interlaced video, pairs of frames that share a packet | Samples as a sensor sees them (RAW); VC-5, which is another format |
+| Canopus HQ and HQA | All 21 sizes that HQ can have, and HQA with transparency, interlaced video too | |
+| Canopus HQX | 4:2:2 and 4:4:4 with 12 bits, transparency, interlaced video | |
 | Apple Intermediate Codec | Everything that is known of it, interlaced video too | |
 | Apple Pixlet | Everything that is known of it. It gives 16 bits with the full range | |
 | Theora | Version 3.2, which nearly all files have, with 4:2:0, 4:2:2 and 4:4:4 | Older test versions |
@@ -286,6 +288,12 @@ odd width and are higher than that, where it does not straighten all rows.
 CineForm was compared with FFmpeg 6.1 on six files from these collections, and all 159 frames that
 were tried are the same. So are about 2,000 random videos.
 
+Canopus HQ, HQA and HQX were compared with FFmpeg 6.1 on five files with 12 frames in all. They
+are the same, except for blocks of HQA that have nothing in them. These are fully transparent
+here. FFmpeg gives all their samples the value 64, but in the real file the parts next to them
+are fully transparent, and it treats HQX like this too. About 2,500 random videos for each of
+the three are also the same apart from this.
+
 Apple Intermediate Codec was compared with FFmpeg 6.1 on two files with 72 frames, and Pixlet on
 three files with 60 packets from each. All are the same. About 2,500 random videos for each of
 the two formats are also the same, but these leave out very narrow pictures, where FFmpeg uses
@@ -413,15 +421,15 @@ This specification also has an appendix about VP3 with its tables. What it leave
 the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
-MagicYUV, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Apple Intermediate
-Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to 5, RealVideo 1 to
-4 and 6, FLIC, id RoQ, id CIN, Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2,
-MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and QuickTime. How they work
-was learned from FFmpeg's source code, and all of their own tables have its values. The same is
-true of version 2 of FFV1, which was an experiment that RFC 9043 does not describe. APV has a
-public standard, RFC 9924, but it was written with FFmpeg's source code as the guide too. The
-same goes for H.261 and ITU-T H.261, and for Flash Screen Video, which Adobe's specification of
-SWF files describes.
+MagicYUV, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Canopus HQ, HQA and
+HQX, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video 1 and 3,
+Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, Smacker, Bink, TrueMotion,
+CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of
+Microsoft and QuickTime. How they work was learned from FFmpeg's source code, and all of their
+own tables have its values. The same is true of version 2 of FFV1, which was an experiment that
+RFC 9043 does not describe. APV has a public standard, RFC 9924, but it was written with
+FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T H.261, and for Flash
+Screen Video, which Adobe's specification of SWF files describes.
 
 ## License
 
