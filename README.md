@@ -10,6 +10,7 @@ code for them. There are no encoders.
 |---|---|---|
 | MPEG-2 and MPEG-1 | 4:2:0, 4:2:2 and 4:4:4, interlaced frames and fields, dual prime prediction | Scalable video, D pictures |
 | AVS1 (Chinese television) | Jizhun profile with 4:2:0: I, P and B pictures of whole frames, slices, deblocking, streams from before the standard was final | Separate fields, changes of brightness, 4:2:2, the Guangdian profile (AVS+) |
+| AVS2 (Chinese television, 4K) | Main and Main 10 profile with 4:2:0: I, P, F and B pictures, all shapes of blocks and transforms, skip modes, deblocking, sample adaptive offsets, adaptive loop filter, 8 and 10 bits | Separate fields, background pictures, matrices for the quantizer, more than 10 bits |
 | MPEG-4 Part 2 (DivX, Xvid) | Simple and Advanced Simple profile: B frames, quarter samples, global motion compensation, interlaced frames, data partitioning, packed frames in AVI; Simple Studio profile with 10 bits, 4:2:2, 4:4:4 and RGB | Other profiles: shapes, static sprites, scalable video; predicted pictures and 12 bits in the studio profiles |
 | Microsoft MPEG-4 (v1 to v3, DivX 3) | All three versions | |
 | WMV1 and WMV2 (Windows Media Video 7 and 8) | All that FFmpeg can decode, with both kinds of I pictures in WMV2 | |
@@ -473,6 +474,16 @@ can overflow next to very bright samples, and it stops at extra sections before 
 slice. An official stream with such sections was decoded without errors, but there was nothing
 to compare it with.
 
+FFmpeg has no AVS2 decoder of its own, so AVS2 was compared with davs2 1.6, which was made by
+the people behind the standard. About a hundred videos that the encoder xavs2 made with random
+options, and thousands of random streams with 8 and 10 bits, are the same. Where davs2 goes its
+own way, the frames are the same as those the encoder made: davs2 smooths other edges if a
+picture has several slices. The random streams leave out two things that it gets wrong:
+quantizers of chroma above 63 with 10 bits, and a last picture without an end of the sequence
+after it. There was no real stream to compare with. To repeat the random tests, `TRACER_DAVS2`
+and `TRACER_DAVS2_10` have to name davs2 built for 8 and 10 bits; without them these tests do
+nothing.
+
 Snow was compared with FFmpeg on 600 videos that its encoder made with random options, and on
 5,000 with random headers and data. They are the same. The only real file that was found was
 made by an early version of FFmpeg, and the later ones do not decode it any more.
@@ -661,7 +672,9 @@ has a public standard, RFC 9924, but it was written with FFmpeg's source code as
 The same goes for H.261 and ITU-T H.261, for AVS1 and GB/T 20090.2, for JPEG-LS and ITU-T T.87,
 for JPEG 2000 and ITU-T T.800 and T.814, for Dirac and its specification, for PNG, TIFF, Targa,
 BMP, DPX and their public specifications, and for Flash Screen Video, which Adobe's
-specification of SWF files describes.
+specification of SWF files describes. AVS2 was written with the source code of davs2 as the
+guide to how GB/T 33475.2 works. davs2 is under the GPL, so none of its code was taken, and
+only the tables of the standard have the same values.
 
 ## License
 
