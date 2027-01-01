@@ -9,11 +9,15 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::CanopusHqx`), Hap (`Codec::Hap`), DXV (`Codec::Dxv`), NotchLC (`Codec::NotchLc`),
   NewTek SpeedHQ (`Codec::SpeedHq`), vMix Video (`Codec::Vmix`), Media 100 (`Codec::Media100`),
   JPEG-LS (`Codec::JpegLs`), Motion JPEG B (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV
-  (`Codec::Amv`), Sigmatel Motion Video (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), Apple
-  Intermediate Codec (`Codec::AppleIntermediate`), Apple Pixlet (`Codec::Pixlet`), APV
-  (`Codec::Apv`), Microsoft Video 1 (`Codec::MicrosoftVideo1`), Microsoft RLE
-  (`Codec::MicrosoftRle`), and from QuickTime Animation (`Codec::QuickTimeAnimation`), Graphics
-  (`Codec::QuickTimeGraphics`), Apple Video (`Codec::AppleVideo`), Planar RGB
+  (`Codec::Amv`), Sigmatel Motion Video (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), ASUS V1
+  and V2 (`Codec::AsusV1`, `Codec::AsusV2`), ATI VCR1 (`Codec::AtiVcr1`), Auravision Aura 1 and
+  2 (`Codec::Aura1`, `Codec::Aura2`), Brooktree ProSumer (`Codec::ProSumer`), Cirrus Logic
+  AccuPak (`Codec::AccuPak`), CPiA (`Codec::Cpia`), Creative YUV (`Codec::CreativeYuv`), Mimic
+  (`Codec::Mimic`), Miro VideoXL (`Codec::VideoXl`), NuppelVideo (`Codec::NuppelVideo`), Winnov
+  WNV1 (`Codec::Winnov`), Apple Intermediate Codec (`Codec::AppleIntermediate`), Apple Pixlet
+  (`Codec::Pixlet`), APV (`Codec::Apv`), Microsoft Video 1 (`Codec::MicrosoftVideo1`), Microsoft
+  RLE (`Codec::MicrosoftRle`), and from QuickTime Animation (`Codec::QuickTimeAnimation`),
+  Graphics (`Codec::QuickTimeGraphics`), Apple Video (`Codec::AppleVideo`), Planar RGB
   (`Codec::PlanarRgb`), QuickDraw (`Codec::QuickDraw`), Sorenson Video 1 and 3
   (`Codec::SorensonVideo1`, `Codec::SorensonVideo3`), Indeo 2 to 5 (`Codec::Indeo2`,
   `Codec::Indeo3`, `Codec::Indeo4`, `Codec::Indeo5`), RealVideo 1 to 4 and 6

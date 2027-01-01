@@ -14,6 +14,8 @@ mod scan;
 pub(crate) mod stacked;
 mod tables;
 
+pub(crate) use tables::WEIGHTS;
+
 use std::sync::Arc;
 
 use crate::decoder::Format;

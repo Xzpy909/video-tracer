@@ -105,6 +105,38 @@ pub enum Codec {
     /// MxPEG of cameras by Mobotix, JPEG images where only a part is new. A packet can have sound
     /// too, and nothing is shown until all parts of the picture were there.
     MxPeg,
+    /// ASUS V1, from graphics cards. The data behind the usual header of an AVI file goes to
+    /// [`configure`](crate::Decoder::configure). The size goes to [`set_size`](crate::Decoder::set_size).
+    AsusV1,
+    /// ASUS V2, which takes the same as [`AsusV1`](Self::AsusV1).
+    AsusV2,
+    /// ATI VCR1, from television cards. It needs [`set_size`](crate::Decoder::set_size), and so do
+    /// the other formats of such cards.
+    AtiVcr1,
+    /// Auravision Aura.
+    Aura1,
+    /// Auravision Aura 2.
+    Aura2,
+    /// Brooktree ProSumer Video.
+    ProSumer,
+    /// Cirrus Logic AccuPak.
+    AccuPak,
+    /// Webcams with the chip CPiA. The size goes to [`set_size`](crate::Decoder::set_size).
+    Cpia,
+    /// Creative YUV.
+    CreativeYuv,
+    /// Mimic, which webcams in MSN Messenger used. Packets start with the header of 20 bytes that
+    /// has the size.
+    Mimic,
+    /// Miro VideoXL.
+    VideoXl,
+    /// NuppelVideo. Packets start with the header of 12 bytes that files have. A packet of the kind
+    /// `DR` has the weights of the coefficients, and [`configure`](crate::Decoder::configure) takes
+    /// them without its header.
+    /// MythTV writes a second header (`RJPG`), see [`set_fourcc`](crate::Decoder::set_fourcc).
+    NuppelVideo,
+    /// Winnov WNV1.
+    Winnov,
     /// VC-3 (SMPTE ST 2019-1), known as Avid DNxHD and DNxHR.
     Dnxhd,
     /// DV with 25, 50 or 100 Mbit/s: DV and DVCAM (IEC 61834), DVCPRO, DVCPRO50 (ITU-R
@@ -338,6 +370,18 @@ impl Codec {
                 Codec::MotionJpeg
             }
             b"MJLS" => Codec::JpegLs,
+            b"ASV1" => Codec::AsusV1,
+            b"ASV2" => Codec::AsusV2,
+            b"VCR1" => Codec::AtiVcr1,
+            b"AURA" => Codec::Aura1,
+            b"AUR2" => Codec::Aura2,
+            b"BT20" => Codec::ProSumer,
+            b"CLJR" => Codec::AccuPak,
+            b"CYUV" => Codec::CreativeYuv,
+            b"ML20" | b"LM20" => Codec::Mimic,
+            b"VIXL" => Codec::VideoXl,
+            b"RJPG" => Codec::NuppelVideo,
+            b"WNV1" | b"YUV8" => Codec::Winnov,
             b"MJPB" => Codec::MotionJpegB,
             b"SP53" | b"SP54" | b"SP55" | b"SP56" | b"SP57" | b"SP58" => Codec::Sp5x,
             b"AMVF" => Codec::Amv,
@@ -476,6 +520,19 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Sp5x
         | Codec::Amv
         | Codec::MxPeg
+        | Codec::AsusV1
+        | Codec::AsusV2
+        | Codec::AtiVcr1
+        | Codec::Aura1
+        | Codec::Aura2
+        | Codec::ProSumer
+        | Codec::AccuPak
+        | Codec::Cpia
+        | Codec::CreativeYuv
+        | Codec::Mimic
+        | Codec::VideoXl
+        | Codec::NuppelVideo
+        | Codec::Winnov
         | Codec::CanopusLossless
         | Codec::LclMszh
         | Codec::LclZlib

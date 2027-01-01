@@ -288,7 +288,7 @@ pub(crate) fn zlib(random: &mut Random, data: &[u8]) -> Vec<u8> {
 }
 
 /// Writes data of LZO that unpacks to this many random bytes.
-fn lzo(random: &mut Random, size: usize) -> Vec<u8> {
+pub(crate) fn lzo(random: &mut Random, size: usize) -> Vec<u8> {
     /// A length of which some bits are in the first byte.
     fn length(packed: &mut Vec<u8>, kind: u8, length: usize, largest: usize) {
         if length <= largest {
