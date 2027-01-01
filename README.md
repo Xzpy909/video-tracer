@@ -16,7 +16,7 @@ code for them. There are no encoders.
 | H.263 | The first version, and most of what later ones added: vectors of any size, overlapped blocks, predicted intra blocks, deblocking, slices, other codes and quantisers, B pictures, any size | Arithmetic coding, other reference pictures, layers, resampling, slices in any order; the second picture of PB frames is left out |
 | Intel H.263 (`I263`) | Overlapped blocks, long vectors, deblocking, any size | Arithmetic coding; the second picture of PB frames is left out |
 | Sorenson Spark (FLV1, old Flash videos) | Both versions, any size, pictures that no other one is predicted from | The deblocking that a player may do before it shows a picture |
-| VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform, both kinds of I pictures | Windows Media Image, pictures that change their size |
+| VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform, both kinds of I pictures, Windows Media Image | Pictures that change their size, the old interlaced mode |
 | ProRes | From Proxy to 4444 XQ, 10 and 12 bits, transparency, interlaced video | ProRes RAW, which is another format |
 | Motion JPEG | Baseline and progressive JPEG with 8 or 12 bits, lossless JPEG with 2 to 16 bits, arithmetic coding, every common arrangement of colors, transparency, CMYK (turned into RGB), two fields in a packet | Hierarchical JPEG, lossless JPEG with arithmetic coding, two components |
 | Motion JPEG B, SP5X, AMV, Sigmatel Motion Video, MxPEG | Everything that FFmpeg knows of them | The sound in MxPEG |
@@ -212,6 +212,11 @@ damaged, start in the middle of a video or have something that is not supported.
 are not in this repository.
 
 For VC-1 and WMV3, 70 files are the same, and some of them are official conformance streams.
+Windows Media Image, which moves and mixes pictures for slide shows, is the same on five real
+files with up to 1,500 frames each, and on 9,000 random ones. The random ones leave out where
+FFmpeg goes wrong: at the right edge it can show samples that are not part of the picture, it
+can take a row of one plane for a row of the next, and it leaves out a column or row of chroma
+if the size is odd. Neither shows interlaced ones that consist of fields.
 
 Where the results differ on intact files, FFmpeg does something else:
 

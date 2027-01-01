@@ -9,12 +9,12 @@ use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
 use super::headers::{FrameHeader, Kind, PictureHeader, Structure};
-use super::{Decoder, ENTRY_POINT, FIELD, FRAME, Reference, SEQUENCE, SLICE};
+use super::{Decoder, ENTRY_POINT, FIELD, FRAME, Reference, SEQUENCE, SLICE, effects};
 use crate::bits::BitReader;
 use crate::decoder::Format;
 use crate::msmpeg4::random::last_macroblock;
 use crate::output::Output;
-use crate::random::{BitWriter, Random, compare, decode};
+use crate::random::{BitWriter, Random, avi, compare, decode, decode_avi, ffmpeg, for_each_seed};
 use crate::{Codec, Frame};
 
 thread_local! {
@@ -55,6 +55,10 @@ struct Writer {
     /// Pictures with half of the contrast are only compared if nothing depends on them.
     has_only_intra: bool,
     number: u32,
+    /// For pictures that are moved and mixed: the packets, and what comes before them.
+    images: Option<(Vec<u8>, Vec<Vec<u8>>)>,
+    /// The size of their frames.
+    shown: (usize, usize),
 }
 
 /// Copies some bits of `data`.
@@ -98,6 +102,124 @@ impl Writer {
             is_after_x8: false,
             has_only_intra: false,
             number: 0,
+            images: None,
+            shown: (0, 0),
+        }
+    }
+
+    /// Writes an AVI file with Windows Media Image.
+    fn write_images(mut self) -> Vec<u8> {
+        self.images = Some(Default::default());
+        // In FFmpeg, the chroma planes of odd sizes are not complete.
+        let size = [(); 2].map(|()| 12 + 2 * self.random.below(70) as usize);
+        self.shown = (size[0], size[1]);
+        self.has_only_intra = true;
+        match self.is_advanced {
+            true => self.advanced_sequence(),
+            false => self.main_sequence(),
+        }
+        // Looks for pictures without their effects.
+        self.decoder.is_image = false;
+        let (config, _) = self.images.as_mut().unwrap();
+        *config = std::mem::take(&mut self.stream);
+        self.frame(&[Kind::I]);
+        for _ in 0..8 {
+            if self.random.one_in(3) {
+                self.frame(&[Kind::I]);
+                continue;
+            }
+            let has_two = self.random.one_in(2);
+            let mut bits = BitWriter::default();
+            bits.flag(true);
+            bits.flag(has_two);
+            self.effect(&mut bits, has_two);
+            self.packet(bits);
+        }
+        let (config, packets) = self.images.unwrap();
+        let name = if self.is_advanced { *b"WVP2" } else { *b"WMVP" };
+        avi(name, self.shown, &config, &packets)
+    }
+
+    fn packet(&mut self, bits: BitWriter) {
+        let data = match self.is_advanced {
+            true => escape(&bits.bytes),
+            false => bits.bytes,
+        };
+        self.images.as_mut().unwrap().1.push(data);
+    }
+
+    /// Writes where the pictures are, and sometimes the name of an effect.
+    fn effect(&mut self, bits: &mut BitWriter, has_two: bool) {
+        for _ in 0..1 + u32::from(has_two) {
+            self.sprite(bits);
+        }
+        let random = &mut self.random;
+        bits.put(random.below(4), 2);
+        if random.one_in(2) {
+            bits.put(0, 30);
+        } else {
+            bits.put(1 + random.below(1000), 30);
+            let count = random.below(16);
+            bits.put(count, 4);
+            match count {
+                7 => self.sprite(bits),
+                14 => (0..2).for_each(|_| self.sprite(bits)),
+                _ => (0..count).for_each(|_| bits.put(self.random.below(1 << 30), 30)),
+            }
+            let count = self.random.below(11);
+            bits.put(count, 16);
+            (0..count).for_each(|_| bits.put(self.random.below(1 << 30), 30));
+        }
+        bits.flag(self.random.one_in(2));
+        bits.flag(true);
+    }
+
+    fn sprite(&mut self, bits: &mut BitWriter) {
+        let sequence = self.decoder.sequence.as_ref().unwrap();
+        let size = (sequence.width, sequence.height);
+        loop {
+            let mut sprite = BitWriter::default();
+            self.any_sprite(&mut sprite);
+            let end = sprite.len();
+            sprite.bytes.push(0);
+            // FFmpeg can mistake a row for the same one of the plane before, if it shows only
+            // a few rows.
+            if effects::shown_rows(&sprite.bytes, size, self.shown) > 8 {
+                return copy(bits, &sprite.bytes, 0..end);
+            }
+        }
+    }
+
+    fn any_sprite(&mut self, bits: &mut BitWriter) {
+        let random = &mut self.random;
+        let kind = random.below(4);
+        bits.put(kind, 2);
+        let mut number = |random: &mut Random, most: u32| {
+            let value = match random.below(12) {
+                0 => random.below(1 << 30),
+                1 => 1 << 29,
+                2 => (1 << 29) + (1 << 15),
+                3 => (1 << 29) + (random.below(1 + (most >> 16)) << 15),
+                _ => (1 << 29) + random.below(most) / 2,
+            };
+            bits.put(value, 30);
+        };
+        // Steps are numbers up to 2, and places are up to 100.
+        const STEP: u32 = 2 << 16;
+        const PLACE: u32 = 100 << 16;
+        let sizes: &[u32] = match kind {
+            0 => &[PLACE, PLACE],
+            1 => &[STEP, PLACE, PLACE],
+            2 => &[STEP, PLACE, STEP, PLACE],
+            _ => &[STEP, STEP, PLACE, STEP, STEP, PLACE],
+        };
+        for &most in sizes {
+            number(random, most);
+        }
+        let has_opacity = random.one_in(2);
+        bits.flag(has_opacity);
+        if has_opacity {
+            bits.put((1 << 29) + random.below(1 << 15), 30);
         }
     }
 
@@ -129,14 +251,21 @@ impl Writer {
 
     fn main_sequence(&mut self) {
         // In FFmpeg, the filter goes wrong with only one column.
-        let width = 18 + 2 * self.random.below(40);
+        let mut width = 18 + 2 * self.random.below(40);
         let height = 16 + 2 * self.random.below(30);
-        self.has_only_intra = self.random.one_in(8);
+        if self.images.is_some() && width.is_multiple_of(16) {
+            // FFmpeg would show samples after the last column.
+            width += 2;
+        }
+        let is_image = self.images.is_some();
+        self.has_only_intra = is_image || self.random.one_in(8);
         let is_main = self.has_only_intra || !self.random.one_in(4);
         let random = &mut self.random;
         let mut bits = BitWriter::default();
         bits.put(u32::from(is_main), 2);
-        bits.put(0, 2 + 3 + 5);
+        bits.put(0, 1);
+        bits.flag(is_image);
+        bits.put(0, 3 + 5);
         bits.flag(is_main && !self.has_only_intra && random.one_in(2)); // Loop filter
         bits.flag(self.has_x8);
         bits.put(0, 1);
@@ -152,6 +281,16 @@ impl Writer {
         bits.put(if is_main { random.below(3) } else { 0 }, 3); // B pictures
         bits.put(random.below(4), 2); // Quantizer
         bits.flag(random.one_in(2)); // A flag for interpolation
+        if is_image {
+            bits.put(width, 11);
+            bits.put(height, 11);
+            bits.put(random.below(32), 5);
+            bits.flag(self.has_x8);
+            bits.flag(false);
+            self.decoder.configure(&bits.bytes).unwrap();
+            self.stream.extend(bits.bytes);
+            return;
+        }
         bits.flag(true);
         self.decoder.set_size(width as usize, height as usize);
         self.decoder.configure(&bits.bytes).unwrap();
@@ -163,9 +302,14 @@ impl Writer {
     }
 
     fn advanced_sequence(&mut self) {
-        let is_interlaced = !self.random.one_in(3);
+        // FFmpeg looks for fields in all interlaced images.
+        let is_interlaced = self.images.is_none() && !self.random.one_in(3);
         let random = &mut self.random;
-        let width = 18 + 2 * random.below(40);
+        let mut width = 18 + 2 * random.below(40);
+        if self.images.is_some() && width.is_multiple_of(16) {
+            // FFmpeg would show samples after the last column.
+            width += 2;
+        }
         let height = match is_interlaced {
             true => 32 + 4 * random.below(15),
             false => 16 + 2 * random.below(30),
@@ -234,6 +378,9 @@ impl Writer {
             if frame.is_skipped || !kinds.contains(&frame.kinds[0]) {
                 continue;
             }
+            if self.images.is_some() && frame.structure != Structure::Progressive {
+                continue;
+            }
             let middle = bits.position();
             let picture = PictureHeader::parse(&mut bits, &sequence, &frame, first.is_some());
             let Ok(picture) = picture else { continue };
@@ -297,7 +444,8 @@ impl Writer {
             let mut bits = BitWriter::default();
             copy(&mut bits, &field.data, 0..field.end);
             parts.push(([FRAME, FIELD][index], bits));
-            if !self.is_advanced || !self.random.one_in(3) {
+            let can_have_slices = self.is_advanced && self.images.is_none();
+            if !can_have_slices || !self.random.one_in(3) {
                 continue;
             }
             for row in 1..rows {
@@ -352,7 +500,6 @@ impl Writer {
             for range in used {
                 copy(&mut bits, data, range);
             }
-            bits.flag(true);
             self.part(code, bits);
         }
         self.number += 1;
@@ -380,7 +527,6 @@ impl Writer {
             if result.is_ok() {
                 let mut bits = BitWriter::default();
                 copy(&mut bits, &data, 0..used[0][0].end);
-                bits.flag(true);
                 return bits;
             }
             self.decoder.references = references.clone();
@@ -389,7 +535,17 @@ impl Writer {
         panic!("no picture came out");
     }
 
-    fn part(&mut self, code: u8, bits: BitWriter) {
+    fn part(&mut self, code: u8, mut bits: BitWriter) {
+        if self.images.is_some() {
+            let has_two = self.random.one_in(2);
+            let mut all = BitWriter::default();
+            all.flag(false);
+            all.flag(has_two);
+            copy(&mut all, &bits.bytes, 0..bits.len());
+            self.effect(&mut all, has_two);
+            return self.packet(all);
+        }
+        bits.flag(true);
         if self.is_advanced {
             return self.section(code, &bits.bytes);
         }
@@ -441,4 +597,33 @@ fn random_x8_matches_ffmpeg() {
         writer.write()
     };
     compare("x8.rcv", &[], write, decode_rcv);
+}
+
+fn compare_images(extension: &str, is_advanced: bool, has_x8: bool) {
+    for_each_seed(extension, |seed, path| {
+        let mut writer = Writer::new(seed, is_advanced);
+        writer.has_x8 = has_x8;
+        let file = writer.write_images();
+        std::fs::write(path, &file).unwrap();
+        let frames = decode_avi(Codec::Vc1, &file);
+        (frames, ffmpeg(path, &[]))
+    });
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_wmvp_matches_ffmpeg() {
+    compare_images("wmvp.avi", false, false);
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_wmvp_x8_matches_ffmpeg() {
+    compare_images("wmvp-x8.avi", false, true);
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_wvp2_matches_ffmpeg() {
+    compare_images("wvp2.avi", true, false);
 }

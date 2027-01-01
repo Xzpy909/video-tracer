@@ -5,6 +5,7 @@ use super::tables::{self, split};
 use crate::bits::BitReader;
 use crate::error::{Error, Result};
 use crate::frame::{Color, reduce};
+use crate::picture::check_size;
 
 /// How quantizers are written, from `QUANTIZER`.
 const TELLS_GAP: u32 = 0;
@@ -15,6 +16,8 @@ const ALWAYS_GAP: u32 = 2;
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Sequence {
     pub is_advanced: bool,
+    /// Whether the pictures are not video, but material for effects.
+    pub is_image: bool,
     /// Size of the pictures in luma samples.
     pub width: usize,
     pub height: usize,
@@ -68,13 +71,12 @@ impl Sequence {
         if bits.flag() {
             return Err(Error::Unsupported("the old interlaced mode"));
         }
-        if bits.flag() {
-            return Err(Error::Unsupported("Windows Media Image"));
-        }
+        let is_image = bits.flag();
         // Frame rate and bitrate, only for postprocessing.
         bits.skip(3 + 5);
-        let sequence = Sequence {
+        let mut sequence = Sequence {
             is_advanced: false,
+            is_image,
             width,
             height,
             largest: (width, height),
@@ -100,7 +102,7 @@ impl Sequence {
             has_b_pictures: bits.take(3) != 0,
             quantizer_mode: bits.take(2),
             has_interpolation_flag: bits.flag(),
-            is_final: bits.flag(),
+            is_final: !is_image && bits.flag(),
             stretch: [None; 2],
             pixel_aspect: None,
             color: Color::default(),
@@ -114,6 +116,17 @@ impl Sequence {
             leaky_buckets: 0,
             has_entry_point: true,
         };
+        if is_image {
+            sequence.width = bits.take(11) as usize;
+            sequence.height = bits.take(11) as usize;
+            sequence.largest = (sequence.width, sequence.height);
+            bits.skip(5); // The frame rate.
+            sequence.has_x8 = bits.flag();
+            if bits.flag() {
+                return Err(Error::Unsupported("other codes for first coefficients"));
+            }
+            check_size(sequence.width, sequence.height)?;
+        }
         bits.check()?;
         Ok(sequence)
     }
@@ -179,6 +192,7 @@ impl Sequence {
         bits.check()?;
         Ok(Sequence {
             is_advanced: true,
+            is_image: false,
             width,
             height,
             largest: (width, height),
