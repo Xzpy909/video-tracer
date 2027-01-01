@@ -59,6 +59,10 @@ pub enum Codec {
     Indeo4,
     /// Intel Indeo 5.
     Indeo5,
+    /// RealVideo 1, which RealMedia files (`.rm`) have.
+    RealVideo1,
+    /// RealVideo 2, which is also called RealVideo G2.
+    RealVideo2,
     /// Sorenson Video 1 from QuickTime 3, which is also called SVQ1.
     SorensonVideo1,
     /// Sorenson Video 3 from QuickTime 5, which is also called SVQ3.
@@ -150,6 +154,8 @@ impl Codec {
             b"IV31" | b"IV32" => Codec::Indeo3,
             b"IV41" => Codec::Indeo4,
             b"IV50" => Codec::Indeo5,
+            b"RV10" | b"RV13" => Codec::RealVideo1,
+            b"RV20" | b"RVTR" => Codec::RealVideo2,
             b"SVQ1" | b"SVQI" => Codec::SorensonVideo1,
             b"SVQ3" => Codec::SorensonVideo3,
             b"APV1" => Codec::Apv,
@@ -182,6 +188,8 @@ impl Codec {
             "V_FFV1" => Some(Codec::Ffv1),
             "V_MJPEG" => Some(Codec::MotionJpeg),
             "V_PRORES" => Some(Codec::ProRes),
+            "V_REAL/RV10" => Some(Codec::RealVideo1),
+            "V_REAL/RV20" => Some(Codec::RealVideo2),
             "V_THEORA" => Some(Codec::Theora),
             _ => None,
         }
@@ -230,8 +238,10 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Cinepak => cinepak::packet_starts(stream),
         Codec::Theora | Codec::Vp3 => theora::packet_starts(stream),
         Codec::Vp6 | Codec::Vp6Flash | Codec::Vp6FlashAlpha => vp6::packet_starts(stream),
-        Codec::SorensonSpark if stream.is_empty() => Vec::new(),
-        Codec::SorensonSpark => vec![0],
+        Codec::SorensonSpark | Codec::RealVideo1 | Codec::RealVideo2 if stream.is_empty() => {
+            Vec::new()
+        }
+        Codec::SorensonSpark | Codec::RealVideo1 | Codec::RealVideo2 => vec![0],
     }
     .into_iter()
     .peekable();

@@ -173,3 +173,53 @@ pub const FILTER_STRENGTHS: [u8; 32] = [
     0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 7,
     7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12,
 ];
+
+/// The codes for how much the first coefficient of blocks changes in RealVideo 1, modulo 256.
+pub fn mean_codes(is_chroma: bool) -> Vec<(u32, u8, u16)> {
+    // How many codes there are with 2 bits, 3 bits and so on.
+    let counts: [usize; 15] = match is_chroma {
+        false => [1, 0, 2, 4, 8, 16, 32, 0, 64, 0, 128, 0, 256, 0, 512],
+        true => [1, 2, 4, 0, 8, 0, 16, 0, 32, 0, 64, 0, 128, 0, 256],
+    };
+    // The values count down from each of the first ones.
+    const VALUES: [(u8, usize); 19] = [
+        (0, 1),
+        (1, 1),
+        (255, 1),
+        (3, 2),
+        (254, 2),
+        (7, 4),
+        (252, 4),
+        (15, 8),
+        (248, 8),
+        (31, 16),
+        (240, 16),
+        (63, 32),
+        (224, 32),
+        (127, 64),
+        (192, 64),
+        (255, 128),
+        (128, 128),
+        (127, 256),
+        (128, 256),
+    ];
+    let values = VALUES.iter().flat_map(|&(first, count)| {
+        let values = std::iter::successors(Some(first), |value| Some(value.wrapping_sub(1)));
+        values.take(count)
+    });
+    let lengths = (2..).zip(counts);
+    let lengths = lengths.flat_map(|(length, count)| std::iter::repeat_n(length, count));
+    let mut next = 0u32;
+    let mut codes: Vec<_> = lengths
+        .zip(values)
+        .map(|(length, value)| {
+            let code = next >> (32 - u32::from(length));
+            next += 1 << (32 - u32::from(length));
+            (code, length, value.into())
+        })
+        .collect();
+    // Encoders also have 18 bits for the same as 255. Only the first ones count.
+    let (start, free) = if is_chroma { (0x1fe, 9) } else { (0x7f, 11) };
+    codes.extend((0..1 << free).map(|rest| (start << free | rest, 18, 255)));
+    codes
+}

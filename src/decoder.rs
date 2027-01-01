@@ -99,6 +99,8 @@ impl Decoder {
             Codec::Indeo3 => Box::new(indeo3::Decoder::default()),
             Codec::Indeo4 => Box::new(indeo5::Decoder::new(indeo5::Version::Four)),
             Codec::Indeo5 => Box::new(indeo5::Decoder::new(indeo5::Version::Five)),
+            Codec::RealVideo1 => Box::new(h263::Decoder::new(Variant::Real1, threads)),
+            Codec::RealVideo2 => Box::new(h263::Decoder::new(Variant::Real2, threads)),
             Codec::SorensonVideo1 => Box::new(svq1::Decoder::default()),
             Codec::SorensonVideo3 => Box::new(svq3::Decoder::default()),
             Codec::Apv => Box::new(apv::Decoder::new(threads)),
@@ -141,14 +143,14 @@ impl Decoder {
         self.codec
     }
 
-    /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4,
-    /// FFV1, HuffYUV, Ut Video, Lagarith, VP3, Indeo 2 and the old formats of Microsoft and
-    /// QuickTime need it. So do a few MPEG-4 files that lack headers or have a wrong size in them, and
-    /// Sorenson Video 3 without its own header. Motion JPEG uses it to tell fields from frames,
-    /// and to leave out rows that are not part of the picture. Cinepak takes this one rather
-    /// than its own. VP6 in Flash videos uses it to leave out hidden columns and rows, unless
-    /// [`configure`](Self::configure) tells how many there are. The other formats have it in
-    /// their own headers and ignore this.
+    /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4, FFV1,
+    /// HuffYUV, Ut Video, Lagarith, VP3, Indeo 2, RealVideo and the old formats of Microsoft
+    /// and QuickTime need it. So do a few MPEG-4 files that lack headers or have a wrong size
+    /// in them, and Sorenson Video 3 without its own header. Motion JPEG uses it to tell
+    /// fields from frames, and to leave out rows that are not part of the picture. Cinepak
+    /// takes this one rather than its own. VP6 in Flash videos uses it to leave out hidden
+    /// columns and rows, unless [`configure`](Self::configure) tells how many there are. The
+    /// other formats have it in their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
@@ -185,14 +187,16 @@ impl Decoder {
     /// the `BITMAPINFOHEADER` in AVI.
     ///
     /// For Cinepak and older formats with a palette this is the palette, as AVI has it: four
-    /// bytes for each color, which are blue, green, red and one that is not used. If it changes
-    /// later, give the new one before the next packet. A MOV file can have none, and then the
-    /// formats of QuickTime use those of a Macintosh. For Theora these are the three headers, either as
-    /// in MKV or each one after its size in two bytes. They can also go to
+    /// bytes for each color, which are blue, green, red and one that is not used. If it
+    /// changes later, give the new one before the next packet. A MOV file can have none, and
+    /// then the formats of QuickTime use those of a Macintosh. For Theora these are the three
+    /// headers, either as in MKV or each one after its size in two bytes. They can also go to
     /// [`decode`](Self::decode) one by one, as Ogg has them. For VP6 in Flash videos this is
     /// the first byte after the `CodecID` in an FLV file, which tells how many columns and
-    /// rows are hidden. Every packet there starts with this byte, and
-    /// [`decode`](Self::decode) wants only what comes after it.
+    /// rows are hidden. Every packet there starts with this byte, and [`decode`](Self::decode)
+    /// wants only what comes after it. RealVideo needs what RealMedia files have about the
+    /// video, either all of it from the size before `VIDO` on, as in MKV, or only the part
+    /// after the frame rate.
     pub fn configure(&mut self, config: &[u8]) -> Result<()> {
         self.format.configure(config)
     }

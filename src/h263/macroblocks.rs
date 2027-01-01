@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 
-use super::headers::{Kind, Options, Pair, PictureHeader, SliceHeader, VectorCodes};
+use super::headers::{Kind, Levels, Options, Pair, PictureHeader, SliceHeader, VectorCodes};
 use super::tables::*;
 use crate::bits::BitReader;
 use crate::error::{Error, Result};
@@ -22,6 +22,9 @@ struct Codes {
     vectors: Vlc,
     inter: Coefficients,
     intra: Coefficients,
+    /// How much the first coefficient of blocks changes in RealVideo 1, for Y, and for Cb and
+    /// Cr.
+    means: [Vlc; 2],
 }
 
 static CODES: LazyLock<Codes> = LazyLock::new(|| {
@@ -34,6 +37,7 @@ static CODES: LazyLock<Codes> = LazyLock::new(|| {
         vectors: codes(&shared::MOTION_CODES),
         inter: Coefficients::new(&shared::COEFFICIENTS_INTER),
         intra: Coefficients::new(&COEFFICIENTS_INTRA),
+        means: [false, true].map(|is_chroma| Vlc::new(mean_codes(is_chroma))),
     }
 });
 
@@ -90,6 +94,12 @@ impl Macroblocks {
         header: &PictureHeader,
         next: Option<&[Macroblock]>,
     ) -> Result<()> {
+        self.start(options);
+        self.reader(bits, options, header, next).read_picture()
+    }
+
+    /// Forgets the last picture.
+    pub fn start(&mut self, options: &Options) {
         let count = options.macroblocks();
         self.all.clear();
         self.all.resize(count, Macroblock::MISSING);
@@ -102,7 +112,16 @@ impl Macroblocks {
         if options.predicts_intra {
             self.neighbors.resize(count, [Neighbor::NONE; 6]);
         }
-        let mut reader = Reader {
+    }
+
+    fn reader<'a>(
+        &'a mut self,
+        bits: BitReader<'a>,
+        options: &'a Options,
+        header: &'a PictureHeader,
+        next: Option<&'a [Macroblock]>,
+    ) -> Reader<'a> {
+        Reader {
             codes: &CODES,
             options,
             header,
@@ -112,9 +131,41 @@ impl Macroblocks {
             out: self,
             first: header.first,
             quant: header.quant as i32,
-        };
-        reader.read_picture()
+            means: None,
+        }
     }
+
+    /// Reads a slice of RealVideo. Returns the number of the macroblock after it, and whether
+    /// it went on into the next slice.
+    pub fn read_real(
+        &mut self,
+        slice: &RealSlice,
+        options: &Options,
+        next: Option<&[Macroblock]>,
+    ) -> Result<(usize, bool)> {
+        let mut reader = self.reader(slice.bits.clone(), options, &slice.header, next);
+        reader.means = slice.means.map(|means| means.map(|mean| (mean, true)));
+        if !slice.is_apart {
+            reader.first = 0;
+        }
+        reader.read_real_slice(slice)
+    }
+}
+
+/// A slice of RealVideo, whose header has been read.
+pub struct RealSlice<'a> {
+    pub header: PictureHeader,
+    /// The slice, and the next one too.
+    pub bits: BitReader<'a>,
+    /// Where the next one starts in them.
+    pub end: usize,
+    /// How many macroblocks there are at most.
+    pub count: usize,
+    /// Nothing is predicted from macroblocks in other slices.
+    pub is_apart: bool,
+    /// The first coefficients for Y, Cb and Cr. Each block only has the difference from the
+    /// last one then.
+    pub means: Option<[u8; 3]>,
 }
 
 struct Reader<'a> {
@@ -129,6 +180,8 @@ struct Reader<'a> {
     /// The number of the first macroblock of the slice.
     first: usize,
     quant: i32,
+    /// See [`RealSlice::means`]. The flag tells that the next block is the first one.
+    means: Option<[(u8, bool); 3]>,
 }
 
 /// How much `dquant` changes the quantiser.
@@ -178,15 +231,41 @@ impl Reader<'_> {
         None
     }
 
+    fn read_real_slice(&mut self, slice: &RealSlice) -> Result<(usize, bool)> {
+        let first = slice.header.first;
+        let (mut end, all) = (slice.end, self.bits.position() + self.bits.left());
+        let mut is_longer = false;
+        for index in first..first + slice.count {
+            let macroblock = self.read_macroblock(index)?;
+            self.bits.check()?;
+            let position = self.bits.position();
+            if position > end {
+                // The data was only divided for the network.
+                (end, is_longer) = (all, true);
+            }
+            let more = end.saturating_sub(position).min(16) as u32;
+            let is_last = self.bits.peek(more) == 0;
+            self.out.all[index] = macroblock;
+            if is_last {
+                return Ok((index + 1, is_longer));
+            }
+        }
+        Ok((first + slice.count, is_longer))
+    }
+
+    fn read_macroblock(&mut self, index: usize) -> Result<Macroblock> {
+        match self.header.kind {
+            Kind::I => self.read_i_macroblock(index),
+            Kind::P => self.read_p_macroblock(index),
+            Kind::B => self.read_b_macroblock(index),
+        }
+    }
+
     /// Reads macroblocks up to the end of the slice or of the picture. Returns the number of
     /// the next one.
     fn read_slice(&mut self) -> Result<usize> {
         for index in self.first..self.out.all.len() {
-            let macroblock = match self.header.kind {
-                Kind::I => self.read_i_macroblock(index),
-                Kind::P => self.read_p_macroblock(index),
-                Kind::B => self.read_b_macroblock(index),
-            };
+            let macroblock = self.read_macroblock(index);
             let macroblock = macroblock.and_then(|m| self.bits.check().map(|()| m));
             if macroblock.is_err() {
                 self.out.vectors[index] = Default::default();
@@ -307,17 +386,27 @@ impl Reader<'_> {
     /// Reads a block in the usual way. Returns the number of coefficients.
     fn read_intra_block(&mut self, block: usize, is_coded: bool) -> Result<u8> {
         let start = self.out.coefficients.len();
-        let dc = match self.bits.take(8) {
-            255 => 128,
-            dc => dc,
+        let dc = match &mut self.means {
+            Some(means) => {
+                let (mean, is_first) = &mut means[block.saturating_sub(3)];
+                if !std::mem::take(is_first) {
+                    let codes = &self.codes.means[usize::from(block > 3)];
+                    *mean = mean.wrapping_add(codes.read(&mut self.bits)? as u8);
+                }
+                (*mean).into()
+            }
+            None => match self.bits.take(8) {
+                255 => 128,
+                dc => dc,
+            },
         };
         let quant = self.quant_of(block);
         let out = &mut self.out.coefficients;
         out.push((0, 8 * dc as i16));
         if is_coded {
             let codes = &self.codes.inter;
-            let is_sized = self.options.has_sized_levels;
-            read_coefficients(&mut self.bits, codes, is_sized, &ZIGZAG, 1, |at, level| {
+            let levels = self.options.levels;
+            read_coefficients(&mut self.bits, codes, levels, &ZIGZAG, 1, |at, level| {
                 out.push((at, scaled(level, quant)));
             })?;
         }
@@ -340,9 +429,16 @@ impl Reader<'_> {
                 Direction::Above => &HORIZONTAL,
             };
             let codes = &self.codes.intra;
-            read_coefficients(&mut self.bits, codes, false, scan, 0, |at, level| {
-                levels[usize::from(at)] = level as i16;
-            })?;
+            read_coefficients(
+                &mut self.bits,
+                codes,
+                Levels::Usual,
+                scan,
+                0,
+                |at, level| {
+                    levels[usize::from(at)] = level as i16;
+                },
+            )?;
         }
         let [left, above] = self.neighbors(index, block);
         let dc = match direction {
@@ -414,8 +510,8 @@ impl Reader<'_> {
         let position = self.bits.position();
         let out = &mut self.out.coefficients;
         let codes = &self.codes.inter;
-        let is_sized = self.options.has_sized_levels;
-        let read = read_coefficients(&mut self.bits, codes, is_sized, &ZIGZAG, 0, |at, level| {
+        let levels = self.options.levels;
+        let read = read_coefficients(&mut self.bits, codes, levels, &ZIGZAG, 0, |at, level| {
             out.push((at, scaled(level, quant)));
         });
         if read.is_err() && self.options.has_alternative_codes {
@@ -423,7 +519,7 @@ impl Reader<'_> {
             out.truncate(start);
             self.bits.back_to(position);
             let codes = &self.codes.intra;
-            read_coefficients(&mut self.bits, codes, is_sized, &ZIGZAG, 0, |at, level| {
+            read_coefficients(&mut self.bits, codes, levels, &ZIGZAG, 0, |at, level| {
                 out.push((at, scaled(level, quant)));
             })?;
         } else {
@@ -627,13 +723,12 @@ fn scaled(level: i32, quant: i32) -> i16 {
     scale_level(level, quant).clamp(-2048, 2047) as i16
 }
 
-/// Reads coefficients up to the last one, from the given place on. `is_sized` is for
-/// [`Options::has_sized_levels`].
+/// Reads coefficients up to the last one, from the given place on.
 #[inline]
 fn read_coefficients(
     bits: &mut BitReader,
     codes: &Coefficients,
-    is_sized: bool,
+    levels: Levels,
     scan: &[u8; 64],
     mut next: usize,
     mut add: impl FnMut(u8, i32),
@@ -641,17 +736,18 @@ fn read_coefficients(
     loop {
         let event = codes.codes.read(bits)?;
         let (is_last, run, level) = if event == shared::ESCAPE {
-            let size = match is_sized {
-                true if bits.flag() => 11,
-                true => 7,
-                false => 8,
+            let size = match levels {
+                Levels::Sized if bits.flag() => 11,
+                Levels::Sized => 7,
+                _ => 8,
             };
             let is_last = bits.flag();
             let run = bits.take(6) as usize;
-            let level = match bits.take_signed(size) {
+            let level = match (bits.take_signed(size), levels) {
+                (-128, Levels::Plain) => bits.take_signed(12),
                 // The lower bits come first, so that there are never too many zeros.
-                -128 if !is_sized => bits.take(5) as i32 | bits.take_signed(6) << 5,
-                level => level,
+                (-128, Levels::Usual) => bits.take(5) as i32 | bits.take_signed(6) << 5,
+                (level, _) => level,
             };
             (is_last, run, level)
         } else {
