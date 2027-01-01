@@ -292,11 +292,8 @@ fn random_uncompressed_matches_ffmpeg() {
             _ => Codec::Uncompressed,
         };
         let frames = decode_avi(codec, &file);
-        let mut options = vec!["-c:v", *decoder];
-        if *name == b"bxy2" {
-            // FFmpeg's AVX code writes past the end of the planes here.
-            options.extend(["-cpuflags", "0"]);
-        }
+        // FFmpeg's AVX code writes past the end of the planes for a few of these formats.
+        let options = ["-cpuflags", "0", "-c:v", *decoder];
         let mut output_options = vec!["-sws_flags", "bitexact+accurate_rnd"];
         match output {
             As("") if config[8] == 8 => output_options.extend(["-pix_fmt", "yuv422p"]),

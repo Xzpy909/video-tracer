@@ -54,7 +54,9 @@ fn compare<W: FnMut(&mut Random) -> Vec<u8>>(
         if !has_masks {
             options.extend(["-pix_fmt", &name]);
         }
-        let mut expected = ffmpeg_as(path, &["-c:v", decoder], &options);
+        // FFmpeg's AVX code for some conversions writes past the end of small planes.
+        let input = ["-cpuflags", "0", "-c:v", decoder];
+        let mut expected = ffmpeg_as(path, &input, &options);
         let pixels = size.0 * size.1;
         if has_masks {
             expected = split_colors(&expected, pixels, false, masks);
