@@ -8,6 +8,7 @@ use crate::capture;
 use crate::cineform;
 use crate::cinepak;
 use crate::codec::Codec;
+use crate::dirac;
 use crate::dnxhd;
 use crate::dv;
 use crate::error::Result;
@@ -228,6 +229,7 @@ impl Decoder {
             Codec::VMware => Box::<old::screen::Decoder<old::screen::VMware>>::default(),
             Codec::WinCam => Box::<old::screen::Decoder<old::screen::WinCam>>::default(),
             Codec::JpegLs => Box::new(jpegls::Decoder),
+            Codec::Dirac => Box::new(dirac::Decoder::new(threads)),
             Codec::Jpeg2000 => Box::new(jpeg2000::Decoder::new(threads)),
             Codec::MotionJpegB => Box::new(mjpeg::format_b::Decoder::new()),
             Codec::SigmatelJpeg => Box::new(mjpeg::stacked::Decoder::new()),
