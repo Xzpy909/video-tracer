@@ -2,10 +2,10 @@
 
 use std::fs;
 
-use super::random::SmallBits;
 use super::speedhq_tables::COEFFICIENTS;
 use crate::codec::Codec;
 use crate::mpeg2::tables::{DC_SIZES_CHROMA, DC_SIZES_LUMA, END, ESCAPE};
+use crate::old::SmallBits;
 use crate::random::{BitWriter, Random, avi, decode_avi, ffmpeg, for_each_seed};
 
 /// Random values for the coefficients after the first one, by their order in the stream.

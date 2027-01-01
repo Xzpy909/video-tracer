@@ -5,26 +5,8 @@ use std::fs;
 use super::dxv_planes::{Plane, read_operations};
 use super::{Numbers, unpack};
 use crate::codec::Codec;
+use crate::old::SmallBits;
 use crate::random::{Random, avi, decode_avi, ffmpeg, for_each_seed};
-
-/// Writes bits into bytes from the lowest one on.
-#[derive(Default)]
-pub(super) struct SmallBits {
-    pub bytes: Vec<u8>,
-    count: usize,
-}
-
-impl SmallBits {
-    pub fn put(&mut self, value: u32, count: u32) {
-        for bit in 0..count {
-            if self.count.is_multiple_of(8) {
-                self.bytes.push(0);
-            }
-            *self.bytes.last_mut().unwrap() |= ((value >> bit & 1) << (self.count % 8)) as u8;
-            self.count += 1;
-        }
-    }
-}
 
 /// Random bytes, parts of which repeat.
 fn random_bytes(random: &mut Random, size: usize) -> Vec<u8> {

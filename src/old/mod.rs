@@ -7,6 +7,7 @@ pub(crate) mod apple_video;
 pub(crate) mod camstudio;
 pub(crate) mod cin;
 pub(crate) mod dxtory;
+pub(crate) mod ea;
 pub(crate) mod flash_screen;
 pub(crate) mod flic;
 pub(crate) mod fraps;

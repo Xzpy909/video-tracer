@@ -114,6 +114,18 @@ pub enum Codec {
     /// palette go to [`configure`](crate::Decoder::configure). The palette has 1,024 bytes, as AVI
     /// has it.
     IdCin,
+    /// CMV, in games of Electronic Arts. For this one and the next three, a packet is a chunk of
+    /// the file with its name and size in front. The header (`MVIh`) goes together with the
+    /// picture after it.
+    EaCmv,
+    /// TGV, in games of Electronic Arts.
+    EaTgv,
+    /// TGQ, in games of Electronic Arts.
+    EaTgq,
+    /// MAD, in games of Electronic Arts.
+    EaMad,
+    /// TQI, in games of Electronic Arts. A packet is what a chunk has after its name and size.
+    EaTqi,
     /// Fraps, which records games (`FPS1`). Packets for which nothing changes give no frame.
     Fraps,
     /// Dxtory, which records games (`xtor`).
@@ -364,6 +376,11 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::QuickDraw
         | Codec::Flic
         | Codec::IdCin
+        | Codec::EaCmv
+        | Codec::EaTgv
+        | Codec::EaTgq
+        | Codec::EaMad
+        | Codec::EaTqi
         | Codec::CamStudio
         | Codec::Tscc
         | Codec::Tscc2
