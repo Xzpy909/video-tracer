@@ -22,7 +22,7 @@ use crate::mpeg2;
 use crate::mpeg4;
 use crate::msmpeg4::{self, Version};
 use crate::old::{
-    self, animation::Animation, apple_video::AppleVideo, graphics::Graphics,
+    self, animation::Animation, apple_video::AppleVideo, flash_screen, graphics::Graphics,
     microsoft_rle::MicrosoftRle, microsoft_video::MicrosoftVideo, planar::Planar,
 };
 use crate::output::Output;
@@ -93,6 +93,10 @@ impl Decoder {
         let format: Box<dyn Format> = match codec {
             Codec::MicrosoftVideo1 => Box::new(old::Decoder::<MicrosoftVideo>::default()),
             Codec::Flic => Box::<old::flic::Decoder>::default(),
+            Codec::CamStudio => Box::<old::camstudio::Decoder>::default(),
+            Codec::Zmbv => Box::<old::zmbv::Decoder>::default(),
+            Codec::FlashScreen1 => Box::new(flash_screen::Decoder::new(flash_screen::Version::One)),
+            Codec::FlashScreen2 => Box::new(flash_screen::Decoder::new(flash_screen::Version::Two)),
             Codec::IdCin => Box::<old::cin::Decoder>::default(),
             Codec::Roq => Box::<old::roq::Decoder>::default(),
             Codec::MicrosoftRle => Box::new(old::Decoder::<MicrosoftRle>::default()),
@@ -155,13 +159,13 @@ impl Decoder {
     }
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4, FFV1,
-    /// HuffYUV, Ut Video, Lagarith, VP3, Indeo 2, RealVideo 1 to 3 and the old formats of
-    /// Microsoft and QuickTime need it. So do a few MPEG-4 files that lack headers or have a
-    /// wrong size in them, and Sorenson Video 3 without its own header. Motion JPEG uses it to
-    /// tell fields from frames, and to leave out rows that are not part of the picture.
-    /// Cinepak takes this one rather than its own. VP6 in Flash videos uses it to leave out
-    /// hidden columns and rows, unless [`configure`](Self::configure) tells how many there
-    /// are. The other formats have it in their own headers and ignore this.
+    /// HuffYUV, Ut Video, Lagarith, VP3, Indeo 2, RealVideo 1 to 3, CamStudio, ZMBV and the old
+    /// formats of Microsoft and QuickTime need it. So do a few MPEG-4 files that lack headers or
+    /// have a wrong size in them, and Sorenson Video 3 without its own header. Motion JPEG uses it
+    /// to tell fields from frames, and to leave out rows that are not part of the picture. Cinepak
+    /// takes this one rather than its own. VP6 in Flash videos uses it to leave out hidden columns
+    /// and rows, unless [`configure`](Self::configure) tells how many there are. The other formats
+    /// have it in their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
@@ -178,8 +182,8 @@ impl Decoder {
     /// Tells the number of bits per pixel that the container has: `biBitCount` in AVI.
     /// Old HuffYUV files need this, where it also tells how samples are predicted. So does
     /// Cinepak if the video has a palette: then it is 8. For Lagarith it tells whether frames
-    /// of a single color have transparency: then it is 32. Microsoft Video 1, Microsoft RLE and
-    /// the QuickTime formats need it too. In MOV files it is the depth in the sample
+    /// of a single color have transparency: then it is 32. Microsoft Video 1, Microsoft RLE,
+    /// CamStudio and the QuickTime formats need it too. In MOV files it is the depth in the sample
     /// description, where 33 to 40 stand for 1 to 8 bits with shades of gray.
     pub fn set_bits_per_pixel(&mut self, bits: u16) {
         self.format.set_bits_per_pixel(bits);
