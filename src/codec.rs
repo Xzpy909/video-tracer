@@ -3,7 +3,7 @@
 use crate::{
     apv, bink, cineform, cinepak, dirac, dnxhd, dv, ffv1, h261, h263, huffyuv, indeo2, indeo3,
     indeo5, lagarith, magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3, theora,
-    truemotion, utvideo, vc1, vp6, vp7,
+    truemotion, uncompressed, utvideo, vc1, vp6, vp7,
 };
 
 /// A video format.
@@ -475,6 +475,18 @@ pub enum Codec {
     Vp6FlashAlpha,
     /// VP7 (On2 VP7), which a few AVI files have.
     Vp7,
+    /// Samples without any compression, such as `YUY2`, `NV12`, `v210`, bitmaps and about a
+    /// hundred more. [`set_fourcc`](crate::Decoder::set_fourcc) tells which one it is. Without
+    /// it these are bitmaps as AVI files have them, with the last row first. If `biHeight` in
+    /// the file is negative, the first row is first, and then the names `PAL` and `BGR` say so,
+    /// which have the number of bits as their last byte, or 0 for 32 bits.
+    Uncompressed,
+    /// Pinnacle TARGA CineWave. This is `Y216` in MOV files. In AVI files that name stands for
+    /// something else, which is one of the formats of [`Codec::Uncompressed`].
+    CineWave,
+    /// Avid DNxUncompressed (SMPTE RDD 50) with 8, 10 or 12 bits for each sample. There are also
+    /// layouts with floating point numbers, which are not supported.
+    DnxUncompressed,
 }
 
 impl Codec {
@@ -643,6 +655,7 @@ impl Codec {
             b"VP70" | b"VP71" => Codec::Vp7,
             b"VP6F" | b"FLV4" => Codec::Vp6Flash,
             b"VP6A" => Codec::Vp6FlashAlpha,
+            _ if uncompressed::is_name(code) => Codec::Uncompressed,
             _ => return None,
         })
     }
@@ -654,6 +667,7 @@ impl Codec {
             "V_MPEG4/ISO/SP" | "V_MPEG4/ISO/ASP" | "V_MPEG4/ISO/AP" => Some(Codec::Mpeg4),
             "V_MPEG4/MS/V3" => Some(Codec::MsMpeg4V3),
             "V_FFV1" => Some(Codec::Ffv1),
+            "V_UNCOMPRESSED" => Some(Codec::Uncompressed),
             "V_MJPEG" => Some(Codec::MotionJpeg),
             "V_PRORES" => Some(Codec::ProRes),
             "V_REAL/RV10" => Some(Codec::RealVideo1),
@@ -815,6 +829,9 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Zmbv
         | Codec::FlashScreen1
         | Codec::FlashScreen2
+        | Codec::Uncompressed
+        | Codec::CineWave
+        | Codec::DnxUncompressed
         | Codec::Roq => old::packet_starts(stream),
         Codec::Indeo2 => indeo2::packet_starts(stream),
         Codec::Indeo3 => indeo3::packet_starts(stream),

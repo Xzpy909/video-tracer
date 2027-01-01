@@ -26,6 +26,7 @@ use crate::jpegls;
 use crate::output::Output;
 use crate::picture::{ChromaFormat, Picture, check_size};
 use crate::scan::ZIGZAG;
+use crate::uncompressed;
 
 use huffman::Codes;
 pub(crate) use scan::BlockReader;
@@ -190,6 +191,8 @@ pub(crate) struct Decoder {
     is_plain: bool,
     weights: [Option<[u16; 64]>; 4],
     tables: Tables,
+    /// For Avid's video without compression, which can have the same name.
+    uncompressed: uncompressed::Decoder,
     /// The last frame, for what is lost in the next one.
     last: Option<Arc<Picture<u8>>>,
 }
@@ -208,6 +211,7 @@ impl Decoder {
                 dc: [table(tables::DC_LUMA), table(tables::DC_CHROMA), None, None],
                 ac: [table(tables::AC_LUMA), table(tables::AC_CHROMA), None, None],
             },
+            uncompressed: uncompressed::Decoder::default(),
             last: None,
         }
     }
@@ -706,11 +710,13 @@ impl Image {
 }
 
 impl Format for Decoder {
-    fn set_size(&mut self, _width: usize, height: usize) {
+    fn set_size(&mut self, width: usize, height: usize) {
         self.height = Some(height);
+        self.uncompressed.set_size(width, height);
     }
 
     fn set_fourcc(&mut self, fourcc: [u8; 4]) {
+        self.uncompressed.set_fourcc(fourcc);
         // The capture cards that made this in AVI files mostly were for American
         // television, which has the bottom field first.
         self.has_fourcc = true;
@@ -727,10 +733,13 @@ impl Format for Decoder {
         if config.starts_with(&[0x2c, 0, 0, 0, 0x18, 0, 0, 0]) {
             self.read_avid(config);
         }
-        Ok(())
+        self.uncompressed.configure(config)
     }
 
     fn decode(&mut self, data: &[u8], timestamp: Option<i64>, output: &mut Output) -> Result<()> {
+        if self.uncompressed.is_avid() {
+            return self.uncompressed.decode(data, timestamp, output);
+        }
         if jpegls::is_image(data) {
             return jpegls::decode(data, timestamp, output);
         }

@@ -36,6 +36,8 @@ code for them. There are no encoders.
 | HuffYUV and FFVHUFF | All versions, also with codes for each frame, 8 to 16 bits, gray, YCbCr and RGB, transparency, interlaced video | |
 | HuffYUV MT (HYMT) | The same as HuffYUV, and pictures that are divided into slices | Codes for each frame together with slices |
 | Snow | Everything that FFmpeg knows of it | Files from the first years, whose headers were different and which FFmpeg cannot decode either |
+| Uncompressed video | About a hundred layouts with 8 to 16 bits: bitmaps, `YUY2`, `UYVY`, `NV12`, `I420`, `P010`, `v210`, `v210x`, `r210`, `R10k`, `v308`, `v408`, `v410`, `Y41P`, `yuv4`, `012v` and many more, Avid 1:1 and Meridien, Matrox M101, Forward Uncompressed, Pinnacle TARGA CineWave | Floating point numbers, samples as a sensor sees them (Bayer) |
+| Avid DNxUncompressed | 4:2:2 and RGB with 8, 10 and 12 bits | Floating point numbers |
 | Ut Video | All 18 variants that FFmpeg knows: 8 and 10 bits, YCbCr and RGB, transparency, interlaced video, and the fast ones whose names start with UM | Gradient and median prediction with 10 bits |
 | MagicYUV | Version 7 of its frames, the only one that FFmpeg knows, in 17 variants: 8 to 14 bits, gray, YCbCr and RGB, transparency, interlaced video | Other versions of its frames |
 | Lagarith | RGB, 4:2:2 and 4:2:0, transparency, packets without data for frames that do not change | Frames without compression or with a reduced size, RGB from before version 1.1 |
@@ -443,6 +445,12 @@ Snow was compared with FFmpeg on 600 videos that its encoder made with random op
 5,000 with random headers and data. They are the same. The only real file that was found was
 made by an early version of FFmpeg, and the later ones do not decode it any more.
 
+Uncompressed video was compared with FFmpeg on 47 real files and on random pictures in 90
+layouts. They are the same. No real file with Matrox M101 or TARGA CineWave was at hand. FFmpeg
+does not know `P010` and its relatives in AVI files. It cannot decode DNxUncompressed either.
+Twelve test files for it have color bars and ramps with 8, 10 and 12 bits. Their colors are
+right, and the same with each number of bits.
+
 The rare formats of AVI files and games were compared with FFmpeg on real files too, about
 14,000 frames: Autodesk RLE, ARBC, ClearVideo, Deluxe Paint ANM, Escape 124 and 130,
 UltiMotion, KMVC, LEAD, MidiVid VQ and 3.0, Motion Pixels, QPEG and ViewQuest VQC. They are the
@@ -590,28 +598,29 @@ This specification also has an appendix about VP3 with its tables. What it leave
 the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, HuffYUV MT, FFVHUFF,
-Infinity IMM4, Intel H.263, Snow, Ut Video, MagicYUV, Lagarith, Canopus Lossless, LCL, LOCO,
-VBLE, YLC, CineForm HD, Canopus HQ, HQA and HQX, DXV, NotchLC, SpeedHQ, vMix Video, Media 100,
-Motion JPEG B, SP5X, AMV, THP, MDEC, IPU, MobiClip, SGA, Sigmatel Motion Video, MxPEG, ASUS V1
-and V2, ATI VCR1, Aura 1 and 2, ProSumer, AccuPak, CPiA, Creative YUV, Mimic, VideoXL,
-NuppelVideo, WNV1, Autodesk RLE, ARBC, ClearVideo, Deluxe Paint ANM, Escape 124 and 130,
-UltiMotion, KMVC, LEAD, MidiVid, Motion Pixels, QPEG, RivaTuner Video, ViewQuest VQC, FM, LEAD,
-Mandsoft, MatchWare, RemotelyAnywhere and Rsupport Screen Capture, Screen Recorder Gold,
-Screenpresso, VMware, WinCAM, Go2Meeting, Mirillis FIC, ScreenPressor, TDSC, Apple Intermediate
-Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to 5, RealVideo 1
-to 4 and 6, FLIC, id RoQ, id CIN, CMV, TGV, TGQ, TQI and MAD of Electronic Arts, Interplay MVE
-and C93, LucasArts SMUSH, 4X Movie, Westwood VQA, Xan, Sierra VMD, HNM 4, American Laser Games
-MM, Argonaut Games, AVS of a game, Beam Software VB, Bethesda VID, BFI, JV, DFA, Delphine CIN,
-BMV, DXA, Gremlin GDV, Amazing Studio PAF, Psygnosis YOP, RL2, Simbiosis IMX, Tiertex SEQ,
-CDXL, IFF ANIM, TMV, CD Graphics, CDToons, Kega Game Video, SGI RLE, SGI Motion Video
-Compressor, Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV,
-Fraps, Dxtory and the old formats of Microsoft and QuickTime. How they work was learned from
-FFmpeg's source code, and all of their own tables have its values. The same is true of version
-2 of FFV1, which was an experiment that RFC 9043 does not describe. APV has a public standard,
-RFC 9924, but it was written with FFmpeg's source code as the guide too. The same goes for
-H.261 and ITU-T H.261, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T T.800 and T.814, for
-Dirac and its specification, and for Flash Screen Video, which Adobe's specification of SWF
-files describes.
+Infinity IMM4, Intel H.263, Snow, most kinds of uncompressed video, Ut Video, MagicYUV,
+Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Canopus HQ, HQA and HQX, DXV,
+NotchLC, SpeedHQ, vMix Video, Media 100, Motion JPEG B, SP5X, AMV, THP, MDEC, IPU, MobiClip,
+SGA, Sigmatel Motion Video, MxPEG, ASUS V1 and V2, ATI VCR1, Aura 1 and 2, ProSumer, AccuPak,
+CPiA, Creative YUV, Mimic, VideoXL, NuppelVideo, WNV1, Autodesk RLE, ARBC, ClearVideo, Deluxe
+Paint ANM, Escape 124 and 130, UltiMotion, KMVC, LEAD, MidiVid, Motion Pixels, QPEG, RivaTuner
+Video, ViewQuest VQC, FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport Screen
+Capture, Screen Recorder Gold, Screenpresso, VMware, WinCAM, Go2Meeting, Mirillis FIC,
+ScreenPressor, TDSC, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson
+Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, CMV, TGV, TGQ, TQI
+and MAD of Electronic Arts, Interplay MVE and C93, LucasArts SMUSH, 4X Movie, Westwood VQA,
+Xan, Sierra VMD, HNM 4, American Laser Games MM, Argonaut Games, AVS of a game, Beam Software
+VB, Bethesda VID, BFI, JV, DFA, Delphine CIN, BMV, DXA, Gremlin GDV, Amazing Studio PAF,
+Psygnosis YOP, RL2, Simbiosis IMX, Tiertex SEQ, CDXL, IFF ANIM, TMV, CD Graphics, CDToons, Kega
+Game Video, SGI RLE, SGI Motion Video Compressor, Smacker, Bink, TrueMotion, CamStudio, TSCC,
+TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and
+QuickTime. How they work was learned from FFmpeg's source code, and all of their own tables
+have its values. What is in packets of DNxUncompressed was learned from its test files. The
+same is true of version 2 of FFV1, which was an experiment that RFC 9043 does not describe. APV
+has a public standard, RFC 9924, but it was written with FFmpeg's source code as the guide too.
+The same goes for H.261 and ITU-T H.261, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T
+T.800 and T.814, for Dirac and its specification, and for Flash Screen Video, which Adobe's
+specification of SWF files describes.
 
 ## License
 
