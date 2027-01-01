@@ -52,6 +52,7 @@ code for them. There are no encoders.
 | FLIC (FLI, FLC and FLX) | 1, 8, 15, 16 and 24 bits, from its own files, two games, AVI and MOV files | Small pictures for previews |
 | id RoQ | Everything that FFmpeg knows of it | Pictures that are stored as JPEG |
 | id CIN | Everything that is known of it | |
+| CMV, TGV, TGQ, TQI and MAD (Electronic Arts) | Everything that FFmpeg knows of them | |
 | Flash Screen Video 1 and 2 | Everything that FFmpeg knows of them | In version 2, palettes of its own, a second picture, and data that continues any other block |
 | CamStudio | 16, 24 and 32 bits, both kinds of compression | |
 | TSCC (TechSmith Screen Capture Codec) | 8, 16, 24 and 32 bits | |
@@ -222,6 +223,11 @@ FLIC was compared with FFmpeg 6.1 on 20 files with about 1,900 frames, RoQ on fo
 1,110 frames, and id CIN on two files with 130 frames. All are the same. None of these files has
 more than 8 bits per pixel, so this was only compared on random videos, of which there were
 4,000 for FLIC and 3,000 for each of the others.
+
+The formats of Electronic Arts were compared with FFmpeg 6.1 on 16 files with about 4,600
+frames: six files with TGV, five with MAD, two each with TGQ and TQI, and one with CMV. All are
+the same, except for the last frame of files that end too early. So are 1,500 random videos for
+each of the five.
 
 ZMBV was compared with FFmpeg 6.1 on ten files with 15,778 frames, CamStudio on four files, of
 which 5,428 frames were looked at, and Flash Screen Video 1 on one file with 79 frames. All are
@@ -448,12 +454,13 @@ There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, 
 MagicYUV, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Canopus HQ, HQA and
 HQX, DXV, NotchLC, SpeedHQ, vMix Video, Media 100, Apple Intermediate Codec, Pixlet, Cinepak,
 VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ,
-id CIN, Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps,
-Dxtory and the old formats of Microsoft and QuickTime. How they work was learned from FFmpeg's
-source code, and all of their own tables have its values. The same is true of version 2 of FFV1,
-which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924,
-but it was written with FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T
-H.261, and for Flash Screen Video, which Adobe's specification of SWF files describes.
+id CIN, CMV, TGV, TGQ, TQI and MAD of Electronic Arts, Smacker, Bink, TrueMotion, CamStudio,
+TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and
+QuickTime. How they work was learned from FFmpeg's source code, and all of their own tables have
+its values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043 does
+not describe. APV has a public standard, RFC 9924, but it was written with FFmpeg's source code
+as the guide too. The same goes for H.261 and ITU-T H.261, and for Flash Screen Video, which
+Adobe's specification of SWF files describes.
 
 ## License
 
