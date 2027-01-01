@@ -49,7 +49,7 @@ fn widen(value: u16, bits: u32) -> i32 {
 }
 
 /// Red, green and blue of all pixels. Textures with transparency do not have the `is_simple` form.
-fn read_colors(block: &[u8; 8], is_simple: bool) -> [[i32; 3]; 16] {
+pub fn read_colors(block: &[u8; 8], is_simple: bool) -> [[i32; 3]; 16] {
     let [a, b, c, d, rest @ ..] = *block;
     let ends = [u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d])];
     let [first, second] = ends.map(|color| {

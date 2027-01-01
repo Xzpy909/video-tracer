@@ -39,6 +39,14 @@ pub(crate) fn usual_codes(is_chroma: bool) -> Result<Vec<(u32, u8, u16)>> {
     }
 }
 
+/// The same for the size of the first coefficient.
+pub(crate) fn usual_first_codes(is_chroma: bool) -> Result<Vec<(u32, u8, u16)>> {
+    match is_chroma {
+        true => tables::DC_CHROMA.list(),
+        false => tables::DC_LUMA.list(),
+    }
+}
+
 /// Where each image of a raw stream starts.
 pub(crate) fn packet_starts(stream: &[u8]) -> Vec<usize> {
     let mut starts = Vec::new();

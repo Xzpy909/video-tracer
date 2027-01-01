@@ -25,13 +25,13 @@ pub(crate) use mimic::Mimic;
 pub(crate) use nuppel::NuppelVideo;
 
 /// Reads bits, the least significant one of each byte first. Behind the end there are zeros.
-struct LowBits<'a> {
-    data: &'a [u8],
-    position: usize,
+pub(crate) struct LowBits<'a> {
+    pub data: &'a [u8],
+    pub position: usize,
 }
 
 impl<'a> LowBits<'a> {
-    fn new(data: &'a [u8]) -> LowBits<'a> {
+    pub fn new(data: &'a [u8]) -> LowBits<'a> {
         LowBits { data, position: 0 }
     }
 
@@ -47,13 +47,13 @@ impl<'a> LowBits<'a> {
     }
 
     #[inline(always)]
-    fn take(&mut self, count: u32) -> u32 {
+    pub fn take(&mut self, count: u32) -> u32 {
         let value = self.peek(count);
         self.position += count as usize;
         value
     }
 
-    fn check(&self) -> Result<()> {
+    pub fn check(&self) -> Result<()> {
         match self.position <= 8 * self.data.len() {
             true => Ok(()),
             false => Err(Error::UnexpectedEnd),
@@ -106,7 +106,7 @@ fn swap(data: &[u8]) -> Vec<u8> {
 }
 
 /// Gives out a picture.
-fn show(
+pub(crate) fn show(
     picture: Arc<Picture<u8>>,
     (width, height): (usize, usize),
     timestamp: Option<i64>,
@@ -121,7 +121,7 @@ fn show(
 }
 
 /// Decodes a picture that needs nothing else. The second result tells whether it is damaged.
-type Decode = fn(&[u8], (usize, usize)) -> Result<(Picture<u8>, Result<()>)>;
+pub(crate) type Decode = fn(&[u8], (usize, usize)) -> Result<(Picture<u8>, Result<()>)>;
 
 /// The formats where each picture is on its own.
 pub(crate) struct Decoder {
@@ -130,7 +130,7 @@ pub(crate) struct Decoder {
 }
 
 impl Decoder {
-    fn new(decode: Decode) -> Decoder {
+    pub fn new(decode: Decode) -> Decoder {
         Decoder { decode, size: None }
     }
 
