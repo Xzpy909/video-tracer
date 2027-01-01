@@ -92,6 +92,9 @@ impl Decoder {
     pub fn with_threads(codec: Codec, threads: usize) -> Decoder {
         let format: Box<dyn Format> = match codec {
             Codec::MicrosoftVideo1 => Box::new(old::Decoder::<MicrosoftVideo>::default()),
+            Codec::Flic => Box::<old::flic::Decoder>::default(),
+            Codec::IdCin => Box::<old::cin::Decoder>::default(),
+            Codec::Roq => Box::<old::roq::Decoder>::default(),
             Codec::MicrosoftRle => Box::new(old::Decoder::<MicrosoftRle>::default()),
             Codec::QuickTimeAnimation => Box::new(old::Decoder::<Animation>::default()),
             Codec::QuickTimeGraphics => Box::new(old::Decoder::<Graphics>::default()),

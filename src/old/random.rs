@@ -16,8 +16,9 @@ fn bytes(random: &mut Random, count: usize) -> Vec<u8> {
 fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
     let mut samples = Vec::new();
     let size = match kind {
+        "monob" => pixels / 8,
         "pal8" => pixels + 1024,
-        "rgb555" => 2 * pixels,
+        "rgb555" | "rgb565" => 2 * pixels,
         "argb" | "gbrap" => 4 * pixels,
         _ => 3 * pixels,
     };
@@ -29,6 +30,14 @@ fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
             "rgb24" => [1, 2, 0].into_iter().for_each(|first| part(first, 3)),
             "bgr24" => [1, 0, 2].into_iter().for_each(|first| part(first, 3)),
             "argb" => [2, 3, 1, 0].into_iter().for_each(|first| part(first, 4)),
+            "monob" => {
+                for _ in 0..3 {
+                    let bits = frame
+                        .iter()
+                        .flat_map(|byte| (0..8).rev().map(move |i| byte >> i));
+                    samples.extend(bits.map(|bit| 255 * (bit & 1)));
+                }
+            }
             "pal8" => {
                 let (numbers, palette) = frame.split_at(pixels);
                 for color in [1, 0, 2] {
@@ -41,6 +50,14 @@ fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
                     samples.extend(frame.as_chunks().0.iter().map(|&pixel| {
                         let value = u16::from_le_bytes(pixel) >> shift & 31;
                         (value << 3 | value >> 2) as u8
+                    }));
+                }
+            }
+            "rgb565" => {
+                for (shift, size) in [(5, 6), (0, 5), (11, 5)] {
+                    samples.extend(frame.as_chunks().0.iter().map(|&pixel| {
+                        let value = u16::from_le_bytes(pixel) >> shift & ((1 << size) - 1);
+                        (value << (8 - size) | value >> (2 * size - 8)) as u8
                     }));
                 }
             }
@@ -423,6 +440,348 @@ fn random_quickdraw_matches_ffmpeg() {
 }
 
 /// Files without a palette have one of those of a Macintosh.
+/// A chunk of a FLIC file or of a packet in it. The size counts all of it.
+fn chunk(kind: u16, data: &[u8]) -> Vec<u8> {
+    let size = (6 + data.len() as u32).to_le_bytes();
+    [&size, &kind.to_le_bytes()[..], data].concat()
+}
+
+/// Writes a row as runs of equal units and as units one after the other. `sign` is for the runs.
+fn write_runs(random: &mut Random, units: usize, unit: usize, sign: i8) -> Vec<u8> {
+    let mut data = Vec::new();
+    let mut left = units;
+    while left > 0 {
+        let count = 1 + random.below(left.min(40) as u32) as usize;
+        let is_run = random.one_in(2);
+        data.push(if is_run { sign } else { -sign }.wrapping_mul(count as i8) as u8);
+        data.extend(bytes(random, if is_run { unit } else { count * unit }));
+        left -= count;
+    }
+    data
+}
+
+/// The same with gaps, and returns how many parts there are. One unit is `skip` wide.
+fn write_parts(
+    random: &mut Random,
+    width: usize,
+    unit: usize,
+    (skip, sign): (usize, i8),
+) -> (u8, Vec<u8>) {
+    let (mut data, mut count, mut left) = (Vec::new(), 0, width);
+    while left >= skip && !random.one_in(4) {
+        let gap = random.below(left.min(20) as u32 + 1) as usize;
+        left -= gap;
+        let most = left / skip;
+        let size = if most == 0 {
+            0
+        } else {
+            1 + random.below(most.min(30) as u32) as usize
+        };
+        let is_run = size > 0 && random.one_in(2);
+        data.extend([
+            gap as u8,
+            if is_run { sign } else { -sign }.wrapping_mul(size as i8) as u8,
+        ]);
+        data.extend(bytes(random, if is_run { unit } else { size * unit }));
+        left -= size * skip;
+        count += 1;
+    }
+    (count, data)
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_flic_matches_ffmpeg() {
+    fn write(random: &mut Random, size: (usize, usize), bits: u16, number: u32) -> Vec<u8> {
+        let (width, height) = size;
+        let unit = usize::from(bits).div_ceil(8);
+        let stride = if bits == 1 {
+            width.div_ceil(8)
+        } else {
+            width * unit
+        };
+        let mut chunks = Vec::new();
+        for _ in 0..if bits == 8 {
+            random.below(3) + u32::from(number == 0)
+        } else {
+            0
+        } {
+            let mut data = (1 + random.below(3) as u16).to_le_bytes().to_vec();
+            for _ in 0..data[0] {
+                let count = random.below(80) as u8;
+                data.extend([random.below(90) as u8, count]);
+                data.extend(bytes(
+                    random,
+                    3 * if count == 0 { 256 } else { count.into() },
+                ));
+            }
+            chunks.push(chunk([4, 11][random.below(2) as usize], &data));
+        }
+        for part in 0..1 + random.below(3) {
+            let is_first = number == 0 && part == 0;
+            let choice = match random.below(if is_first { 3 } else { 7 }) {
+                // FFmpeg knows only two kinds of chunks with one bit.
+                choice @ 3.. if bits == 1 => 4 * (choice % 2),
+                choice => choice,
+            };
+            let (kind, mut data) = match choice {
+                0 if bits > 1 => {
+                    let row = width.next_multiple_of(if bits == 8 { 4 } else { 2 }) * unit;
+                    let kind = if bits > 8 && random.one_in(2) { 26 } else { 16 };
+                    (kind, bytes(random, row * height))
+                }
+                1 if bits > 8 => {
+                    let rows = (0..height)
+                        .flat_map(|_| [vec![0], write_runs(random, width, unit, 1)].concat());
+                    (25, rows.collect())
+                }
+                0..3 => {
+                    let rows = (0..height)
+                        .flat_map(|_| [vec![0], write_runs(random, stride, 1, 1)].concat());
+                    (15, rows.collect())
+                }
+                3 if bits > 1 => (13, Vec::new()),
+                4 if bits <= 8 => {
+                    let first = random.below(height as u32) as usize;
+                    let count = random.below((height - first) as u32 + 1) as usize;
+                    let mut data = [first as u16, count as u16].map(u16::to_le_bytes).concat();
+                    for _ in 0..count {
+                        let (count, parts) = write_parts(random, stride, 1, (1, -1));
+                        data.push(count);
+                        data.extend(parts);
+                    }
+                    (12, data)
+                }
+                // A small picture for a preview.
+                5 if bits == 8 => (18, bytes(random, 9)),
+                _ => {
+                    let (mut y, mut count, mut rows) = (0, 0u16, Vec::new());
+                    while y < height && !random.one_in(20) {
+                        if random.one_in(4) {
+                            let gap = 1 + random.below((height - y) as u32) as u16;
+                            y += usize::from(gap);
+                            rows.extend(gap.wrapping_neg().to_le_bytes());
+                            continue;
+                        }
+                        let (parts, data) = match bits {
+                            8 => write_parts(random, width, 2, (2, -1)),
+                            _ => write_parts(random, width, unit, (1, -1)),
+                        };
+                        rows.extend([parts, 0]);
+                        rows.extend(data);
+                        y += 1;
+                        count += 1;
+                    }
+                    (7, [count.to_le_bytes().to_vec(), rows].concat())
+                }
+            };
+            if data.len() % 2 == 1 {
+                data.push(0);
+            }
+            chunks.push(chunk(kind, &data));
+        }
+        let start = [&(chunks.len() as u16).to_le_bytes()[..], &[0; 8]].concat();
+        chunk(0xf1fa, &[start, chunks.concat()].concat())
+    }
+    for_each_seed("flic.avi", |seed, path| {
+        let mut random = Random::new(seed);
+        let random = &mut random;
+        let size = (4 + random.below(60) as usize, 4 + random.below(60) as usize);
+        let kinds = [
+            (1, 1, "monob"),
+            (8, 8, "pal8"),
+            (8, 0, "pal8"),
+            (15, 16, "rgb555"),
+            (16, 16, "rgb565"),
+            (24, 24, "bgr24"),
+        ];
+        let (bits, written_bits, kind) = kinds[random.below(6) as usize];
+        // Then the rows have no gaps at their ends.
+        let size = if bits == 1 {
+            (size.0.next_multiple_of(8), size.1)
+        } else {
+            size
+        };
+        let file_kind = if bits == 16 || random.one_in(3) {
+            0xaf44u16
+        } else {
+            0xaf12
+        };
+        let file_kind = if bits == 15 { 0xaf12 } else { file_kind };
+        let mut config = vec![0; 128];
+        config[4..6].copy_from_slice(&file_kind.to_le_bytes());
+        config[12] = written_bits;
+        let packets: Vec<_> = (0..1 + random.below(4))
+            .map(|number| write(random, size, bits, number))
+            .collect();
+        let file = avi_with_depth(*b"AFLC", 8, size, &config, &packets);
+        fs::write(path, &file).unwrap();
+        let expected = unpack(&ffmpeg(path, &[]), size.0 * size.1, kind);
+        (decode_avi(Codec::Flic, &file), expected)
+    });
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_cin_matches_ffmpeg() {
+    for_each_seed("cin", |seed, path| {
+        let mut random = Random::new(seed);
+        let random = &mut random;
+        let size = (4 + random.below(60) as usize, 4 + random.below(60) as usize);
+        let colors = [2, 20, 255][random.below(3) as usize];
+        let mut tables = vec![0; 1 << 16];
+        for table in tables.chunks_mut(256) {
+            for _ in 0..1 + random.below(colors) {
+                table[random.below(256) as usize] = random.below(256) as u8;
+            }
+        }
+        let palette = bytes(random, 768);
+        let number = |value: usize| (value as u32).to_le_bytes();
+        let mut file = [size.0, size.1, 0, 0, 0].map(number).concat();
+        file.extend(&tables);
+        let mut packets = Vec::new();
+        for index in 0..1 + random.below(3) {
+            // The longest codes have less than 20 bits.
+            let data = bytes(random, 3 * size.0 * size.1);
+            file.extend(number(usize::from(index == 0)));
+            if index == 0 {
+                file.extend(&palette);
+            }
+            file.extend([data.len() + 4, size.0 * size.1].map(number).concat());
+            file.extend(&data);
+            packets.push(data);
+        }
+        file.extend(number(2));
+        fs::write(path, &file).unwrap();
+        let expected = unpack(
+            &ffmpeg(path, &["-v", "fatal", "-f", "idcin"]),
+            size.0 * size.1,
+            "pal8",
+        );
+        let palette = palette.as_chunks().0.iter();
+        let palette = palette.flat_map(|&[red, green, blue]| [blue, green, red, 0]);
+        let config: Vec<u8> = tables.into_iter().chain(palette).collect();
+        // FFmpeg does not know this format in an AVI file, but other tests here need one.
+        let file = avi_with_depth(*b"CIN ", 8, size, &config, &packets);
+        fs::write(path, &file).unwrap();
+        (decode_avi(Codec::IdCin, &file), expected)
+    });
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_roq_matches_ffmpeg() {
+    /// Two bits for each block, and what comes after each eight of them.
+    #[derive(Default)]
+    struct Writer {
+        data: Vec<u8>,
+        ways: u16,
+        count: u32,
+        waiting: Vec<u8>,
+    }
+    impl Writer {
+        fn way(&mut self, way: u32) {
+            if self.count == 8 {
+                self.finish();
+            }
+            self.ways |= (way as u16) << (14 - 2 * self.count);
+            self.count += 1;
+        }
+
+        fn finish(&mut self) {
+            self.data.extend(self.ways.to_le_bytes());
+            self.data.append(&mut self.waiting);
+            (self.ways, self.count) = (0, 0);
+        }
+    }
+    fn chunk(kind: u16, extra: [u8; 2], data: &[u8]) -> Vec<u8> {
+        let size = (data.len() as u32).to_le_bytes();
+        [&kind.to_le_bytes()[..], &size, &extra, data].concat()
+    }
+    /// A vector that stays inside.
+    fn vector(
+        random: &mut Random,
+        place: [usize; 2],
+        size: [usize; 2],
+        own: usize,
+        mean: [i32; 2],
+    ) -> Option<u8> {
+        (0..20).find_map(|_| {
+            let parts = [random.below(16) as i32, random.below(16) as i32];
+            let is_inside = (0..2).all(|i| {
+                let at = place[i] as i32 + 8 - parts[i] - mean[i];
+                at >= 0 && at as usize + own <= size[i]
+            });
+            is_inside.then_some((parts[0] << 4 | parts[1]) as u8)
+        })
+    }
+    for_each_seed("roq", |seed, path| {
+        let mut random = Random::new(seed);
+        let random = &mut random;
+        let size = [0; 2].map(|_| 16 * (1 + random.below(5)) as usize);
+        let mut packets = Vec::new();
+        for number in 0..1 + random.below(5) {
+            let mut packet = Vec::new();
+            if number == 0 || random.one_in(2) {
+                let counts = match number {
+                    0 => [0, 0],
+                    _ => [random.below(256) as u8, 1 + random.below(255) as u8],
+                };
+                let count = |count: u8| if count == 0 { 256 } else { usize::from(count) };
+                let large = if number > 0 && counts[0] == 0 {
+                    0
+                } else {
+                    4 * count(counts[0])
+                };
+                let data = bytes(random, 6 * count(counts[1]) + large);
+                packet = chunk(0x1002, counts, &data);
+            }
+            let mean = [0; 2].map(|_| random.signed(9));
+            let mut writer = Writer::default();
+            for index in 0..size[0] * size[1] / 64 {
+                let (group, part) = (index / 4, index % 4);
+                let x = group % (size[0] / 16) * 16 + part % 2 * 8;
+                let y = group / (size[0] / 16) * 16 + part / 2 * 8;
+                let mut parts = vec![(x, y, 8)];
+                while let Some((x, y, own)) = parts.pop() {
+                    let way = if number == 0 {
+                        2 + random.below(2)
+                    } else {
+                        random.below(4)
+                    };
+                    let vector = vector(random, [x, y], size, own, mean);
+                    let way = if way == 1 && vector.is_none() { 2 } else { way };
+                    writer.way(way);
+                    match way {
+                        0 => {}
+                        1 => writer.waiting.extend(vector),
+                        3 if own == 8 => {
+                            let places = [(4, 4), (0, 4), (4, 0), (0, 0)];
+                            parts.extend(places.map(|place| (x + place.0, y + place.1, 4)));
+                        }
+                        3 => writer.waiting.extend(bytes(random, 4)),
+                        _ => writer.waiting.push(random.below(256) as u8),
+                    }
+                }
+            }
+            writer.finish();
+            let extra = [mean[1] as u8, mean[0] as u8];
+            packet.extend(chunk(0x1011, extra, &writer.data));
+            packets.push(packet);
+        }
+        let mut file = [&[0x84, 0x10, 255, 255, 255, 255, 30, 0][..]].concat();
+        let sizes = [size[0] as u16, size[1] as u16, 8, 4].map(u16::to_le_bytes);
+        file.extend(chunk(0x1001, [0; 2], &sizes.concat()));
+        file.extend(packets.concat());
+        fs::write(path, &file).unwrap();
+        let expected = ffmpeg(path, &[]);
+        // FFmpeg does not know this format in an AVI file, but other tests here need one.
+        let file = avi_with_depth(*b"RoQV", 24, (size[0], size[1]), &[], &packets);
+        fs::write(path, &file).unwrap();
+        (decode_avi(Codec::Roq, &file), expected)
+    });
+}
+
 #[test]
 fn macintosh_palettes() {
     let color = |bits, is_gray, number: usize| super::macintosh_palette(bits, is_gray)[number];

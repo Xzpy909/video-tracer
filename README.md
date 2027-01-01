@@ -33,6 +33,9 @@ code for them. There are no encoders.
 | VP6 | VP6.0 to VP6.2 from AVI, NSV and Flash files and from games, both ways to store coefficients, transparency in Flash videos, interlaced video | |
 | VP7 | Both profiles, pictures that get lighter or darker, the golden picture, both filters | Macroblocks with special features, which FFmpeg ignores; pictures that are shown larger than they are |
 | Microsoft Video 1 and Microsoft RLE | Palettes, 15 bits, and for RLE also 24 bits | RLE with 1, 16 or 32 bits |
+| FLIC (FLI, FLC and FLX) | 1, 8, 15, 16 and 24 bits, from its own files, two games, AVI and MOV files | Small pictures for previews |
+| id RoQ | Everything that FFmpeg knows of it | Pictures that are stored as JPEG |
+| id CIN | Everything that is known of it | |
 | QuickTime Animation (RLE), Graphics (SMC), Apple Video (RPZA) and Planar RGB (8BPS) | All numbers of colors, with palettes or shades of gray, transparency | |
 | QuickDraw in QuickTime | PICT of version 2 with one packed image in each frame: 4 to 256 colors, 15, 24 and 32 bits | Version 1, anything that is drawn and not an image |
 | RealVideo 1 and 2 | Both versions, with B frames and pictures of several sizes in version 2 | Two pictures in one in version 1, which FFmpeg cannot decode either; prediction from a picture of another size |
@@ -183,6 +186,11 @@ VP5 was compared with FFmpeg 8.0 on eight files, with up to 700 packets from eac
 same, and one of them is interlaced. The other one is damaged, and both report the same 31
 packets, but they fill the gaps in another way. About 4,000 random videos are the same too.
 
+FLIC was compared with FFmpeg 6.1 on 20 files with about 1,900 frames, RoQ on four files with
+1,110 frames, and id CIN on two files with 130 frames. All are the same. None of these files has
+more than 8 bits per pixel, so this was only compared on random videos, of which there were
+4,000 for FLIC and 3,000 for each of the others.
+
 H.261 was compared with FFmpeg 6.1 on six files with about 2,500 pictures. All are the same,
 except the last one of files that were cut off. In a seventh file, some pictures are spread over
 several packets. Neither decodes those, but FFmpeg then shows random samples for what is
@@ -326,11 +334,11 @@ the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
 MagicYUV, Lagarith, CineForm HD, Cinepak, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to 5,
-RealVideo 1 to 4 and the old formats of Microsoft and QuickTime. How they work was learned from
-FFmpeg's source code, and all of their own tables have its values. The same is true of version 2
-of FFV1, which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC
-9924, but it was written with FFmpeg's source code as the guide too. The same goes for H.261 and
-ITU-T H.261.
+RealVideo 1 to 4, FLIC, id RoQ, id CIN and the old formats of Microsoft and QuickTime. How they
+work was learned from FFmpeg's source code, and all of their own tables have its values. The
+same is true of version 2 of FFV1, which was an experiment that RFC 9043 does not describe. APV
+has a public standard, RFC 9924, but it was written with FFmpeg's source code as the guide too.
+The same goes for H.261 and ITU-T H.261.
 
 ## License
 

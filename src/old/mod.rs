@@ -1,8 +1,10 @@
-//! What the simple formats of the 1990s have in common. They do not split colors into luma and
-//! chroma, and most of them only store what is different from the last picture.
+//! What the simple formats of the 1990s have in common. All but RoQ do not split colors into luma
+//! and chroma, and most of them only store what is different from the last picture.
 
 pub(crate) mod animation;
 pub(crate) mod apple_video;
+pub(crate) mod cin;
+pub(crate) mod flic;
 pub(crate) mod graphics;
 pub(crate) mod microsoft_rle;
 pub(crate) mod microsoft_video;
@@ -10,6 +12,7 @@ pub(crate) mod planar;
 pub(crate) mod quickdraw;
 #[cfg(test)]
 mod random;
+pub(crate) mod roq;
 
 use std::sync::Arc;
 
@@ -50,6 +53,11 @@ impl<'a> Bytes<'a> {
     fn word(&mut self) -> Result<u16> {
         Ok(u16::from_be_bytes(self.array()?))
     }
+
+    /// The same with the least significant byte first, as in games for PCs.
+    fn small_word(&mut self) -> Result<u16> {
+        Ok(u16::from_le_bytes(self.array()?))
+    }
 }
 
 /// What the pixels of a [`Canvas`] are.
@@ -59,6 +67,8 @@ pub(crate) enum Pixels {
     Numbers,
     /// Five bits each for red, green and blue. The bit above these has no meaning.
     Bits15,
+    /// Five bits for red, six for green and five for blue.
+    Bits16,
     /// A byte each for red, green and blue.
     Rgb,
     /// The same, and above these a byte that tells how opaque the pixel is.
@@ -116,6 +126,11 @@ impl Canvas {
                 let value = pixel >> [5, 0, 10, 0][index] & 31;
                 (value << 3 | value >> 2) as u8
             };
+            let six_bits = |pixel: u32| match index {
+                0 => (pixel >> 3 & 0xfc | pixel >> 9 & 3) as u8,
+                1 => five_bits(pixel),
+                _ => five_bits(pixel >> 1),
+            };
             let number = |pixel: u32| palette[pixel as usize & 255][[1, 2, 0, 0][index]];
             let rows = plane.samples.chunks_exact_mut(width);
             for (samples, pixels) in rows.zip(self.pixels.chunks_exact(self.width)) {
@@ -123,6 +138,7 @@ impl Canvas {
                 match kind {
                     Pixels::Numbers => pairs.for_each(|(sample, &pixel)| *sample = number(pixel)),
                     Pixels::Bits15 => pairs.for_each(|(sample, &pixel)| *sample = five_bits(pixel)),
+                    Pixels::Bits16 => pairs.for_each(|(sample, &pixel)| *sample = six_bits(pixel)),
                     _ => pairs.for_each(|(sample, &pixel)| *sample = (pixel >> shift) as u8),
                 }
             }
