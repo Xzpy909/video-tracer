@@ -85,6 +85,8 @@ code for them. There are no encoders.
 | Digital Pictures SGA (Sega CD) | Everything that FFmpeg knows: eight kinds of data, maps of tiles | |
 | MM, AVS, VB, VID, BFI, JV, DFA, CIN (Delphine), BMV, DXA, GDV, PAF, YOP, RL2, IMX and SEQ, each in a few games | Everything that FFmpeg knows | |
 | Argonaut Games (BRP) | Everything that FFmpeg knows, with a palette and with 24 bits | One step of pictures with a palette that FFmpeg does not know either |
+| IFF ANIM, ILBM, PBM, ACBM, DEEP, RGB8 and RGBN (Amiga) | Everything that FFmpeg knows: the kinds of differences 3, 5, 7, 8, J, d, e and l, "hold and modify", masks | Interlaced differences of the kinds d and e |
+| CDXL, TMV, CD Graphics, CDToons, Kega Game Video, SGI RLE, SGI Motion Video Compressor 1 and 2 | Everything that FFmpeg knows | |
 | Dxtory | Everything that FFmpeg knows | Sizes that do not fit the chroma |
 | Bink 1 | Everything that FFmpeg knows: versions b, f, g, h, i and k, transparency | Sound, Bink 2, and version b with transparency |
 | Smacker | Everything that FFmpeg knows of versions 2 and 4 | Sound, and rows that a player doubles |
@@ -411,6 +413,18 @@ out: it takes any skip in the chunk `DDS1` of DFA for an error, which drops 46 f
 file; it puts all pixels of BMV one place too far to the left if the data goes from the end to
 the start; and when GDV changes to half of the columns, it leaves gaps between the rows.
 
+The formats of home computers, karaoke discs and SGI workstations were compared with FFmpeg on
+all frames of 71 real files, about 114,000 in total, most of them from CD Graphics. No real
+files were found for CDToons. At least 2,000 random videos of each format are the same too.
+Three mistakes in FFmpeg make a difference in real files. In animations of kind 8 with 16 bits,
+it leaves out the last commands if they are in the last four bytes; it takes some differences
+of kind l for a brush and then changes the wrong picture; and when Kega Game Video copies from
+the end of the last picture and goes on at its start, it stops and shows the rest of an older
+picture. With the first two corrected, all frames are the same; the last one changes 18 frames
+of one file. The random tests leave out these and four smaller ones: CD Graphics that scroll in
+both directions at once or not at all, new pixels in DEEP that go on in the next row, and new
+colors in an animation with half bright ones.
+
 The formats of old television cards and webcams were compared with FFmpeg on all frames of one
 to three real files each: ASUS V1 and V2, ATI VCR1, Aura 1 and 2, ProSumer, AccuPak, Creative
 YUV, VideoXL, WNV1, Mimic and NuppelVideo, about 3,500 frames in all. They are the same. No real
@@ -573,10 +587,11 @@ Screen Capture, Screen Recorder Gold, Screenpresso, VMware, WinCAM, Go2Meeting, 
 ScreenPressor, TDSC, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson
 Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, CMV, TGV, TGQ, TQI
 and MAD of Electronic Arts, Interplay MVE and C93, LucasArts SMUSH, 4X Movie, Westwood VQA,
-Xan, Sierra VMD, HNM 4, American Laser Games MM, Argonaut Games, AVS of a game, Beam
-Software VB, Bethesda VID, BFI, JV, DFA, Delphine CIN, BMV, DXA, Gremlin GDV, Amazing Studio
-PAF, Psygnosis YOP, RL2, Simbiosis IMX, Tiertex SEQ, Smacker, Bink, TrueMotion, CamStudio,
-TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and
+Xan, Sierra VMD, HNM 4, American Laser Games MM, Argonaut Games, AVS of a game, Beam Software
+VB, Bethesda VID, BFI, JV, DFA, Delphine CIN, BMV, DXA, Gremlin GDV, Amazing Studio PAF,
+Psygnosis YOP, RL2, Simbiosis IMX, Tiertex SEQ, CDXL, IFF ANIM, TMV, CD Graphics, CDToons, Kega
+Game Video, SGI RLE, SGI Motion Video Compressor, Smacker, Bink, TrueMotion, CamStudio, TSCC,
+TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and
 QuickTime. How they work was learned from FFmpeg's source code, and all of their own tables
 have its values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043
 does not describe. APV has a public standard, RFC 9924, but it was written with FFmpeg's source

@@ -174,6 +174,28 @@ pub enum Codec {
     /// SEQ by Tiertex. In a packet, a byte comes first: 1 if there is a palette, 2 more if there is
     /// a picture.
     TiertexSeq,
+    /// CDXL of Commodore, for the Amiga and CDTV. A packet starts with the header of the picture.
+    CommodoreCdxl,
+    /// Animations of the Amiga (IFF ANIM), and its pictures: ILBM, PBM, ACBM, DEEP, RGB8 and RGBN.
+    /// A packet is what one `FORM` has, from its type on.
+    AmigaIff,
+    /// TMV, which plays text with colors on the first PCs.
+    Tmv,
+    /// CD Graphics, the pictures on karaoke discs. A packet is one of their 24 bytes. Only some
+    /// have something to show.
+    CdGraphics,
+    /// CDToons.
+    CdToons,
+    /// Kega Game Video, with which an emulator records games.
+    KegaGameVideo,
+    /// SGI RLE with 8 bits per pixel, in files `.mv` and QuickTime.
+    SgiRle,
+    /// SGI Motion Video Compressor 1, with 16 bits per color.
+    SgiMvc1,
+    /// SGI Motion Video Compressor 2, with up to 128 colors per picture. If the rows go from the
+    /// bottom to the top, the nine bytes `BottomUp\0` go to
+    /// [`configure`](crate::Decoder::configure).
+    SgiMvc2,
     /// MxPEG of cameras by Mobotix, JPEG images where only a part is new. A packet can have sound
     /// too, and nothing is shown until all parts of the picture were there.
     MxPeg,
@@ -526,6 +548,9 @@ impl Codec {
             b"E130" => Codec::Escape130,
             b"ULTI" => Codec::UltiMotion,
             b"KMVC" => Codec::Kmvc,
+            b"KGV1" => Codec::KegaGameVideo,
+            b"RLE1" => Codec::SgiRle,
+            b"QKBK" => Codec::CdToons,
             b"LEAD" => Codec::Lead,
             b"MVDV" => Codec::MidiVid,
             b"QPEG" | b"Q1.0" | b"Q1.1" => Codec::Qpeg,
@@ -711,6 +736,15 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Rl2
         | Codec::SimbiosisImx
         | Codec::TiertexSeq
+        | Codec::CommodoreCdxl
+        | Codec::AmigaIff
+        | Codec::Tmv
+        | Codec::CdGraphics
+        | Codec::CdToons
+        | Codec::KegaGameVideo
+        | Codec::SgiRle
+        | Codec::SgiMvc1
+        | Codec::SgiMvc2
         | Codec::AsusV1
         | Codec::AsusV2
         | Codec::AtiVcr1

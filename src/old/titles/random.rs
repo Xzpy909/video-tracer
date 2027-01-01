@@ -53,12 +53,16 @@ pub(super) fn compare(codec: Codec, name: &str, write: fn(&mut Random) -> Video)
 }
 
 /// Sides up to `most` that are a multiple of `multiple`.
-pub(super) fn any_size(random: &mut Random, multiple: usize, most: usize) -> (usize, usize) {
+pub(in crate::old) fn any_size(
+    random: &mut Random,
+    multiple: usize,
+    most: usize,
+) -> (usize, usize) {
     let mut side = || multiple * (1 + random.below((most / multiple) as u32) as usize);
     (side(), side())
 }
 
-pub(super) fn packets(
+pub(in crate::old) fn packets(
     random: &mut Random,
     mut write: impl FnMut(&mut Random, usize) -> Vec<u8>,
 ) -> Vec<Vec<u8>> {
@@ -67,7 +71,7 @@ pub(super) fn packets(
 }
 
 /// A number below `end`, mostly a small one.
-pub(super) fn below(random: &mut Random, end: usize) -> usize {
+pub(in crate::old) fn below(random: &mut Random, end: usize) -> usize {
     let end = if random.one_in(3) { end } else { end.min(12) };
     random.below(end as u32) as usize
 }

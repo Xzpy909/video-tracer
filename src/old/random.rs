@@ -19,8 +19,9 @@ pub(crate) fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
     let size = match kind {
         "monob" => pixels / 8,
         "pal8" => pixels + 1024,
-        "rgb555" | "rgb565" | "yuyv422" => 2 * pixels,
-        "argb" | "bgra" | "gbrap" | "bgr0" | "rgb0 with 5 bits" => 4 * pixels,
+        "gray" | "bgr8" => pixels,
+        "rgb555" | "rgb565" | "rgb444" | "yuyv422" => 2 * pixels,
+        "argb" | "bgra" | "gbrap" | "bgr0" | "rgb0" | "rgb0 with 5 bits" => 4 * pixels,
         _ => 3 * pixels,
     };
     for frame in packed.chunks_exact(size) {
@@ -33,6 +34,25 @@ pub(crate) fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
                 .for_each(|(first, step)| part(first, step)),
             "rgb24" => [1, 2, 0].into_iter().for_each(|first| part(first, 3)),
             "bgr24" => [1, 0, 2].into_iter().for_each(|first| part(first, 3)),
+            "gray" => (0..3).for_each(|_| samples.extend(frame)),
+            "bgr8" => {
+                let three = |value: u8| value << 5 | value << 2 | value >> 1;
+                samples.extend(frame.iter().map(|pixel| three(pixel >> 3 & 7)));
+                samples.extend(frame.iter().map(|pixel| (pixel >> 6) * 85));
+                samples.extend(frame.iter().map(|pixel| three(pixel & 7)));
+            }
+            "rgb444" => {
+                for shift in [4, 0, 8] {
+                    samples.extend(
+                        frame
+                            .as_chunks()
+                            .0
+                            .iter()
+                            .map(|&pixel| (u16::from_le_bytes(pixel) >> shift & 15) as u8 * 17),
+                    );
+                }
+            }
+            "rgb0" => [1, 2, 0].into_iter().for_each(|first| part(first, 4)),
             "bgr0" => [1, 0, 2].into_iter().for_each(|first| part(first, 4)),
             // FFmpeg leaves the lowest bits at 0.
             "rgb0 with 5 bits" => {
