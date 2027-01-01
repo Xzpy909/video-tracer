@@ -8,11 +8,12 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::CineForm`), Canopus HQ and HQA (`Codec::CanopusHq`), Canopus HQX
   (`Codec::CanopusHqx`), Hap (`Codec::Hap`), DXV (`Codec::Dxv`), NotchLC (`Codec::NotchLc`),
   NewTek SpeedHQ (`Codec::SpeedHq`), vMix Video (`Codec::Vmix`), Media 100 (`Codec::Media100`),
-  JPEG-LS (`Codec::JpegLs`), Motion JPEG B (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV
-  (`Codec::Amv`), Sigmatel Motion Video (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), ASUS V1
-  and V2 (`Codec::AsusV1`, `Codec::AsusV2`), ATI VCR1 (`Codec::AtiVcr1`), Auravision Aura 1 and
-  2 (`Codec::Aura1`, `Codec::Aura2`), Brooktree ProSumer (`Codec::ProSumer`), Cirrus Logic
-  AccuPak (`Codec::AccuPak`), CPiA (`Codec::Cpia`), Creative YUV (`Codec::CreativeYuv`), Mimic
+  JPEG-LS (`Codec::JpegLs`), JPEG 2000 with HTJ2K (`Codec::Jpeg2000`), Motion JPEG B
+  (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV (`Codec::Amv`), Sigmatel Motion Video
+  (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), ASUS V1 and V2 (`Codec::AsusV1`,
+  `Codec::AsusV2`), ATI VCR1 (`Codec::AtiVcr1`), Auravision Aura 1 and 2 (`Codec::Aura1`,
+  `Codec::Aura2`), Brooktree ProSumer (`Codec::ProSumer`), Cirrus Logic AccuPak
+  (`Codec::AccuPak`), CPiA (`Codec::Cpia`), Creative YUV (`Codec::CreativeYuv`), Mimic
   (`Codec::Mimic`), Miro VideoXL (`Codec::VideoXl`), NuppelVideo (`Codec::NuppelVideo`), Winnov
   WNV1 (`Codec::Winnov`), Autodesk RLE (`Codec::AutodeskRle`), ARBC (`Codec::Arbc`), ClearVideo
   (`Codec::ClearVideo`), Deluxe Paint ANM (`Codec::DeluxePaint`), Escape 124 and 130

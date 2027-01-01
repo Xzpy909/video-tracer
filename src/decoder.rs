@@ -19,6 +19,7 @@ use crate::huffyuv;
 use crate::indeo2;
 use crate::indeo3;
 use crate::indeo5;
+use crate::jpeg2000;
 use crate::jpegls;
 use crate::lagarith;
 use crate::live;
@@ -227,6 +228,7 @@ impl Decoder {
             Codec::VMware => Box::<old::screen::Decoder<old::screen::VMware>>::default(),
             Codec::WinCam => Box::<old::screen::Decoder<old::screen::WinCam>>::default(),
             Codec::JpegLs => Box::new(jpegls::Decoder),
+            Codec::Jpeg2000 => Box::new(jpeg2000::Decoder::new(threads)),
             Codec::MotionJpegB => Box::new(mjpeg::format_b::Decoder::new()),
             Codec::SigmatelJpeg => Box::new(mjpeg::stacked::Decoder::new()),
             Codec::Sp5x => Box::new(mjpeg::bare::Decoder::new(false)),

@@ -90,6 +90,11 @@ pub enum Codec {
     MotionJpeg,
     /// JPEG-LS (ITU-T T.87), which keeps every sample as it was, or nearly so.
     JpegLs,
+    /// JPEG 2000 (ITU-T T.800), which cinemas and archives use, and HTJ2K (ITU-T T.814), which is
+    /// faster. Every frame is an image. The box `jp2h` of MOV files goes to
+    /// [`configure`](crate::Decoder::configure), if there is one. A packet with an image for each
+    /// field gives two frames, and only the first has the timestamp.
+    Jpeg2000,
     /// Motion JPEG format B of QuickTime, which has no markers.
     MotionJpegB,
     /// Motion JPEG of small media players, with several pictures in an image. Files `.smv` say how
@@ -434,6 +439,7 @@ impl Codec {
                 Codec::MotionJpeg
             }
             b"MJLS" => Codec::JpegLs,
+            b"MJP2" | b"MJ2C" | b"LJ2C" | b"LJ2K" | b"IPJ2" | b"AVJ2" => Codec::Jpeg2000,
             b"ASV1" => Codec::AsusV1,
             b"ASV2" => Codec::AsusV2,
             b"VCR1" => Codec::AtiVcr1,
@@ -608,6 +614,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Media100
         | Codec::MotionJpegB
         | Codec::JpegLs
+        | Codec::Jpeg2000
         | Codec::SigmatelJpeg
         | Codec::Sp5x
         | Codec::Amv
