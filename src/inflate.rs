@@ -84,6 +84,15 @@ impl<'a> Bits<'a> {
         Ok(ones)
     }
 
+    /// Returns the next bits, up to 16, without taking them. Behind the end there are zeros.
+    #[inline(always)]
+    pub fn peek(&mut self, count: u32) -> usize {
+        if self.count < count {
+            self.fill();
+        }
+        self.buffer as usize & ((1 << count) - 1)
+    }
+
     /// How many bits are left.
     pub fn left(&self) -> usize {
         self.count as usize + 8 * self.data.len()

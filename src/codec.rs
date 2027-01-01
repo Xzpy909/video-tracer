@@ -1,9 +1,9 @@
 //! The formats, and what containers call them.
 
 use crate::{
-    apv, cineform, cinepak, dnxhd, dv, ffv1, h261, h263, huffyuv, indeo2, indeo3, indeo5, lagarith,
-    magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3, theora, truemotion, utvideo,
-    vc1, vp6, vp7,
+    apv, bink, cineform, cinepak, dnxhd, dv, ffv1, h261, h263, huffyuv, indeo2, indeo3, indeo5,
+    lagarith, magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3, theora, truemotion,
+    utvideo, vc1, vp6, vp7,
 };
 
 /// A video format.
@@ -133,6 +133,8 @@ pub enum Codec {
     /// RoQ, the videos of several games. A packet is a chunk with a picture, and the
     /// chunk with the lists before it if there is one.
     Roq,
+    /// Bink 1 (`BIKb`, `BIKf` to `BIKi`, `BIKk`), the videos of very many games.
+    Bink,
     /// TrueMotion 1 (`DUCK`), the videos of several games.
     TrueMotion1,
     /// TrueMotion 2 (`TM20`).
@@ -232,6 +234,7 @@ impl Codec {
             | b"M2RA" | b"M4RG" | b"M4RA" => Codec::MagicYuv,
             b"LAGS" => Codec::Lagarith,
             b"CVID" => Codec::Cinepak,
+            b"BIKB" | b"BIKF" | b"BIKG" | b"BIKH" | b"BIKI" | b"BIKK" => Codec::Bink,
             b"DUCK" | b"PVEZ" => Codec::TrueMotion1,
             b"TM20" => Codec::TrueMotion2,
             b"TR20" => Codec::TrueMotion2RealTime,
@@ -317,6 +320,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Lagarith => lagarith::packet_starts(stream),
         Codec::CineForm => cineform::packet_starts(stream),
         Codec::Cinepak => cinepak::packet_starts(stream),
+        Codec::Bink => bink::packet_starts(stream),
         Codec::TrueMotion1 | Codec::TrueMotion2 | Codec::TrueMotion2RealTime => {
             truemotion::packet_starts(stream)
         }

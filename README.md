@@ -42,6 +42,7 @@ code for them. There are no encoders.
 | ZMBV (Zip Motion Blocks Video, from DOSBox) | 8, 15, 16, 24 and 32 bits, packed or not | 1, 2 and 4 bits, which no file is known to have |
 | Fraps | Versions 0 to 5 | |
 | Dxtory | Everything that FFmpeg knows | Sizes that do not fit the chroma |
+| Bink 1 | Everything that FFmpeg knows: versions b, f, g, h, i and k, transparency | Sound, Bink 2, and version b with transparency |
 | Smacker | Everything that FFmpeg knows of versions 2 and 4 | Sound, and rows that a player doubles |
 | TrueMotion 1, 2 and 2 Real Time | Everything that FFmpeg knows of them, with 16 and 24 bits in version 1 | Small pictures inside a larger one in version 1 |
 | QuickTime Animation (RLE), Graphics (SMC), Apple Video (RPZA) and Planar RGB (8BPS) | All numbers of colors, with palettes or shades of gray, transparency | |
@@ -216,6 +217,13 @@ Smacker was compared with FFmpeg 6.1 on seven files with 1,170 frames. All are t
 are version 2, so version 4 was only compared on random videos. Of both versions there were
 5,000.
 
+Bink was compared with FFmpeg 8.0 on 18 files. Eight of them have version b, one has version f
+and nine have version i. 2,199 of 2,279 frames are the same. The others are in three files with
+version b, where FFmpeg forgets the columns that fill up the last block, although later blocks
+are copied from there. With that corrected in FFmpeg, these frames are the same too. The last
+packets of two files were cut off. About 5,000 random videos are the same. They leave out sizes
+where FFmpeg forgets columns or rows, which also happens in version k.
+
 TrueMotion 1 was compared with FFmpeg 8.0 on eight files and TrueMotion 2 on five files. Of
 7,075 frames, 26 are different. All of these are in one file with TrueMotion 1 and 24 bits,
 which has packets that only say that nothing changes. FFmpeg then loses the picture, and this
@@ -366,12 +374,12 @@ the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
 MagicYUV, Lagarith, CineForm HD, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to
-5, RealVideo 1 to 4, FLIC, id RoQ, id CIN, Smacker, TrueMotion, CamStudio, ZMBV, Fraps, Dxtory
-and the old formats of Microsoft and QuickTime. How they work was learned from FFmpeg's source
-code, and all of their own tables have its values. The same is true of version 2 of FFV1, which
-was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924, but it
-was written with FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T H.261,
-and for Flash Screen Video, which Adobe's specification of SWF files describes.
+5, RealVideo 1 to 4, FLIC, id RoQ, id CIN, Smacker, Bink, TrueMotion, CamStudio, ZMBV, Fraps,
+Dxtory and the old formats of Microsoft and QuickTime. How they work was learned from FFmpeg's
+source code, and all of their own tables have its values. The same is true of version 2 of FFV1,
+which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924,
+but it was written with FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T
+H.261, and for Flash Screen Video, which Adobe's specification of SWF files describes.
 
 ## License
 

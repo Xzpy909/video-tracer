@@ -943,6 +943,13 @@ impl SmallBits {
             self.count += 1;
         }
     }
+
+    /// Goes to the next number with this many bits.
+    pub fn align(&mut self, size: usize) {
+        while !self.count.is_multiple_of(size) {
+            self.put(0, 1);
+        }
+    }
 }
 
 #[test]

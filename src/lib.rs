@@ -30,6 +30,7 @@
 //! ```
 
 mod apv;
+mod bink;
 mod bits;
 mod cineform;
 mod cinepak;
