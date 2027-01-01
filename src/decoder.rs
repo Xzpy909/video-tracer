@@ -4,6 +4,7 @@ use crate::apple;
 use crate::apv;
 use crate::avs;
 use crate::avs2;
+use crate::avs3;
 use crate::bink;
 use crate::canopus;
 use crate::capture;
@@ -287,6 +288,7 @@ impl Decoder {
             Codec::MxPeg => Box::new(mjpeg::mxpeg::Decoder::new()),
             Codec::Avs1 => Box::new(avs::Decoder::new()),
             Codec::Avs2 => Box::new(avs2::Decoder::new(threads)),
+            Codec::Avs3 => Box::new(avs3::Decoder::new(threads)),
             Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
             Codec::Mpeg4 => Box::new(mpeg4::Decoder::new(threads)),
             Codec::MsMpeg4V1 => Box::new(msmpeg4::Decoder::new(Version::V1)),

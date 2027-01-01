@@ -82,14 +82,52 @@ impl Around {
         Around(around)
     }
 
+    /// Collects as many samples as there are above the block and to its left. Those after them
+    /// are the same as the last one.
+    pub fn collect<S: Sample>(
+        samples: &[S],
+        stride: usize,
+        start: usize,
+        (above, beside): (usize, usize),
+        has_corner: bool,
+        middle: i32,
+    ) -> Around {
+        let mut around = [middle; 2 * CORNER];
+        let word = |at: usize| i32::from(samples[at].to_word());
+        if above > 0 {
+            for (x, value) in around[CORNER + 1..][..above].iter_mut().enumerate() {
+                *value = word(start - stride + x);
+            }
+            let last = around[CORNER + above];
+            around[CORNER + above..].fill(last);
+        }
+        if beside > 0 {
+            for y in 0..beside {
+                around[CORNER - 1 - y] = word(start + y * stride - 1);
+            }
+            let last = around[CORNER - beside];
+            around[..CORNER - beside].fill(last);
+        }
+        around[CORNER] = if has_corner {
+            word(start - stride - 1)
+        } else if above > 0 {
+            around[CORNER + 1]
+        } else if beside > 0 {
+            around[CORNER - 1]
+        } else {
+            middle
+        };
+        Around(around)
+    }
+
     /// A sample above the block, where 0 is the corner.
     #[inline(always)]
-    fn top(&self, x: usize) -> i32 {
+    pub fn top(&self, x: usize) -> i32 {
         self.0[CORNER + x]
     }
 
     #[inline(always)]
-    fn left(&self, y: usize) -> i32 {
+    pub fn left(&self, y: usize) -> i32 {
         self.0[CORNER - y]
     }
 }
@@ -184,7 +222,7 @@ fn mix([a, b, c, d]: [i32; 4], part: i32) -> i32 {
 pub fn predict<S: Sample>(
     target: &mut [S],
     stride: usize,
-    (width, height): (usize, usize),
+    size: (usize, usize),
     mode: u8,
     around: &Around,
     has: Neighbours,
@@ -192,6 +230,21 @@ pub fn predict<S: Sample>(
 ) {
     let limit = (1 << bits) - 1;
     let sample = |value: i32| S::from_word(value.clamp(0, limit) as u16);
+    predict_values(target, stride, size, mode, around, has, bits, sample);
+}
+
+/// The same with another way to store the values. They can be too large or too small.
+#[expect(clippy::too_many_arguments, reason = "most are only passed on")]
+pub fn predict_values<T: Copy>(
+    target: &mut [T],
+    stride: usize,
+    (width, height): (usize, usize),
+    mode: u8,
+    around: &Around,
+    has: Neighbours,
+    bits: u32,
+    sample: impl Fn(i32) -> T,
+) {
     let rows = target.chunks_mut(stride).take(height);
     match mode {
         DC => {
@@ -239,7 +292,11 @@ pub fn predict<S: Sample>(
             let (a, b) = (around.top(width), around.left(height));
             let corner = match w.min(h) {
                 _ if w == h => (a + b + 1) >> 1,
-                shift => (((a << w) + (b << h)) * 13 + (1 << (shift + 5))) >> (shift + 6),
+                shift => {
+                    // AVS2 only has blocks that are up to 4 times as long.
+                    let factor = [0, 21, 13, 7, 4, 2][w.abs_diff(h) as usize];
+                    (((a << w) + (b << h)) * factor + (1 << (shift + 5))) >> (shift + 6)
+                }
             };
             let twist = 2 * corner - a - b;
             let half = 1 << (w + h);

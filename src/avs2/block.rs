@@ -2,8 +2,10 @@
 //! picture.
 
 use super::arithmetic::{Arithmetic, Contexts};
+use super::filter::{NO_FILTERS, Tree};
 use super::intra::{self, Around, Neighbours};
 use super::motion::{self, Distance, EARLIER, Guess, INTRA, LATER, Motion, NOTHING, Vector};
+use super::offsets::{self, Offset};
 use super::residue::{self, Direction, Layout, Quantizer};
 use super::transform::{self, Block, Second, Shape};
 use super::{PictureKind, Sequence};
@@ -107,34 +109,6 @@ const MISSING: Unit = Unit {
     pattern: 0,
     quantizer: 0,
     has_chroma_mode: false,
-};
-
-/// How the sample adaptive offset changes samples.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Offset {
-    Off,
-    /// By their values. There are two pairs of bands.
-    Band {
-        starts: [u8; 2],
-        offsets: [i8; 4],
-    },
-    /// By comparing them with two neighbours, which are in opposite directions.
-    Edge {
-        direction: u8,
-        offsets: [i8; 4],
-    },
-}
-
-/// What the filters do in one of the largest blocks.
-#[derive(Debug, Clone, Copy)]
-pub struct Tree {
-    pub offsets: [Offset; 3],
-    pub is_filtered: [bool; 3],
-}
-
-const NO_FILTERS: Tree = Tree {
-    offsets: [Offset::Off; 3],
-    is_filtered: [false; 3],
 };
 
 /// A picture while it is put together.
@@ -336,7 +310,7 @@ impl<S: Sample> Slice<'_, '_, S> {
         let columns = self.width().div_ceil(1 << level);
         let tree = row * columns + column;
         if self.has_offsets != [false; 3] {
-            self.canvas.trees[tree].offsets = self.read_offsets(column, row, tree, columns)?;
+            self.canvas.trees[tree].offsets = self.read_offsets(column, row, tree, columns);
         }
         for plane in 0..3 {
             self.canvas.trees[tree].is_filtered[plane] =
@@ -351,95 +325,21 @@ impl<S: Sample> Slice<'_, '_, S> {
         row: usize,
         tree: usize,
         columns: usize,
-    ) -> Result<[Offset; 3]> {
+    ) -> [Offset; 3] {
         let size = 1 << (self.scene.sequence.tree_size - 3);
         let (x, y) = (column * size, row * size);
-        let left = (x > 0 && self.slice_of(x - 1, y) == self.number).then(|| tree - 1);
-        let top = (y > 0 && self.slice_of(x, y - 1) == self.number).then(|| tree - columns);
-        let merge = &mut self.contexts.sao_merge;
-        let source = match (left, top) {
-            (Some(_), Some(_)) => {
-                if self.coder.bit(&mut merge[1]) {
-                    left
-                } else if self.coder.bit(&mut merge[2]) {
-                    top
-                } else {
-                    None
-                }
-            }
-            (None, None) => None,
-            (one, other) => one.or(other).filter(|_| self.coder.bit(&mut merge[0])),
-        };
-        if let Some(source) = source {
-            return Ok(self.canvas.trees[source].offsets);
-        }
-        let mut offsets = [Offset::Off; 3];
-        for (offset, _) in offsets
-            .iter_mut()
-            .zip(self.has_offsets)
-            .filter(|(_, has)| *has)
-        {
-            if self.coder.bit(&mut self.contexts.sao_mode) {
-                continue;
-            }
-            *offset = match self.coder.even_bit() {
-                true => self.read_bands()?,
-                false => self.read_edges(),
-            };
-        }
-        Ok(offsets)
-    }
-
-    fn read_bands(&mut self) -> Result<Offset> {
-        let mut offsets = [0; 4];
-        for offset in &mut offsets {
-            if self.coder.bit(&mut self.contexts.sao_offset) {
-                continue;
-            }
-            let count = 1 + self.count_even(6);
-            *offset = if self.coder.even_bit() { -count } else { count };
-        }
-        let first = (0..5).fold(0, |sum, bit| sum | u8::from(self.coder.even_bit()) << bit);
-        let (mut order, mut distance) = (1, 2);
-        while !self.coder.even_bit() {
-            distance += 1 << order;
-            order += 1;
-            if order == 4 {
-                order = 0;
-                break;
-            }
-        }
-        for bit in (0..order).rev() {
-            distance += u8::from(self.coder.even_bit()) << bit;
-        }
-        Ok(Offset::Band {
-            starts: [first, (first + distance) % 32],
-            offsets,
-        })
-    }
-
-    fn read_edges(&mut self) -> Offset {
-        const LARGE: [i8; 8] = [1, 0, 2, -1, 3, 4, 5, 6];
-        let offsets = [
-            LARGE[self.count_even(7) as usize],
-            self.count_even(1),
-            -self.count_even(1),
-            -LARGE[self.count_even(7) as usize],
-        ];
-        let low = u8::from(self.coder.even_bit());
-        Offset::Edge {
-            direction: low | u8::from(self.coder.even_bit()) << 1,
-            offsets,
-        }
-    }
-
-    /// Counts bits that are false.
-    fn count_even(&mut self, most: i8) -> i8 {
-        let mut count = 0;
-        while count < most && !self.coder.even_bit() {
-            count += 1;
-        }
-        count
+        let left = x > 0 && self.slice_of(x - 1, y) == self.number;
+        let top = y > 0 && self.slice_of(x, y - 1) == self.number;
+        let offsets = |tree: usize| self.canvas.trees[tree].offsets;
+        let left = left.then(|| offsets(tree - 1));
+        let top = top.then(|| offsets(tree - columns));
+        offsets::read(
+            &mut self.coder,
+            &mut self.contexts.offsets,
+            self.has_offsets,
+            left,
+            top,
+        )
     }
 
     fn slice_of(&self, x: usize, y: usize) -> u16 {

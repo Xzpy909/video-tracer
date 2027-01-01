@@ -3,6 +3,7 @@
 //! It works with logarithms. So taking likely bits only needs additions, and the value from the
 //! stream is only brought into that form once after each unlikely bit.
 
+use super::offsets::OffsetContexts;
 use crate::bits::BitReader;
 use crate::error::{Error, Result};
 
@@ -10,8 +11,8 @@ use crate::error::{Error, Result};
 #[derive(Debug, Clone, Copy)]
 pub struct Context {
     /// How likely the other value is: the logarithm, with 10 bits for the fraction.
-    cost: u16,
-    likely: bool,
+    pub cost: u16,
+    pub likely: bool,
     /// How often it was used, up to 3.
     uses: u8,
 }
@@ -27,6 +28,15 @@ impl Context {
     /// How slowly it learns.
     fn rate(self) -> u32 {
         [3, 3, 4, 5][usize::from(self.uses)]
+    }
+
+    /// Learns from a bit.
+    #[inline(always)]
+    pub fn see(&mut self, is_other: bool) {
+        match is_other {
+            true => self.see_other(),
+            false => self.see_likely(),
+        }
     }
 
     #[inline(always)]
@@ -45,6 +55,14 @@ impl Context {
             self.likely = !self.likely;
         }
     }
+}
+
+/// An arithmetic decoder that learns in this way.
+pub trait Coder {
+    fn bit(&mut self, context: &mut Context) -> bool;
+
+    /// A bit where both values are as likely.
+    fn even_bit(&mut self) -> bool;
 }
 
 /// More zeros than this cannot be counted at once.
@@ -157,10 +175,7 @@ impl<'a> Arithmetic<'a> {
     pub fn bit(&mut self, context: &mut Context) -> bool {
         let is_other = self.is_other(u32::from(context.cost >> 2));
         let bit = context.likely ^ is_other;
-        match is_other {
-            true => context.see_other(),
-            false => context.see_likely(),
-        }
+        context.see(is_other);
         bit
     }
 
@@ -223,6 +238,18 @@ impl<'a> Arithmetic<'a> {
     }
 }
 
+impl Coder for Arithmetic<'_> {
+    #[inline(always)]
+    fn bit(&mut self, context: &mut Context) -> bool {
+        Arithmetic::bit(self, context)
+    }
+
+    #[inline(always)]
+    fn even_bit(&mut self) -> bool {
+        Arithmetic::even_bit(self)
+    }
+}
+
 /// All contexts. They start anew in each slice.
 #[derive(Clone)]
 pub struct Contexts {
@@ -247,9 +274,7 @@ pub struct Contexts {
     pub last_group: [[Context; 6]; 2],
     pub has_group: [[Context; 2]; 2],
     pub last_place: [[Context; 48]; 2],
-    pub sao_merge: [Context; 3],
-    pub sao_mode: Context,
-    pub sao_offset: Context,
+    pub offsets: OffsetContexts,
     pub alf: Context,
 }
 
@@ -276,9 +301,7 @@ impl Contexts {
             last_group: [[START; 6]; 2],
             has_group: [[START; 2]; 2],
             last_place: [[START; 48]; 2],
-            sao_merge: [START; 3],
-            sao_mode: START,
-            sao_offset: START,
+            offsets: OffsetContexts::new(),
             alf: START,
         }
     }
