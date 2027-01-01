@@ -100,6 +100,17 @@ pub enum Codec {
     Lagarith,
     /// Cinepak, which many AVI and MOV files of the 1990s have.
     Cinepak,
+    /// FLIC, the animations of Autodesk Animator: FLI, FLC and FLX files, and some AVI and MOV
+    /// files. The start of an FLI or FLC file goes to [`configure`](crate::Decoder::configure):
+    /// 128 bytes, or 12 bytes in one game.
+    Flic,
+    /// id CIN, the videos of a game. Both the tables at the start of the file and each new
+    /// palette go to [`configure`](crate::Decoder::configure). The palette has 1,024 bytes, as AVI
+    /// has it.
+    IdCin,
+    /// RoQ, the videos of several games. A packet is a chunk with a picture, and the
+    /// chunk with the lists before it if there is one.
+    Roq,
     /// Theora, from Ogg and MKV files.
     Theora,
     /// VP3 (On2 VP3.1, `VP31`; the older VP3.0 is another format), which Theora was made out of.
@@ -138,6 +149,7 @@ impl Codec {
             | b"COL0" | b"COL1" | b"3IVD" => Codec::MsMpeg4V3,
             b"WMV1" => Codec::Wmv1,
             b"WMV2" | b"GXVE" => Codec::Wmv2,
+            b"AFLC" | b"FLIC" => Codec::Flic,
             b"H261" => Codec::H261,
             b"H263" | b"X263" | b"T263" | b"L263" | b"VX1K" | b"ZYGO" | b"M263" | b"LSVM"
             | b"U263" | b"VSM4" => Codec::H263,
@@ -231,7 +243,10 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::QuickTimeGraphics
         | Codec::AppleVideo
         | Codec::PlanarRgb
-        | Codec::QuickDraw => old::packet_starts(stream),
+        | Codec::QuickDraw
+        | Codec::Flic
+        | Codec::IdCin
+        | Codec::Roq => old::packet_starts(stream),
         Codec::Indeo2 => indeo2::packet_starts(stream),
         Codec::Indeo3 => indeo3::packet_starts(stream),
         Codec::Indeo4 | Codec::Indeo5 => indeo5::packet_starts(stream),
