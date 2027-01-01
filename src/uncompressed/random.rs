@@ -3,7 +3,7 @@
 use super::layout::{self, Values};
 use crate::Codec;
 use crate::picture::ChromaFormat;
-use crate::random::{Random, avi_with_depth, decode_avi, ffmpeg_as, for_each_seed};
+use crate::random::{Random, avi_with_depth, decode_avi, ffmpeg_as, for_each_seed, split_colors};
 
 /// What FFmpeg has to do to give the same samples.
 enum Output {
@@ -314,23 +314,7 @@ fn random_uncompressed_matches_ffmpeg() {
             }
             Masks(masks) => {
                 let is_big = **name == *b"B565";
-                let pixels = expected.chunks_exact(2 * width * height);
-                let planes = pixels.flat_map(|frame| {
-                    [masks[1], masks[2], masks[0]]
-                        .into_iter()
-                        .flat_map(move |mask| {
-                            frame.as_chunks().0.iter().map(move |&pair| {
-                                let pixel = match is_big {
-                                    true => u16::from_be_bytes(pair),
-                                    false => u16::from_le_bytes(pair),
-                                };
-                                let value = u32::from((pixel & mask) >> mask.trailing_zeros());
-                                let bits = mask.count_ones();
-                                ((value << 8 | value << 8 >> bits) >> bits) as u8
-                            })
-                        })
-                });
-                expected = planes.collect();
+                expected = split_colors(&expected, width * height, is_big, *masks);
             }
         }
         (frames, expected)

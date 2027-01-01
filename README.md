@@ -38,6 +38,11 @@ code for them. There are no encoders.
 | Snow | Everything that FFmpeg knows of it | Files from the first years, whose headers were different and which FFmpeg cannot decode either |
 | Uncompressed video | About a hundred layouts with 8 to 16 bits: bitmaps, `YUY2`, `UYVY`, `NV12`, `I420`, `P010`, `v210`, `v210x`, `r210`, `R10k`, `v308`, `v408`, `v410`, `Y41P`, `yuv4`, `012v` and many more, Avid 1:1 and Meridien, Matrox M101, Forward Uncompressed, Pinnacle TARGA CineWave | Floating point numbers, samples as a sensor sees them (Bayer) |
 | Avid DNxUncompressed | 4:2:2 and RGB with 8, 10 and 12 bits | Floating point numbers |
+| PNG | Everything in the standard for still images: 1 to 16 bits, palettes, gray, RGB, transparency, interlaced images; also the color difference of MNG | Animated PNG; the frames of CorePNG (`PNG1`) that need the last one, because only the file tells which ones these are |
+| TIFF | Strips with 1 to 16 bits, gray, palettes, RGB, CMYK (turned into RGB), YCbCr, transparency, color planes, PackBits, LZW, Deflate | Tiles, fax, JPEG, LZMA, more than 16 bits, floating point numbers, samples as a sensor sees them (Bayer) |
+| Truevision Targa | All kinds with 8 to 32 bits | |
+| BMP | 1 to 32 bits, runs, OS/2 | Unusual places of the colors, JPEG and PNG inside |
+| DPX | 8 to 16 bits, gray, RGB, transparency, YCbCr with 8 bits | Runs, YCbCr with more bits, floating point numbers |
 | Ut Video | All 18 variants that FFmpeg knows: 8 and 10 bits, YCbCr and RGB, transparency, interlaced video, and the fast ones whose names start with UM | Gradient and median prediction with 10 bits |
 | MagicYUV | Version 7 of its frames, the only one that FFmpeg knows, in 17 variants: 8 to 14 bits, gray, YCbCr and RGB, transparency, interlaced video | Other versions of its frames |
 | Lagarith | RGB, 4:2:2 and 4:2:0, transparency, packets without data for frames that do not change | Frames without compression or with a reduced size, RGB from before version 1.1 |
@@ -451,6 +456,14 @@ does not know `P010` and its relatives in AVI files. It cannot decode DNxUncompr
 Twelve test files for it have color bars and ramps with 8, 10 and 12 bits. Their colors are
 right, and the same with each number of bits.
 
+The still images were compared with FFmpeg on 195 image files, on five MOV files that have PNG,
+TIFF or Targa images as frames, and on the key frames of two AVI files with CorePNG. They are
+the same. Colors with 5 or 6 bits, which 12 more images have, fill all 8 bits here. 3,000
+random videos with each of PNG, TIFF, Targa, BMP and DPX are the same too. FFmpeg makes a few
+mistakes that the random tests leave out: the color difference of MNG with 16 bits or in an
+interlaced image, Deflate in TIFF images with 12 bits, the last column of YCbCr images with an
+odd size, and DPX images whose rows do not fill the last word.
+
 The rare formats of AVI files and games were compared with FFmpeg on real files too, about
 14,000 frames: Autodesk RLE, ARBC, ClearVideo, Deluxe Paint ANM, Escape 124 and 130,
 UltiMotion, KMVC, LEAD, MidiVid VQ and 3.0, Motion Pixels, QPEG and ViewQuest VQC. They are the
@@ -619,8 +632,9 @@ have its values. What is in packets of DNxUncompressed was learned from its test
 same is true of version 2 of FFV1, which was an experiment that RFC 9043 does not describe. APV
 has a public standard, RFC 9924, but it was written with FFmpeg's source code as the guide too.
 The same goes for H.261 and ITU-T H.261, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T
-T.800 and T.814, for Dirac and its specification, and for Flash Screen Video, which Adobe's
-specification of SWF files describes.
+T.800 and T.814, for Dirac and its specification, for PNG, TIFF, Targa, BMP, DPX and their
+public specifications, and for Flash Screen Video, which Adobe's specification of SWF files
+describes.
 
 ## License
 

@@ -487,6 +487,19 @@ pub enum Codec {
     /// Avid DNxUncompressed (SMPTE RDD 50) with 8, 10 or 12 bits for each sample. There are also
     /// layouts with floating point numbers, which are not supported.
     DnxUncompressed,
+    /// PNG images as frames. CorePNG, which is `PNG1` in AVI files, has the same, but its frames can
+    /// also be the difference from the last one. Only the file tells which ones are, so that name
+    /// does not lead here. This decoder is right for its key frames.
+    Png,
+    /// TIFF images as frames, without compression or with PackBits, LZW or Deflate.
+    Tiff,
+    /// Truevision Targa images as frames.
+    Targa,
+    /// Whole BMP files as frames, with their header. MP4 files can have one as a cover. Video with
+    /// bitmaps has no such header, and is [`Codec::Uncompressed`] or [`Codec::MicrosoftRle`].
+    Bmp,
+    /// DPX images (SMPTE ST 268) as frames.
+    Dpx,
 }
 
 impl Codec {
@@ -655,6 +668,10 @@ impl Codec {
             b"VP70" | b"VP71" => Codec::Vp7,
             b"VP6F" | b"FLV4" => Codec::Vp6Flash,
             b"VP6A" => Codec::Vp6FlashAlpha,
+            b"PNG " | b"MPNG" | b"MNG " => Codec::Png,
+            b"TIFF" => Codec::Tiff,
+            b"TGA " => Codec::Targa,
+            b"DPX " => Codec::Dpx,
             _ if uncompressed::is_name(code) => Codec::Uncompressed,
             _ => return None,
         })
@@ -832,6 +849,11 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Uncompressed
         | Codec::CineWave
         | Codec::DnxUncompressed
+        | Codec::Png
+        | Codec::Tiff
+        | Codec::Targa
+        | Codec::Bmp
+        | Codec::Dpx
         | Codec::Roq => old::packet_starts(stream),
         Codec::Indeo2 => indeo2::packet_starts(stream),
         Codec::Indeo3 => indeo3::packet_starts(stream),

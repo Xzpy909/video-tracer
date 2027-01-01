@@ -77,6 +77,7 @@ mod rv60;
 mod scan;
 mod snow;
 mod startcode;
+mod still;
 mod svq1;
 mod svq3;
 mod theora;
