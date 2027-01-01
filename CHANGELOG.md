@@ -21,14 +21,15 @@ Versions follow [Semantic Versioning](https://semver.org).
   formats of Electronic Arts (`Codec::EaCmv`, `Codec::EaTgv`, `Codec::EaTgq`, `Codec::EaTqi`,
   `Codec::EaMad`), Interplay C93 (`Codec::InterplayC93`), Westwood VQA (`Codec::WestwoodVqa`),
   Xan (`Codec::XanWc3`, `Codec::XanWc4`), Sierra VMD (`Codec::SierraVmd`), HNM 4
-  (`Codec::Hnm4`), Flash Screen Video 1 and 2 (`Codec::FlashScreen1`, `Codec::FlashScreen2`),
-  CamStudio (`Codec::CamStudio`), TSCC and TSCC2 (`Codec::Tscc`, `Codec::Tscc2`), MSS1 and MSS2
-  (`Codec::Mss1`, `Codec::Mss2`), MSA1 (`Codec::Msa1`), MTS2 (`Codec::Mts2`), ZMBV
-  (`Codec::Zmbv`), Smacker (`Codec::Smacker`), Bink 1 (`Codec::Bink`), Fraps (`Codec::Fraps`),
-  Dxtory (`Codec::Dxtory`), Canopus Lossless (`Codec::CanopusLossless`), LCL (`Codec::LclMszh`,
-  `Codec::LclZlib`), LOCO (`Codec::Loco`), VBLE (`Codec::Vble`), YLC (`Codec::Ylc`), and
-  TrueMotion 1, 2 and 2 Real Time (`Codec::TrueMotion1`, `Codec::TrueMotion2`,
-  `Codec::TrueMotion2RealTime`).
+  (`Codec::Hnm4`), Interplay MVE (`Codec::InterplayMve`), LucasArts SMUSH
+  (`Codec::LucasArtsSmush`), 4X Movie (`Codec::FourXMovie`), Flash Screen Video 1 and 2
+  (`Codec::FlashScreen1`, `Codec::FlashScreen2`), CamStudio (`Codec::CamStudio`), TSCC and TSCC2
+  (`Codec::Tscc`, `Codec::Tscc2`), MSS1 and MSS2 (`Codec::Mss1`, `Codec::Mss2`), MSA1
+  (`Codec::Msa1`), MTS2 (`Codec::Mts2`), ZMBV (`Codec::Zmbv`), Smacker (`Codec::Smacker`), Bink
+  1 (`Codec::Bink`), Fraps (`Codec::Fraps`), Dxtory (`Codec::Dxtory`), Canopus Lossless
+  (`Codec::CanopusLossless`), LCL (`Codec::LclMszh`, `Codec::LclZlib`), LOCO (`Codec::Loco`),
+  VBLE (`Codec::Vble`), YLC (`Codec::Ylc`), and TrueMotion 1, 2 and 2 Real Time
+  (`Codec::TrueMotion1`, `Codec::TrueMotion2`, `Codec::TrueMotion2RealTime`).
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 

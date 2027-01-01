@@ -4,32 +4,45 @@ use std::fs;
 
 use super::super::{SmallBits, bytes, unpack};
 use crate::Codec;
-use crate::random::{Random, avi, decode_avi, ffmpeg, for_each_seed};
+use crate::random::{Random, avi_with_depth, decode_avi, ffmpeg, for_each_seed};
 
 /// A video: the size, what comes before the packets, and the packets.
-struct Video {
-    size: (usize, usize),
-    config: Vec<u8>,
-    packets: Vec<Vec<u8>>,
+pub(super) struct Video {
+    pub size: (usize, usize),
+    pub config: Vec<u8>,
+    pub packets: Vec<Vec<u8>>,
     /// The name of FFmpeg for the pixels.
-    kind: &'static str,
+    pub kind: &'static str,
 }
 
-fn compare(codec: Codec, name: &str, write: fn(&mut Random) -> Video) {
+pub(super) fn compare(codec: Codec, name: &str, write: fn(&mut Random) -> Video) {
     for_each_seed(&format!("{name}.avi"), |seed, path| {
         let video = write(&mut Random::new(seed));
-        let file = avi(*b"GAME", video.size, &video.config, &video.packets);
+        let bits = match (codec, video.kind) {
+            (Codec::InterplayMve, "pal8") => 8,
+            (Codec::InterplayMve, _) => 16,
+            _ => 24,
+        };
+        let file = avi_with_depth(*b"GAME", bits, video.size, &video.config, &video.packets);
         fs::write(path, &file).unwrap();
         let mut expected = ffmpeg(path, &["-r", "15", "-c:v", name]);
-        if video.kind != "yuv420p" {
-            expected = unpack(&expected, video.size.0 * video.size.1, video.kind);
+        let mut kind = video.kind;
+        if kind == "bgr555" {
+            for pixel in expected.as_chunks_mut::<2>().0 {
+                let old = u16::from_le_bytes(*pixel);
+                *pixel = (old << 10 & 0x7c00 | old & 0x3e0 | old >> 10 & 31).to_le_bytes();
+            }
+            kind = "rgb555";
+        }
+        if kind != "yuv420p" {
+            expected = unpack(&expected, video.size.0 * video.size.1, kind);
         }
         (decode_avi(codec, &file), expected)
     });
 }
 
 /// Random bytes that often repeat.
-fn simple(random: &mut Random, count: usize, colors: u32) -> Vec<u8> {
+pub(super) fn simple(random: &mut Random, count: usize, colors: u32) -> Vec<u8> {
     let mut data: Vec<u8> = Vec::with_capacity(count);
     while data.len() < count {
         let length = 1 + random.below(40) as usize;
@@ -64,7 +77,7 @@ fn find(random: &mut Random, data: &[u8], at: usize, most: usize) -> (usize, usi
     tries.max_by_key(|(_, count)| *count).unwrap()
 }
 
-fn word(value: usize) -> [u8; 2] {
+pub(super) fn word(value: usize) -> [u8; 2] {
     (value as u16).to_le_bytes()
 }
 
