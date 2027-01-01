@@ -1,6 +1,6 @@
 //! Writes JPEG images with random contents.
 
-use super::{huffman::Codes, tables};
+use super::{bare, huffman::Codes, tables};
 use crate::Codec;
 use crate::random::{BitWriter, Random, avi, compare, compare_with_ffmpeg, decode_avi};
 
@@ -506,10 +506,19 @@ fn random_fields_match_ffmpeg() {
     compare("mjpeg.avi", &options, write_fields, decode);
 }
 
-/// Writes a field as Media 100 does, with codes that are always the same.
-fn write_media100(random: &mut Random, (width, height): (usize, usize)) -> Vec<u8> {
+/// Random weights.
+fn weights(random: &mut Random) -> [[u16; 64]; 2] {
     let most = [4, 30, 120][random.below(3) as usize];
-    let weights = [(); 2].map(|()| [(); 64].map(|()| 1 + random.below(most) as u16));
+    [(); 2].map(|()| [(); 64].map(|()| 1 + random.below(most) as u16))
+}
+
+/// Writes blocks with the codes that are in every decoder. `planes` has what belongs together.
+fn write_blocks(
+    random: &mut Random,
+    weights: &[[u16; 64]; 2],
+    count: usize,
+    planes: &[usize],
+) -> BitWriter {
     let codes = [
         (tables::DC_LUMA, tables::AC_LUMA),
         (tables::DC_CHROMA, tables::AC_CHROMA),
@@ -517,8 +526,8 @@ fn write_media100(random: &mut Random, (width, height): (usize, usize)) -> Vec<u
     .map(|(dc, ac)| (dc.list().unwrap(), ac.list().unwrap()));
     let mut bits = BitWriter::default();
     let mut before = [0; 3];
-    for _ in 0..width.div_ceil(16) * (height / 2).div_ceil(8) {
-        for plane in [0, 0, 1, 2] {
+    for _ in 0..count {
+        for &plane in planes {
             let kind = plane.min(1);
             let (dc, ac) = &codes[kind];
             let block = Writer::block(random, &weights[kind]);
@@ -545,6 +554,17 @@ fn write_media100(random: &mut Random, (width, height): (usize, usize)) -> Vec<u
             }
         }
     }
+    bits
+}
+
+/// The blocks of a macroblock with 4:2:0, and with 4:2:2.
+const PLANES: [&[usize]; 2] = [&[0, 0, 0, 0, 1, 2], &[0, 0, 1, 2]];
+
+/// Writes a field as Media 100 does, with codes that are always the same.
+fn write_media100(random: &mut Random, (width, height): (usize, usize)) -> Vec<u8> {
+    let weights = weights(random);
+    let count = width.div_ceil(16) * (height / 2).div_ceil(8);
+    let mut bits = write_blocks(random, &weights, count, PLANES[1]);
     bits.align();
     let size = bits.bytes.len().next_multiple_of(4) + 4;
     bits.bytes.resize(size, 0xff);
@@ -578,4 +598,194 @@ fn random_media100_matches_ffmpeg() {
     let options = ["-c:v", "media100", "-idct", "simple"];
     let decode = |file: &[u8]| decode_avi(Codec::Media100, file);
     compare("dtpa.avi", &options, write, decode);
+}
+
+/// Fills the last byte with ones, and adds a 0 after every byte with 255 if markers can follow.
+fn finish(mut bits: BitWriter, has_markers: bool) -> Vec<u8> {
+    while !bits.is_aligned() {
+        bits.flag(true);
+    }
+    let mut out = Vec::new();
+    for byte in bits.bytes {
+        out.push(byte);
+        if byte == 0xff && has_markers {
+            out.push(0);
+        }
+    }
+    out
+}
+
+fn random_size(random: &mut Random) -> (usize, usize) {
+    (
+        1 + random.below(100) as usize,
+        1 + random.below(100) as usize,
+    )
+}
+
+/// Compares a video in an AVI file.
+fn compare_video(
+    codec: Codec,
+    name: &str,
+    fourcc: [u8; 4],
+    packets: impl Fn(&mut Random, (usize, usize)) -> Vec<Vec<u8>> + Sync,
+) {
+    let write = |seed: u64| {
+        let random = &mut Random::new(seed);
+        let size = random_size(random);
+        avi(fourcc, size, &[], &packets(random, size))
+    };
+    let options = ["-c:v", name, "-idct", "simple"];
+    let decode = |file: &[u8]| decode_avi(codec, file);
+    compare(&format!("{name}.avi"), &options, write, decode);
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_sp5x_matches_ffmpeg() {
+    compare_video(Codec::Sp5x, "sp5x", *b"SP54", |random, (width, height)| {
+        let count = width.div_ceil(16) * height.div_ceil(16);
+        let mut packet = |_| {
+            let bits = write_blocks(random, &bare::WEIGHTS, count, PLANES[0]);
+            [vec![0; 14], finish(bits, false)].concat()
+        };
+        (0..3).map(&mut packet).collect()
+    });
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_amv_matches_ffmpeg() {
+    compare_video(Codec::Amv, "amv", *b"AMVF", |random, (width, height)| {
+        let count = width.div_ceil(16) * height.div_ceil(16);
+        let mut packet = |_| {
+            let bits = write_blocks(random, &bare::WEIGHTS, count, PLANES[0]);
+            [&[0xff, 0xd8], &finish(bits, true)[..], &[0xff, 0xd9]].concat()
+        };
+        (0..3).map(&mut packet).collect()
+    });
+}
+
+/// The header of an image with three components, without its marker. `luma` is the sampling.
+fn image_header((width, height): (usize, usize), luma: u8) -> Vec<u8> {
+    let mut head = vec![8];
+    head.extend(number(height));
+    head.extend(number(width));
+    head.extend([3, 1, luma, 0, 2, 0x11, 1, 3, 0x11, 1]);
+    head
+}
+
+/// The header of a scan with everything.
+const SCAN: [u8; 10] = [3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0];
+
+fn weight_tables(weights: &[[u16; 64]; 2]) -> Vec<u8> {
+    let table = |index: usize| {
+        [index as u8]
+            .into_iter()
+            .chain(weights[index].map(|w| w as u8))
+    };
+    (0..2).flat_map(table).collect()
+}
+
+/// A field or a frame of format B.
+fn write_format_b(random: &mut Random, size: (usize, usize), luma: u8, is_first: bool) -> Vec<u8> {
+    let weights = weights(random);
+    let rows = size.1.div_ceil(usize::from(luma & 15) * 8);
+    let planes = PLANES[usize::from(luma == 0x21)];
+    let bits = write_blocks(random, &weights, size.0.div_ceil(16) * rows, planes);
+    let codes = finish(bits, false);
+    let mut out = vec![0; 40];
+    let mut places = [0; 3];
+    let segments = [
+        weight_tables(&weights),
+        image_header(size, luma),
+        SCAN.to_vec(),
+    ];
+    for (place, segment) in places.iter_mut().zip(segments) {
+        *place = out.len();
+        out.extend(number(segment.len() + 2));
+        out.extend(segment);
+    }
+    let start = out.len();
+    out.extend(codes);
+    out.resize(out.len().next_multiple_of(4) + 8, 0);
+    let (all, next) = (out.len(), if is_first { out.len() } else { 0 });
+    let [weights, image, scan] = places;
+    let numbers = [0, 0, all - scan, all, next, weights, 0, image, scan, start];
+    for (place, number) in out.chunks_mut(4).zip(numbers) {
+        place.copy_from_slice(&(number as u32).to_be_bytes());
+    }
+    out[4..8].copy_from_slice(b"mjpg");
+    out
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_format_b_matches_ffmpeg() {
+    let write = |random: &mut Random, (width, height): (usize, usize)| {
+        let luma = [0x22, 0x21][random.below(2) as usize];
+        let has_fields = height % 2 == 0 && random.one_in(2);
+        let mut packet = |_| match has_fields {
+            true => {
+                let size = (width, height / 2);
+                let first = write_format_b(random, size, luma, true);
+                [first, write_format_b(random, size, luma, false)].concat()
+            }
+            false => write_format_b(random, (width, height), luma, false),
+        };
+        (0..3).map(&mut packet).collect()
+    };
+    compare_video(Codec::MotionJpegB, "mjpegb", *b"mjpb", write);
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_mxpeg_matches_ffmpeg() {
+    compare_video(Codec::MxPeg, "mxpeg", *b"MXPG", |random, size| {
+        let (columns, rows) = (size.0.div_ceil(16), size.1.div_ceil(16));
+        let weights = weights(random);
+        let mut packets = Vec::new();
+        for index in 0..4 {
+            let mut out = vec![0xff, 0xd8];
+            let mut segment = |marker: u8, contents: &[u8]| {
+                out.extend([0xff, marker]);
+                out.extend(number(contents.len() + 2));
+                out.extend(contents);
+            };
+            if index == 0 {
+                segment(0xdb, &weight_tables(&weights));
+            }
+            // Without a list of macroblocks, all of them are there.
+            let has_all = index == 0 || random.one_in(6);
+            if has_all || random.one_in(3) {
+                segment(0xc0, &image_header(size, 0x22));
+            }
+            let mut count = columns * rows;
+            if !has_all {
+                let mut comment = b"MXM\0".to_vec();
+                comment.extend((columns as u16).to_le_bytes());
+                comment.extend((rows as u16).to_le_bytes());
+                comment.extend([0; 4]);
+                let rare = 1 + random.below(4);
+                let mut bits = vec![0u8; count.div_ceil(8)];
+                let all = count;
+                count = 0;
+                for at in 0..all {
+                    if random.one_in(rare) {
+                        bits[at / 8] |= 1 << (at % 8);
+                        count += 1;
+                    }
+                }
+                comment.extend(bits);
+                segment(0xfe, &comment);
+            }
+            segment(0xda, &SCAN);
+            out.extend(finish(
+                write_blocks(random, &weights, count, PLANES[0]),
+                true,
+            ));
+            out.extend([0xff, 0xd9]);
+            packets.push(out);
+        }
+        packets
+    });
 }

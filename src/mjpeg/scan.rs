@@ -20,6 +20,16 @@ pub(super) struct Scan {
     pub shift: u32,
     /// Whether an earlier scan had the bits above.
     pub is_refinement: bool,
+    /// A bit for each unit, where 0 is for one that stays as it is in the last picture. Without
+    /// any bits, the scan has all units.
+    pub changed: Vec<u8>,
+}
+
+impl Scan {
+    fn has_unit(&self, unit: usize) -> bool {
+        let bits = self.changed.get(unit / 8);
+        bits.is_none_or(|bits| bits << (unit % 8) & 0x80 != 0)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -170,6 +180,7 @@ impl Image {
         let mut state = State::default();
         for unit in units {
             let (column, row) = (unit % grid.columns, unit / grid.columns);
+            let has_unit = scan.has_unit(unit);
             for (place, component) in scan.components.iter().enumerate() {
                 let (across, down) = match scan.components.len() {
                     1 => (1, 1),
@@ -181,7 +192,12 @@ impl Image {
                 for number in 0..across * down {
                     let x = across * column + number % across;
                     let y = down * row + number / across;
-                    self.read_block(scan, tables, place, (x, y), &mut bits, &mut state)?;
+                    if has_unit {
+                        self.read_block(scan, tables, place, (x, y), &mut bits, &mut state)?;
+                    } else {
+                        let component = &mut self.components[component.index];
+                        component.lost[y * component.columns + x] = false;
+                    }
                 }
             }
         }

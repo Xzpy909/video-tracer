@@ -77,7 +77,7 @@ impl Format for Decoder {
         let fields = [take_field(&mut rest), take_field(&mut rest)];
         let mut result = Ok(());
         let mut missing = 0;
-        let mut picture: Option<Picture<u8>> = self.images.last.take().map(Arc::unwrap_or_clone);
+        let mut picture: Option<Picture<u8>> = self.images.take_last();
         for (index, field) in fields.into_iter().enumerate() {
             let target = match (index, picture.take()) {
                 (1, Some(picture)) => Target::Second(1, picture),
