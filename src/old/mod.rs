@@ -11,6 +11,7 @@ pub(crate) mod ea;
 pub(crate) mod flash_screen;
 pub(crate) mod flic;
 pub(crate) mod fraps;
+pub(crate) mod games;
 pub(crate) mod graphics;
 mod lzo;
 pub(crate) mod microsoft_rle;

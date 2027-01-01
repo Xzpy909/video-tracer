@@ -19,7 +19,9 @@ Versions follow [Semantic Versioning](https://semver.org).
   `Codec::RealVideo6`), VP4 (`Codec::Vp4`), VP5 (`Codec::Vp5`), VP7 (`Codec::Vp7`), H.261
   (`Codec::H261`), FLIC (`Codec::Flic`), id RoQ (`Codec::Roq`), id CIN (`Codec::IdCin`), the
   formats of Electronic Arts (`Codec::EaCmv`, `Codec::EaTgv`, `Codec::EaTgq`, `Codec::EaTqi`,
-  `Codec::EaMad`), Flash Screen Video 1 and 2 (`Codec::FlashScreen1`, `Codec::FlashScreen2`),
+  `Codec::EaMad`), Interplay C93 (`Codec::InterplayC93`), Westwood VQA (`Codec::WestwoodVqa`),
+  Xan (`Codec::XanWc3`, `Codec::XanWc4`), Sierra VMD (`Codec::SierraVmd`), HNM 4
+  (`Codec::Hnm4`), Flash Screen Video 1 and 2 (`Codec::FlashScreen1`, `Codec::FlashScreen2`),
   CamStudio (`Codec::CamStudio`), TSCC and TSCC2 (`Codec::Tscc`, `Codec::Tscc2`), MSS1 and MSS2
   (`Codec::Mss1`, `Codec::Mss2`), MSA1 (`Codec::Msa1`), MTS2 (`Codec::Mts2`), ZMBV
   (`Codec::Zmbv`), Smacker (`Codec::Smacker`), Bink 1 (`Codec::Bink`), Fraps (`Codec::Fraps`),
