@@ -34,6 +34,7 @@ mod apv;
 mod bink;
 mod bits;
 mod canopus;
+mod capture;
 mod cineform;
 mod cinepak;
 mod codec;

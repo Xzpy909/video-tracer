@@ -31,10 +31,11 @@ pub(crate) mod tscc;
 pub(crate) mod tscc2;
 pub(crate) mod zmbv;
 
+pub(crate) use lzo::unpack as unpack_lzo;
 #[cfg(test)]
 pub(crate) use random::{SmallBits, bytes, unpack};
 #[cfg(test)]
-pub(crate) use random_screen::{contents, zlib};
+pub(crate) use random_screen::{contents, lzo, zlib};
 
 use std::sync::Arc;
 

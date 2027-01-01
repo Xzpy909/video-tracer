@@ -1,36 +1,12 @@
 //! What MSA1 and MTS2 share: blocks of 8x8 samples with a transform.
 
+use crate::mjpeg::WEIGHTS;
 use crate::picture::Plane;
-
-/// For the quality 50. These are the matrices of the JPEG standard.
-#[rustfmt::skip]
-const MATRICES: [[i32; 64]; 2] = [
-    [
-        16, 11, 10, 16, 24, 40, 51, 61,
-        12, 12, 14, 19, 26, 58, 60, 55,
-        14, 13, 16, 24, 40, 57, 69, 56,
-        14, 17, 22, 29, 51, 87, 80, 62,
-        18, 22, 37, 56, 68, 109, 103, 77,
-        24, 35, 55, 64, 81, 104, 113, 92,
-        49, 64, 78, 87, 103, 121, 120, 101,
-        72, 92, 95, 98, 112, 100, 103, 99,
-    ],
-    [
-        17, 18, 24, 47, 99, 99, 99, 99,
-        18, 21, 26, 66, 99, 99, 99, 99,
-        24, 26, 56, 99, 99, 99, 99, 99,
-        47, 66, 99, 99, 99, 99, 99, 99,
-        99, 99, 99, 99, 99, 99, 99, 99,
-        99, 99, 99, 99, 99, 99, 99, 99,
-        99, 99, 99, 99, 99, 99, 99, 99,
-        99, 99, 99, 99, 99, 99, 99, 99,
-    ],
-];
 
 /// The quantizers for a quality from 1 to 100.
 pub(super) fn matrix(quality: u8, is_chroma: bool) -> [i32; 64] {
     let quality = i32::from(quality);
-    MATRICES[usize::from(is_chroma)].map(|value| match quality {
+    WEIGHTS[usize::from(is_chroma)].map(|value| match quality {
         50.. => (value * (200 - 2 * quality) + 50) / 100,
         _ => (5000 * value / quality + 50) / 100,
     })

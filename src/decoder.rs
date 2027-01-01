@@ -4,6 +4,7 @@ use crate::apple;
 use crate::apv;
 use crate::bink;
 use crate::canopus;
+use crate::capture;
 use crate::cineform;
 use crate::cinepak;
 use crate::codec::Codec;
@@ -180,6 +181,19 @@ impl Decoder {
             Codec::Lagarith => Box::new(lagarith::Decoder::new(threads)),
             Codec::MagicYuv => Box::new(magicyuv::Decoder::new(threads)),
             Codec::MotionJpeg => Box::new(mjpeg::Decoder::new()),
+            Codec::AsusV1 => Box::new(capture::Asus::v1()),
+            Codec::AsusV2 => Box::new(capture::Asus::v2()),
+            Codec::AtiVcr1 => Box::new(capture::Decoder::vcr1()),
+            Codec::Aura1 => Box::new(capture::Decoder::aura1()),
+            Codec::Aura2 => Box::new(capture::Decoder::aura2()),
+            Codec::ProSumer => Box::new(capture::Decoder::prosumer()),
+            Codec::AccuPak => Box::new(capture::Decoder::accupak()),
+            Codec::Cpia => Box::new(capture::Cpia::default()),
+            Codec::CreativeYuv => Box::new(capture::Decoder::creative_yuv()),
+            Codec::Mimic => Box::new(capture::Mimic::new()),
+            Codec::VideoXl => Box::new(capture::Decoder::video_xl()),
+            Codec::NuppelVideo => Box::new(capture::NuppelVideo::default()),
+            Codec::Winnov => Box::new(capture::Decoder::winnov()),
             Codec::JpegLs => Box::new(jpegls::Decoder),
             Codec::MotionJpegB => Box::new(mjpeg::format_b::Decoder::new()),
             Codec::SigmatelJpeg => Box::new(mjpeg::stacked::Decoder::new()),
