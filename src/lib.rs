@@ -40,6 +40,7 @@ mod dv;
 mod error;
 mod ffv1;
 mod frame;
+mod h261;
 mod h263;
 mod huffyuv;
 mod idct;

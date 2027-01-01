@@ -9,6 +9,7 @@ use crate::dv;
 use crate::error::Result;
 use crate::ffv1;
 use crate::frame::Frame;
+use crate::h261;
 use crate::h263::{self, Variant};
 use crate::huffyuv;
 use crate::indeo2;
@@ -113,6 +114,7 @@ impl Decoder {
             Codec::Dnxhd => Box::new(dnxhd::Decoder::new(threads)),
             Codec::Dv => Box::new(dv::Decoder::new(threads)),
             Codec::Ffv1 => Box::new(ffv1::Decoder::new(threads)),
+            Codec::H261 => Box::<h261::Decoder>::default(),
             Codec::H263 => Box::new(h263::Decoder::new(Variant::H263, threads)),
             Codec::HuffYuv => Box::new(huffyuv::Decoder::new()),
             Codec::Lagarith => Box::new(lagarith::Decoder::new(threads)),

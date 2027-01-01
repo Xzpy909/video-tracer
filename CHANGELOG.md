@@ -12,7 +12,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   Sorenson Video 1 and 3 (`Codec::SorensonVideo1`, `Codec::SorensonVideo3`), Indeo 2 to 5
   (`Codec::Indeo2`, `Codec::Indeo3`, `Codec::Indeo4`, `Codec::Indeo5`), RealVideo 1 to 4
   (`Codec::RealVideo1`, `Codec::RealVideo2`, `Codec::RealVideo3`, `Codec::RealVideo4`), VP5
-  (`Codec::Vp5`), and VP7 (`Codec::Vp7`).
+  (`Codec::Vp5`), VP7 (`Codec::Vp7`), and H.261 (`Codec::H261`).
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 
