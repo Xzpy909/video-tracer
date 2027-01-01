@@ -366,8 +366,7 @@ fn write(seed: u64) -> Vec<u8> {
 }
 
 /// Decodes a file with another decoder, which writes the planes as this library has them.
-fn reference(path: &Path) -> Vec<u8> {
-    let program = std::env::var_os("TRACER_JPEG_XS").expect("TRACER_JPEG_XS is the program");
+fn reference(program: &str, path: &Path) -> Vec<u8> {
     let output = Command::new(program).arg(path).output().unwrap();
     let messages = String::from_utf8_lossy(&output.stderr);
     assert!(messages.is_empty(), "{}: {messages}", path.display());
@@ -377,9 +376,13 @@ fn reference(path: &Path) -> Vec<u8> {
 #[test]
 #[ignore = "needs another decoder"]
 fn random_jpeg_xs_matches_the_reference() {
+    // It is no part of common systems.
+    let Ok(program) = std::env::var("TRACER_JPEG_XS") else {
+        return println!("TRACER_JPEG_XS does not name a program to compare with");
+    };
     for_each_seed("jxs", |seed, path| {
         let stream = write(seed);
         std::fs::write(path, &stream).unwrap();
-        (decode(Codec::JpegXs, &stream), reference(path))
+        (decode(Codec::JpegXs, &stream), reference(&program, path))
     });
 }
