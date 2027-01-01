@@ -21,7 +21,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   SGI RLE (`Codec::SgiRle`) and SGI Motion Video Compressor 1 and 2 (`Codec::SgiMvc1`,
   `Codec::SgiMvc2`), Infinity IMM4 (`Codec::Imm4`), Intel H.263 (`Codec::IntelH263`), HuffYUV MT
   (`Codec::HuffYuvMt`), Snow (`Codec::Snow`), AVS1 (`Codec::Avs1`), AVS2 (`Codec::Avs2`),
-  AVS3 (`Codec::Avs3`),
+  AVS3 (`Codec::Avs3`), the Baseline profile of EVC (`Codec::Evc`),
   uncompressed video in about a hundred layouts (`Codec::Uncompressed`), TARGA CineWave
   (`Codec::CineWave`), Avid DNxUncompressed (`Codec::DnxUncompressed`), frames that are PNG
   (`Codec::Png`), TIFF (`Codec::Tiff`), Targa (`Codec::Targa`), BMP (`Codec::Bmp`) or DPX images
