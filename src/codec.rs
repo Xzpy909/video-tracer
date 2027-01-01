@@ -306,6 +306,9 @@ pub enum Codec {
     /// DV with 25, 50 or 100 Mbit/s: DV and DVCAM (IEC 61834), DVCPRO, DVCPRO50 (ITU-R
     /// BT.1618) and DVCPRO HD (ITU-R BT.1620).
     Dv,
+    /// Snow, an experimental format of FFmpeg. The size goes to
+    /// [`set_size`](crate::Decoder::set_size).
+    Snow,
     /// FFV1 (RFC 9043), versions 0 to 3, which keeps every sample as it was.
     Ffv1,
     /// HuffYUV, and FFVHUFF, which FFmpeg made out of it for more kinds of samples. Both
@@ -551,6 +554,7 @@ impl Codec {
             b"ML20" | b"LM20" => Codec::Mimic,
             b"VIXL" => Codec::VideoXl,
             b"RJPG" => Codec::NuppelVideo,
+            b"SNOW" => Codec::Snow,
             b"IMM4" => Codec::Imm4,
             b"WNV1" | b"YUV8" => Codec::Winnov,
             b"AASC" | b"AAS4" => Codec::AutodeskRle,
@@ -770,6 +774,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::VideoXl
         | Codec::NuppelVideo
         | Codec::Winnov
+        | Codec::Snow
         | Codec::Imm4
         | Codec::AutodeskRle
         | Codec::Arbc

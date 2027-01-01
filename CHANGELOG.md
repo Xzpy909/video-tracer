@@ -20,30 +20,31 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::CdGraphics`), CDToons (`Codec::CdToons`), Kega Game Video (`Codec::KegaGameVideo`),
   SGI RLE (`Codec::SgiRle`) and SGI Motion Video Compressor 1 and 2 (`Codec::SgiMvc1`,
   `Codec::SgiMvc2`), Infinity IMM4 (`Codec::Imm4`), Intel H.263 (`Codec::IntelH263`), HuffYUV MT
-  (`Codec::HuffYuvMt`), Motion JPEG B (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV
-  (`Codec::Amv`), Sigmatel Motion Video (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), ASUS V1
-  and V2 (`Codec::AsusV1`, `Codec::AsusV2`), ATI VCR1 (`Codec::AtiVcr1`), Auravision Aura 1 and
-  2 (`Codec::Aura1`, `Codec::Aura2`), Brooktree ProSumer (`Codec::ProSumer`), Cirrus Logic
-  AccuPak (`Codec::AccuPak`), CPiA (`Codec::Cpia`), Creative YUV (`Codec::CreativeYuv`), Mimic
-  (`Codec::Mimic`), Miro VideoXL (`Codec::VideoXl`), NuppelVideo (`Codec::NuppelVideo`), Winnov
-  WNV1 (`Codec::Winnov`), Autodesk RLE (`Codec::AutodeskRle`), ARBC (`Codec::Arbc`), ClearVideo
-  (`Codec::ClearVideo`), Deluxe Paint ANM (`Codec::DeluxePaint`), Escape 124 and 130
-  (`Codec::Escape124`, `Codec::Escape130`), IBM UltiMotion (`Codec::UltiMotion`), KMVC
-  (`Codec::Kmvc`), LEAD MCMP (`Codec::Lead`), MidiVid VQ, 3.0 and Archive (`Codec::MidiVid`,
-  `Codec::MidiVid3`, `Codec::MidiVidArchive`), Motion Pixels (`Codec::MotionPixels`), QPEG
-  (`Codec::Qpeg`), RivaTuner Video (`Codec::RivaTuner`), ViewQuest VQC (`Codec::Vqc`), FM Screen
-  Capture (`Codec::FmScreen`), LEAD Screen Capture (`Codec::LeadScreen`), Mandsoft
-  (`Codec::Mandsoft`), MatchWare (`Codec::MatchWare`), RemotelyAnywhere
-  (`Codec::RemotelyAnywhere`), Rsupport (`Codec::Rsupport`), Screen Recorder Gold
-  (`Codec::ScreenRecorderGold`), Screenpresso (`Codec::Screenpresso`), VMware (`Codec::VMware`),
-  WinCAM (`Codec::WinCam`), Go2Meeting (`Codec::Go2Meeting`), Mirillis FIC (`Codec::Mirillis`),
-  ScreenPressor (`Codec::ScreenPressor`), TDSC (`Codec::Tdsc`), Apple Intermediate Codec
-  (`Codec::AppleIntermediate`), Apple Pixlet (`Codec::Pixlet`), APV (`Codec::Apv`), Microsoft
-  Video 1 (`Codec::MicrosoftVideo1`), Microsoft RLE (`Codec::MicrosoftRle`), and from QuickTime
-  Animation (`Codec::QuickTimeAnimation`), Graphics (`Codec::QuickTimeGraphics`), Apple Video
-  (`Codec::AppleVideo`), Planar RGB (`Codec::PlanarRgb`), QuickDraw (`Codec::QuickDraw`),
-  Sorenson Video 1 and 3 (`Codec::SorensonVideo1`, `Codec::SorensonVideo3`), Indeo 2 to 5
-  (`Codec::Indeo2`, `Codec::Indeo3`, `Codec::Indeo4`, `Codec::Indeo5`), RealVideo 1 to 4 and 6
+  (`Codec::HuffYuvMt`), Snow (`Codec::Snow`), Motion JPEG B (`Codec::MotionJpegB`), SP5X
+  (`Codec::Sp5x`), AMV (`Codec::Amv`), Sigmatel Motion Video (`Codec::SigmatelJpeg`), MxPEG
+  (`Codec::MxPeg`), ASUS V1 and V2 (`Codec::AsusV1`, `Codec::AsusV2`), ATI VCR1
+  (`Codec::AtiVcr1`), Auravision Aura 1 and 2 (`Codec::Aura1`, `Codec::Aura2`), Brooktree
+  ProSumer (`Codec::ProSumer`), Cirrus Logic AccuPak (`Codec::AccuPak`), CPiA (`Codec::Cpia`),
+  Creative YUV (`Codec::CreativeYuv`), Mimic (`Codec::Mimic`), Miro VideoXL (`Codec::VideoXl`),
+  NuppelVideo (`Codec::NuppelVideo`), Winnov WNV1 (`Codec::Winnov`), Autodesk RLE
+  (`Codec::AutodeskRle`), ARBC (`Codec::Arbc`), ClearVideo (`Codec::ClearVideo`), Deluxe Paint
+  ANM (`Codec::DeluxePaint`), Escape 124 and 130 (`Codec::Escape124`, `Codec::Escape130`), IBM
+  UltiMotion (`Codec::UltiMotion`), KMVC (`Codec::Kmvc`), LEAD MCMP (`Codec::Lead`), MidiVid VQ,
+  3.0 and Archive (`Codec::MidiVid`, `Codec::MidiVid3`, `Codec::MidiVidArchive`), Motion Pixels
+  (`Codec::MotionPixels`), QPEG (`Codec::Qpeg`), RivaTuner Video (`Codec::RivaTuner`), ViewQuest
+  VQC (`Codec::Vqc`), FM Screen Capture (`Codec::FmScreen`), LEAD Screen Capture
+  (`Codec::LeadScreen`), Mandsoft (`Codec::Mandsoft`), MatchWare (`Codec::MatchWare`),
+  RemotelyAnywhere (`Codec::RemotelyAnywhere`), Rsupport (`Codec::Rsupport`), Screen Recorder
+  Gold (`Codec::ScreenRecorderGold`), Screenpresso (`Codec::Screenpresso`), VMware
+  (`Codec::VMware`), WinCAM (`Codec::WinCam`), Go2Meeting (`Codec::Go2Meeting`), Mirillis FIC
+  (`Codec::Mirillis`), ScreenPressor (`Codec::ScreenPressor`), TDSC (`Codec::Tdsc`), Apple
+  Intermediate Codec (`Codec::AppleIntermediate`), Apple Pixlet (`Codec::Pixlet`), APV
+  (`Codec::Apv`), Microsoft Video 1 (`Codec::MicrosoftVideo1`), Microsoft RLE
+  (`Codec::MicrosoftRle`), and from QuickTime Animation (`Codec::QuickTimeAnimation`), Graphics
+  (`Codec::QuickTimeGraphics`), Apple Video (`Codec::AppleVideo`), Planar RGB
+  (`Codec::PlanarRgb`), QuickDraw (`Codec::QuickDraw`), Sorenson Video 1 and 3
+  (`Codec::SorensonVideo1`, `Codec::SorensonVideo3`), Indeo 2 to 5 (`Codec::Indeo2`,
+  `Codec::Indeo3`, `Codec::Indeo4`, `Codec::Indeo5`), RealVideo 1 to 4 and 6
   (`Codec::RealVideo1`, `Codec::RealVideo2`, `Codec::RealVideo3`, `Codec::RealVideo4`,
   `Codec::RealVideo6`), VP4 (`Codec::Vp4`), VP5 (`Codec::Vp5`), VP7 (`Codec::Vp7`), H.261
   (`Codec::H261`), FLIC (`Codec::Flic`), id RoQ (`Codec::Roq`), id CIN (`Codec::IdCin`), the

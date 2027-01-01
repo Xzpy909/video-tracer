@@ -53,6 +53,7 @@ use crate::output::Output;
 use crate::prores;
 use crate::rv40;
 use crate::rv60;
+use crate::snow;
 use crate::svq1;
 use crate::svq3;
 use crate::theora;
@@ -186,6 +187,7 @@ impl Decoder {
             Codec::Cinepak => Box::new(cinepak::Decoder::new()),
             Codec::Dnxhd => Box::new(dnxhd::Decoder::new(threads)),
             Codec::Dv => Box::new(dv::Decoder::new(threads)),
+            Codec::Snow => Box::new(snow::Decoder::new()),
             Codec::Ffv1 => Box::new(ffv1::Decoder::new(threads)),
             Codec::H261 => Box::<h261::Decoder>::default(),
             Codec::H263 => Box::new(h263::Decoder::new(Variant::H263, threads)),

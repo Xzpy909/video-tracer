@@ -1,14 +1,14 @@
 //! The range coder. It codes bits, each with a state that tells how likely a 1 is.
 
 /// The states of a number: one for each place where a bit can be.
-pub(super) type States = [u8; 32];
+pub(crate) type States = [u8; 32];
 
 /// The state where 0 and 1 are as likely.
-pub(super) const EVEN: u8 = 128;
+pub(crate) const EVEN: u8 = 128;
 
 /// The next state after a 0 and after a 1.
 #[derive(Clone)]
-pub(super) struct Transitions([[u8; 256]; 2]);
+pub(crate) struct Transitions([[u8; 256]; 2]);
 
 impl Default for Transitions {
     /// The table that is used unless a video has its own: with each bit a state goes 5%
@@ -50,6 +50,12 @@ impl Transitions {
         Transitions([after_zero, after_one])
     }
 
+    /// For writing streams in tests.
+    #[cfg(test)]
+    pub fn after(&self, state: u8, bit: bool) -> u8 {
+        self.0[usize::from(bit)][usize::from(state)]
+    }
+
     /// Reads how a table differs from the default one.
     pub fn read(coder: &mut RangeCoder, states: &mut States) -> Transitions {
         let Transitions([_, mut after_one]) = Transitions::default();
@@ -61,7 +67,7 @@ impl Transitions {
 }
 
 #[derive(Clone)]
-pub(super) struct RangeCoder<'a> {
+pub(crate) struct RangeCoder<'a> {
     data: &'a [u8],
     /// The place of the next byte.
     at: usize,

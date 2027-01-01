@@ -7,7 +7,7 @@
 mod header;
 #[cfg(test)]
 mod random;
-mod range;
+pub(crate) mod range;
 mod slice;
 
 use std::sync::Arc;
