@@ -47,6 +47,7 @@ mod dirac;
 mod dnxhd;
 mod dv;
 mod error;
+mod evc;
 mod ffv1;
 mod frame;
 mod h261;

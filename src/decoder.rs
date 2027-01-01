@@ -16,6 +16,7 @@ use crate::dirac;
 use crate::dnxhd;
 use crate::dv;
 use crate::error::Result;
+use crate::evc;
 use crate::ffv1;
 use crate::frame::Frame;
 use crate::h261;
@@ -289,6 +290,7 @@ impl Decoder {
             Codec::Avs1 => Box::new(avs::Decoder::new()),
             Codec::Avs2 => Box::new(avs2::Decoder::new(threads)),
             Codec::Avs3 => Box::new(avs3::Decoder::new(threads)),
+            Codec::Evc => Box::new(evc::Decoder::new()),
             Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
             Codec::Mpeg4 => Box::new(mpeg4::Decoder::new(threads)),
             Codec::MsMpeg4V1 => Box::new(msmpeg4::Decoder::new(Version::V1)),
