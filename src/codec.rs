@@ -22,8 +22,9 @@ pub enum Codec {
     /// AVS3 (IEEE 1857.10), which television in China uses for 8K. In raw streams and MPEG-TS
     /// files it has stream type 0xd4.
     Avs3,
-    /// EVC (ISO/IEC 23094-1), Essential Video Coding, with its Baseline profile. Packets have the
-    /// size of each unit before it, as in MP4 files. In MPEG-TS files it has stream type 0x35.
+    /// EVC (ISO/IEC 23094-1), Essential Video Coding, with its Baseline and Main profiles.
+    /// Packets have the size of each unit before it, as in MP4 files. In MPEG-TS files it has
+    /// stream type 0x35.
     Evc,
     /// MPEG-4 Part 2 (ISO/IEC 14496-2), as DivX from version 4 on, Xvid and many
     /// phones and cameras write it. DivX 3 is another format.

@@ -12,7 +12,7 @@ code for them. There are no encoders.
 | AVS1 (Chinese television) | Jizhun profile with 4:2:0: I, P and B pictures of whole frames, slices, deblocking, streams from before the standard was final | Separate fields, changes of brightness, 4:2:2, the Guangdian profile (AVS+) |
 | AVS2 (Chinese television, 4K) | Main and Main 10 profile with 4:2:0: I, P, F and B pictures, all shapes of blocks and transforms, skip modes, deblocking, sample adaptive offsets, adaptive loop filter, 8 and 10 bits | Separate fields, background pictures, matrices for the quantizer, more than 10 bits |
 | AVS3 (Chinese television, 8K) | Baseline profiles with 8 and 10 bits and 4:2:0: I, P and B pictures, all ways to split blocks, separate blocks for luma and chroma, affine motion, history of vectors, chroma from luma, samples without compression, matrices for the quantizer, patches, all three filters | The High profiles, separate fields, library pictures, more than 10 bits |
-| EVC (MPEG-5 Part 1) | Baseline profile with 8 to 10 bits, 4:2:0 and gray: I, P and B pictures, tables for the quantizers of chroma | The Main profile |
+| EVC (MPEG-5 Part 1) | Baseline and Main profiles with 8 to 10 bits, 4:2:0 and gray: I, P and B pictures, all tools of the Main profile with tiles, adaptive filters and a changed range of samples | Pictures with several slices, long-term references, the 4:4:4 profiles |
 | MPEG-4 Part 2 (DivX, Xvid) | Simple and Advanced Simple profile: B frames, quarter samples, global motion compensation, interlaced frames, data partitioning, packed frames in AVI; Simple Studio profile with 10 bits, 4:2:2, 4:4:4 and RGB | Other profiles: shapes, static sprites, scalable video; predicted pictures and 12 bits in the studio profiles |
 | Microsoft MPEG-4 (v1 to v3, DivX 3) | All three versions | |
 | WMV1 and WMV2 (Windows Media Video 7 and 8) | All that FFmpeg can decode, with both kinds of I pictures in WMV2 | |
@@ -494,12 +494,24 @@ filter for patches with only eight rows of samples. There was no real stream to 
 `TRACER_UAVS3D` and `TRACER_UAVS3D_10` have to name uavs3d built for 8 and 10 bits.
 
 EVC was compared with xevd, by the people behind the standard: on files that their encoder xeve
-made, and on tens of thousands of random streams with 8 and 10 bits. They are the same. The
-random streams leave out what xevd gets wrong: it reads outside of a table in the filter if
-quantizers for chroma are negative or above 51, shows two key pictures in the wrong order if
-nothing is between them, and its program ignores what is hidden on the left and at the top.
-There was no real stream to compare with. `TRACER_XEVD` has to name its program for the
-Baseline profile, `xevdb_app`.
+made, and on tens of thousands of random streams of the Baseline profile and 8,000 of the Main
+profile, with 8 and 10 bits. They are the same. There was no real stream to compare with.
+
+The random streams leave out some things that xevd gets wrong. In both profiles it reads
+outside of a table in the filter if quantizers for chroma are negative or above 51, shows two
+key pictures in the wrong order if nothing is between them, and its program ignores what is
+hidden on the left and at the top. In the Main profile it takes the numbers of tiles for their
+places, takes the times of the second list of pictures from the first one, and keeps some
+settings of the picture before. Its SIMD code also differs from its C code for very noisy
+pictures.
+
+Other mistakes are so common in random streams that xevd had to be corrected for the
+comparison: it uses the filters of the Baseline profile for turned blocks that come before
+any other moved block, loses its place in tiles that are smaller than its buffer, keeps
+pointers to adaptive filters that are gone, overflows when it sorts blocks with 10 bits for
+them, and does not limit chroma when it changes the range. `TRACER_XEVDB` has to name its
+program for the Baseline profile, `xevdb_app`, and `TRACER_XEVD` the corrected one for the Main
+profile, `xevd_app`. `NOSIMD` has to be set for a copy that then uses only its C code.
 
 Snow was compared with FFmpeg on 600 videos that its encoder made with random options, and on
 5,000 with random headers and data. They are the same. The only real file that was found was

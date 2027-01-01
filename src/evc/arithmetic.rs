@@ -19,7 +19,9 @@ pub const LEVEL: usize = 21;
 pub const LAST: usize = 25;
 pub const DIFFERENCE: usize = 27;
 pub const QUANTIZER: usize = 28;
-pub const COUNT: usize = 29;
+pub const BASELINE_COUNT: usize = 29;
+/// With those that only the Main profile has.
+pub const COUNT: usize = 279;
 
 /// How many bits are needed to compare with the range.
 const WINDOW: u32 = 14;
@@ -40,17 +42,29 @@ pub struct Arithmetic<'a> {
 
 impl<'a> Arithmetic<'a> {
     pub fn new(bits: BitReader<'a>) -> Arithmetic<'a> {
+        Arithmetic::with_models(bits, [256 << 1; COUNT])
+    }
+
+    pub fn with_models(bits: BitReader<'a>, models: [u16; COUNT]) -> Arithmetic<'a> {
         let mut coder = Arithmetic {
             bits,
             range: 1 << WINDOW,
             value: 0,
             more: 0,
-            models: [256 << 1; COUNT],
+            models,
             #[cfg(test)]
             writer: None,
         };
         coder.value = coder.bits.take(WINDOW).into();
         coder
+    }
+
+    /// Gives the models to what makes up the bits.
+    #[cfg(test)]
+    pub fn share_models(&mut self) {
+        if let Some(writer) = &mut self.writer {
+            writer.start(&self.models);
+        }
     }
 
     #[inline(always)]
@@ -117,6 +131,27 @@ impl<'a> Arithmetic<'a> {
         bit
     }
 
+    /// Counts bits that are 1. There can be none after the limit, but it still needs a 0.
+    pub fn count_even_bits(&mut self, most: usize) -> Result<usize> {
+        #[cfg(test)]
+        if let Some(writer) = &mut self.writer {
+            return Ok(writer.count_even_bits(most));
+        }
+        let mut count = 0;
+        while self.even_bit() {
+            count += 1;
+            if count > most {
+                return Err(Error::Invalid("a number is too large"));
+            }
+        }
+        Ok(count)
+    }
+
+    /// Reads a number with a fixed length.
+    pub fn even_bits(&mut self, count: u32) -> u32 {
+        (0..count).fold(0, |number, _| number << 1 | u32::from(self.even_bit()))
+    }
+
     /// Reads whether the picture ends.
     pub fn end(&mut self) -> bool {
         #[cfg(test)]
@@ -137,6 +172,16 @@ impl<'a> Arithmetic<'a> {
         }
         let _ = is_over;
         self.bit(SPLIT)
+    }
+
+    /// Counts bits that are 1, up to a limit that needs no 0 after it. The last model is used for
+    /// all that come after it.
+    pub fn count_up_to(&mut self, models: std::ops::Range<usize>, most: usize) -> usize {
+        let mut count = 0;
+        while count < most && self.bit((models.start + count).min(models.end - 1)) {
+            count += 1;
+        }
+        count
     }
 
     /// Counts bits that are 1. The second one and all others share a model.

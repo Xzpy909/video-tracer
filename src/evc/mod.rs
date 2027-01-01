@@ -1,9 +1,10 @@
-//! EVC (ISO/IEC 23094-1), Essential Video Coding. Only its Baseline profile.
+//! EVC (ISO/IEC 23094-1), Essential Video Coding.
 
 mod arithmetic;
 mod block;
 mod filter;
 mod intra;
+mod main;
 mod motion;
 #[cfg(test)]
 mod random;
@@ -22,12 +23,16 @@ use crate::picture::{ChromaFormat, Picture, Plane, Sample, check_size};
 use arithmetic::Arithmetic;
 use block::{Canvas, Reference, Scene, TREE_SIZE};
 use filter::Settings;
+use main::header::{Details, Grid, Tools};
+use main::range::{self, Range};
+use main::{Decoded, Filters};
 use motion::Place;
 
 // Kinds of units. Everything up to the sequence header is a part of a picture.
 const KEY_PICTURE: u32 = 1;
 const SEQUENCE: u32 = 24;
 const PICTURES: u32 = 25;
+const PARAMETERS: u32 = 26;
 
 /// How many pictures are kept when the next group of pictures starts, with the new one.
 const MOST_KEPT: usize = 5;
@@ -72,6 +77,8 @@ struct Sequence {
     chroma: [ChromaTable; 2],
     pixel_aspect: Option<(u32, u32)>,
     color: Color,
+    /// What only the Main profile has.
+    tools: Option<Arc<Tools>>,
 }
 
 /// Quantizers of a chroma plane. The first ones are for negative numbers.
@@ -91,10 +98,21 @@ const DEFAULT_CHROMA: [u8; 28] = [
     40, 41, 41, 41,
 ];
 
+/// The same with the rounding transform of the Main profile.
+const ROUNDED_CHROMA: [u8; 28] = [
+    29, 30, 31, 32, 33, 34, 35, 36, 37, 37, 38, 39, 40, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+    51, 52, 53, 54,
+];
+
 impl ChromaTable {
-    fn new(bits: u32) -> ChromaTable {
+    fn new(bits: u32, has_rounding: bool) -> ChromaTable {
         let negative = 6 * (bits as i32 - 8);
-        let small = (-negative..30).chain(DEFAULT_CHROMA.map(i32::from));
+        let large = if has_rounding {
+            ROUNDED_CHROMA
+        } else {
+            DEFAULT_CHROMA
+        };
+        let small = (-negative..30).chain(large.map(i32::from));
         ChromaTable {
             values: small.collect(),
             negative,
@@ -138,9 +156,14 @@ impl ChromaTable {
 
     /// The same by the quantizer of luma, for a picture that adds something to it.
     fn by_luma(&self, more: i32) -> Vec<i32> {
-        let place = |quantizer: i32| (quantizer + more).clamp(-self.negative, MOST_CHROMA);
-        let value = |quantizer| self.values[(place(quantizer) + self.negative) as usize];
-        (0..52).map(value).collect()
+        (0..52)
+            .map(|quantizer| self.get(quantizer + more))
+            .collect()
+    }
+
+    fn get(&self, quantizer: i32) -> i32 {
+        let quantizer = quantizer.clamp(-self.negative, MOST_CHROMA);
+        self.values[(quantizer + self.negative) as usize]
     }
 }
 
@@ -151,9 +174,12 @@ impl Sequence {
         let profile = bits.take(8);
         // The level, and which tools there are.
         bits.skip(8 + 32 + 32);
-        if profile != 0 && profile != 2 {
-            return Err(Error::Unsupported("EVC with the Main profile"));
-        }
+        // Two more profiles are for streams with a single picture.
+        let is_main = match profile {
+            0 | 2 => false,
+            1 | 3 => true,
+            _ => return Err(Error::Unsupported("other profiles of EVC")),
+        };
         let chroma = read_number(bits)?;
         let (width, height) = (read_number(bits)? as usize, read_number(bits)? as usize);
         let (depth, chroma_depth) = (read_number(bits)?, read_number(bits)?);
@@ -168,18 +194,28 @@ impl Sequence {
         if depth != chroma_depth && chroma != 0 {
             return Err(Error::Unsupported("EVC with other bits for chroma"));
         }
-        if width % 4 != 0 || height % 4 != 0 {
-            return Err(Error::Invalid("the size of the picture"));
-        }
-        if bits.take(13) != 0 {
+        let mut tools = None;
+        if is_main {
+            tools = Some(Tools::parse(bits)?);
+        } else if bits.take(13) != 0 {
             return Err(Error::Invalid("the Baseline profile with other tools"));
         }
-        let group = read_number(bits)?;
-        let gap = if group == 0 { read_number(bits)? } else { 0 };
+        let least = tools.as_ref().map_or(4, Tools::least_size);
+        if width % least != 0 || height % least != 0 {
+            return Err(Error::Invalid("the size of the picture"));
+        }
+        let (mut group, mut gap) = (0, 0);
+        if tools.as_ref().is_none_or(Tools::needs_groups) {
+            group = read_number(bits)?;
+            gap = if group == 0 { read_number(bits)? } else { 0 };
+        }
         if group > 5 || gap > 5 {
             return Err(Error::Invalid("the size of the groups of pictures"));
         }
-        let most_references = read_number(bits)? as usize;
+        let most_references = match tools.as_mut().filter(|tools| tools.has_lists) {
+            Some(tools) => tools.parse_lists(bits)?,
+            None => read_number(bits)? as usize,
+        };
         let mut hidden = [0; 4];
         if bits.flag() {
             let unit = if chroma == 0 { 1 } else { 2 };
@@ -191,7 +227,8 @@ impl Sequence {
             }
         }
         let depth = 8 + depth;
-        let mut tables = [0, 1].map(|_| ChromaTable::new(depth));
+        let has_rounding = tools.as_ref().is_some_and(|tools| tools.has_rounding);
+        let mut tables = [0, 1].map(|_| ChromaTable::new(depth, has_rounding));
         if chroma != 0 && bits.flag() {
             let (is_same, starts_at_16) = (bits.flag(), bits.flag());
             tables[0] = ChromaTable::read(bits, depth, starts_at_16)?;
@@ -212,6 +249,7 @@ impl Sequence {
             chroma: tables,
             pixel_aspect: None,
             color: Color::default(),
+            tools: tools.map(Arc::new),
         };
         if bits.flag() {
             sequence.read_display(bits);
@@ -247,28 +285,57 @@ impl Sequence {
 #[derive(Debug, Clone)]
 struct PictureSettings {
     sequence: u32,
+    /// How many pictures both lists have if a picture does not say it.
+    counts: [usize; 2],
+    /// Whether pictures choose their second list on its own.
+    has_second_choice: bool,
+    grid: Option<Grid>,
+    /// How many bits the numbers of tiles have, and the numbers if they are not in order.
+    number_length: u32,
+    numbers: Option<Vec<u32>>,
+    /// Which change of the range is used for the output.
+    range: Option<u32>,
+    has_any_order: bool,
     is_separate: bool,
-    has_changes: bool,
+    /// The smallest area whose quantizer can change, as a power of two.
+    change_area: Option<u32>,
 }
 
 impl PictureSettings {
     /// Returns also its number.
     fn parse(bits: &mut BitReader) -> Result<(u32, PictureSettings)> {
         let (number, sequence) = (read_number(bits)?, read_number(bits)?);
-        // How many pictures both lists have, which is not used without lists in the stream.
-        for _ in 0..3 {
-            read_number(bits)?;
-        }
-        bits.skip(1);
-        if !bits.flag() {
-            return Err(Error::Unsupported("EVC with tiles"));
-        }
+        let counts = [read_number(bits)?, read_number(bits)?].map(|count| count as usize + 1);
         read_number(bits)?;
-        bits.skip(3);
+        let has_second_choice = bits.flag();
+        let grid = if bits.flag() {
+            None
+        } else {
+            Some(Grid::parse(bits)?)
+        };
+        let number_length = read_number(bits)? + 1;
+        if number_length > 16 {
+            return Err(Error::Invalid("the numbers of tiles"));
+        }
+        let numbers = bits.flag().then(|| {
+            let count = grid.as_ref().map_or(1, Grid::count);
+            (0..count).map(|_| bits.take(number_length)).collect()
+        });
+        let range = bits.flag().then(|| bits.take(5));
         let settings = PictureSettings {
             sequence,
+            counts,
+            has_second_choice,
+            grid,
+            number_length,
+            numbers,
+            range,
+            has_any_order: bits.flag(),
             is_separate: bits.flag(),
-            has_changes: bits.flag(),
+            change_area: match bits.flag() {
+                true => Some(read_number(bits)? + 6),
+                false => None,
+            },
         };
         bits.check()?;
         Ok((number, settings))
@@ -290,10 +357,24 @@ struct Header {
     quantizer: i32,
     /// What is added to it for Cb and Cr.
     chroma: [i32; 2],
+    /// Only for the Main profile.
+    details: Details,
 }
 
 impl Header {
-    fn parse(bits: &mut BitReader, is_key: bool) -> Result<Header> {
+    fn parse(
+        bits: &mut BitReader,
+        is_key: bool,
+        sequence: &Sequence,
+        settings: &PictureSettings,
+    ) -> Result<Header> {
+        let tools = sequence.tools.as_deref();
+        let mut details = Details::default();
+        if tools.is_some() {
+            details.parse_tiles(bits, settings)?;
+        } else if settings.grid.is_some() {
+            return Err(Error::Unsupported("tiles in the Baseline profile"));
+        }
         let kind = match read_number(bits)? {
             0 => PictureKind::B,
             1 => PictureKind::P,
@@ -304,21 +385,30 @@ impl Header {
             // Whether earlier pictures are not shown.
             bits.skip(1);
         }
-        if kind != PictureKind::Intra && bits.flag() {
+        if let Some(tools) = tools {
+            details.parse(bits, tools, settings, kind, is_key, sequence.is_gray)?;
+        } else if kind != PictureKind::Intra && bits.flag() {
             for _ in 0..if kind == PictureKind::B { 2 } else { 1 } {
                 read_number(bits)?;
             }
         }
-        let header = Header {
-            kind,
-            has_filter: bits.flag(),
-            quantizer: bits.take(6) as i32,
-            chroma: [read_signed(bits)?, read_signed(bits)?],
-        };
+        let has_filter = bits.flag();
+        if has_filter && tools.is_some_and(|tools| tools.has_wide_edges) {
+            details.parse_edges(bits)?;
+        }
+        let quantizer = bits.take(6) as i32;
+        let chroma = [read_signed(bits)?, read_signed(bits)?];
+        details.parse_sizes(bits, settings);
         bits.check()?;
         bits.align();
-        match header.quantizer {
-            0..52 => Ok(header),
+        match quantizer {
+            0..52 => Ok(Header {
+                kind,
+                has_filter,
+                quantizer,
+                chroma,
+                details,
+            }),
             _ => Err(Error::Invalid("a quantizer")),
         }
     }
@@ -397,6 +487,42 @@ impl<S> Pictures<S> {
         }))
     }
 
+    #[cfg(test)]
+    fn times(&self) -> Vec<i32> {
+        self.0.iter().map(|kept| kept.reference.time).collect()
+    }
+
+    /// Finds the pictures of lists in the stream, and forgets those that are in none.
+    fn choose(
+        &mut self,
+        kind: PictureKind,
+        time: i32,
+        lists: &[Vec<i32>; 2],
+        counts: [usize; 2],
+    ) -> Result<References<S>> {
+        self.0.retain(|kept| {
+            let mut distances = lists.iter().flatten();
+            distances.any(|distance| time - distance == kept.reference.time)
+        });
+        let mut found = [Vec::new(), Vec::new()];
+        let count = match kind {
+            PictureKind::B => 2,
+            PictureKind::P => 1,
+            PictureKind::Intra => 0,
+        };
+        for ((found, list), count) in found.iter_mut().zip(lists).zip(counts).take(count) {
+            for number in 0..count {
+                let mut kept = self.0.iter().map(|kept| &kept.reference);
+                let is_wanted =
+                    |distance: &i32| kept.find(|reference| reference.time == time - distance);
+                let reference = list.get(number).and_then(is_wanted);
+                let missing = Error::Missing("a picture to predict from");
+                found.push(Arc::clone(reference.ok_or(missing)?));
+            }
+        }
+        Ok(found)
+    }
+
     /// Forgets pictures that are not needed any more when a new group starts.
     fn clean(&mut self, gap: i32) {
         let mut index = 0;
@@ -453,6 +579,23 @@ impl Moment {
         self.time = self.last + (((2 * place + 1) << (group - layer)) - 2 * count);
         Ok(())
     }
+
+    /// Goes on with a picture that says the last bits of its time.
+    fn take_time(&mut self, layer: u32, time: u32, bits: u32) {
+        let whole = 1 << bits;
+        let low = self.last & (whole - 1);
+        let mut next = self.last - low + time as i32;
+        if next <= self.last - whole / 2 {
+            next += whole;
+        } else if next > self.last + whole / 2 {
+            next -= whole;
+        }
+        self.layer = layer;
+        self.time = next;
+        if layer == 0 {
+            self.last = next;
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -460,6 +603,10 @@ pub(crate) struct Decoder {
     /// By their numbers.
     sequences: BTreeMap<u32, Sequence>,
     settings: BTreeMap<u32, PictureSettings>,
+    filters: BTreeMap<u32, Arc<Filters>>,
+    ranges: BTreeMap<u32, Arc<Range>>,
+    /// The number of bits in the last sequence header.
+    bits: u32,
     /// The one of the last picture.
     sequence: Option<Sequence>,
     bytes: Pictures<u8>,
@@ -480,6 +627,9 @@ impl Decoder {
         Decoder {
             sequences: BTreeMap::new(),
             settings: BTreeMap::new(),
+            filters: BTreeMap::new(),
+            ranges: BTreeMap::new(),
+            bits: 8,
             sequence: None,
             bytes: Pictures(Vec::new()),
             words: Pictures(Vec::new()),
@@ -507,12 +657,28 @@ impl Decoder {
         match kind - 1 {
             SEQUENCE => {
                 let (number, sequence) = Sequence::parse(&mut bits)?;
+                self.bits = sequence.bits;
                 self.sequences.insert(number, sequence);
                 Ok(())
             }
             PICTURES => {
                 let (number, settings) = PictureSettings::parse(&mut bits)?;
                 self.settings.insert(number, settings);
+                Ok(())
+            }
+            PARAMETERS => {
+                let (number, kind) = (bits.take(5), bits.take(3));
+                match kind {
+                    0 => {
+                        let filters = Filters::parse(&mut bits)?;
+                        self.filters.insert(number, Arc::new(filters));
+                    }
+                    1 => {
+                        let range = Range::parse(&mut bits, self.bits)?;
+                        self.ranges.insert(number, Arc::new(range));
+                    }
+                    _ => {}
+                }
                 Ok(())
             }
             kind @ 0..=KEY_PICTURE => {
@@ -548,7 +714,7 @@ impl Decoder {
             self.finish(output);
             self.reset();
         }
-        let header = Header::parse(&mut bits, is_key)?;
+        let header = Header::parse(&mut bits, is_key, &sequence, &settings)?;
         self.sequence = Some(sequence.clone());
         let is_intra = header.kind == PictureKind::Intra;
         if is_key {
@@ -565,7 +731,10 @@ impl Decoder {
                 return Err(Error::Missing("a picture to predict from"));
             }
             let now = self.now.get_or_insert_default();
-            now.next(layer, sequence.group)?;
+            match sequence.tools.as_ref().and_then(|tools| tools.time_bits) {
+                Some(bits) => now.take_time(layer, header.details.time, bits),
+                None => now.next(layer, sequence.group)?,
+            }
             if is_start && is_intra {
                 self.start = Some(now.time);
                 self.next = now.time;
@@ -588,12 +757,22 @@ impl Decoder {
         info.pixel_aspect = sequence.pixel_aspect;
         info.color = sequence.color;
         info.is_key = is_intra;
+        let mut tables = None;
+        let has_range = sequence.tools.as_ref().is_some_and(|tools| tools.has_range);
+        if let Some(number) = settings.range.filter(|_| has_range) {
+            let range = self.ranges.get(&number);
+            let range = range.ok_or(Error::Missing("the change of the range"))?;
+            let chroma = [&sequence.chroma[0], &sequence.chroma[1]];
+            tables = Some(range.tables(chroma, sequence.bits)?);
+        }
         let task = Task {
             sequence: &sequence,
             settings: &settings,
             header: &header,
             now: &now,
             is_start: is_key || self.start == Some(now.time),
+            filters: &self.filters,
+            tables: tables.as_ref(),
         };
         let (samples, result) = if sequence.bits == 8 {
             let (picture, result) = task.run(&mut self.bytes, bits, &mut info)?;
@@ -602,12 +781,15 @@ impl Decoder {
             let (picture, result) = task.run(&mut self.words, bits, &mut info)?;
             (Samples::Words(crop(picture, &sequence.hidden)), result)
         };
-        self.show(
-            now.time,
-            Frame { samples, info },
-            1 << sequence.group,
-            output,
-        );
+        let most = match sequence
+            .tools
+            .as_ref()
+            .is_some_and(|tools| !tools.needs_groups())
+        {
+            true => sequence.most_references.min(MOST_REFERENCES),
+            false => 1 << sequence.group,
+        };
+        self.show(now.time, Frame { samples, info }, most, output);
         result
     }
 
@@ -673,6 +855,9 @@ struct Task<'a> {
     now: &'a Moment,
     /// Whether no earlier pictures are used from here on.
     is_start: bool,
+    filters: &'a BTreeMap<u32, Arc<Filters>>,
+    /// What changes the range of the output.
+    tables: Option<&'a range::Tables>,
 }
 
 impl Task<'_> {
@@ -688,25 +873,104 @@ impl Task<'_> {
             now,
             ..
         } = *self;
-        let references = pictures.find(header.kind, now, sequence.most_references)?;
+        let details = &header.details;
+        let references = match &details.lists {
+            Some(lists) => pictures.choose(header.kind, now.time, lists, details.counts)?,
+            None => pictures.find(header.kind, now, sequence.most_references)?,
+        };
         let chroma = [0, 1].map(|i| sequence.chroma[i].by_luma(header.chroma[i]));
         let chroma = [&*chroma[0], &*chroma[1]];
+        let gray = S::from_word(1 << (sequence.bits - 1));
+        let (planes, format) = match sequence.is_gray {
+            true => (1, ChromaFormat::Gray),
+            false => (3, ChromaFormat::Yuv420),
+        };
+        let (width, height) = (sequence.width, sequence.height);
+        let picture = Picture::new(width, height, format, planes, gray)?;
+        let mut motions = Vec::new();
+        let mut vectors = Vec::new();
+        let result;
+        let picture = if let Some(tools) = sequence.tools.as_deref() {
+            let task = main::Task {
+                tools,
+                settings: self.settings,
+                header,
+                filters: self.filters,
+                references: [&references[0], &references[1]],
+                time: now.time,
+                bits: sequence.bits,
+                chroma,
+            };
+            let decoded: Decoded<S> = task.run(picture, bits)?;
+            (motions, result) = (decoded.motions, decoded.result);
+            info.missing_macroblocks = decoded.missing << (2 * (tools.tree_log - 4));
+            decoded.picture
+        } else {
+            let canvas;
+            (canvas, result) =
+                self.decode_baseline(pictures, &references, chroma, picture, bits, info);
+            vectors = canvas.units.iter().map(|unit| unit.vectors[0]).collect();
+            canvas.picture
+        };
+        info.is_damaged = info.missing_macroblocks > 0 || result.is_err();
+        let picture = Arc::new(picture);
+        if self.is_start {
+            pictures.0.clear();
+        } else if now.layer == 0 && details.lists.is_none() {
+            pictures.clean(sequence.gap);
+        }
+        // The highest layer is not used by others.
+        let has_times = sequence
+            .tools
+            .as_ref()
+            .is_some_and(|tools| tools.time_bits.is_some());
+        if now.layer == 0 || now.layer < sequence.group || has_times {
+            let times: Vec<i32> = references[0]
+                .iter()
+                .map(|reference| reference.time)
+                .collect();
+            let reference = Reference {
+                picture: Arc::clone(&picture),
+                vectors,
+                time: now.time,
+                first_time: times.first().copied().unwrap_or(now.time),
+                motions,
+                times,
+            };
+            pictures.keep(now.layer, Arc::new(reference));
+        }
+        let shown = match self.tables {
+            Some(tables) => Arc::new(range::apply(&picture, tables, sequence.bits)),
+            None => picture,
+        };
+        Ok((shown, result))
+    }
+
+    fn decode_baseline<S: Sample + Send + Sync>(
+        &self,
+        pictures: &Pictures<S>,
+        references: &References<S>,
+        chroma: [&[i32]; 2],
+        picture: Picture<S>,
+        bits: BitReader,
+        info: &mut FrameInfo,
+    ) -> (Canvas<S>, Result<()>) {
+        let Task {
+            sequence,
+            header,
+            now,
+            ..
+        } = *self;
+        let (width, height) = (sequence.width, sequence.height);
         let scene = Scene {
             references: [&references[0], &references[1]],
             time: now.time,
             size: (sequence.width, sequence.height),
             bits: sequence.bits,
             is_separate: self.settings.is_separate,
-            has_changes: self.settings.has_changes,
+            has_changes: self.settings.change_area.is_some(),
             chroma,
         };
-        let gray = S::from_word(1 << (sequence.bits - 1));
-        let (planes, format) = match sequence.is_gray {
-            true => (1, ChromaFormat::Gray),
-            false => (3, ChromaFormat::Yuv420),
-        };
-        let (width, height) = scene.size;
-        let picture = Picture::new(width, height, format, planes, gray)?;
         let mut canvas = Canvas::new(picture);
         let mut places = (0..height).step_by(TREE_SIZE).flat_map(|y| {
             let places = (0..width).step_by(TREE_SIZE);
@@ -745,7 +1009,6 @@ impl Task<'_> {
             }
         }
         info.missing_macroblocks = missing * (TREE_SIZE / 16).pow(2);
-        info.is_damaged = missing > 0 || result.is_err();
         if header.has_filter {
             let settings = Settings {
                 chroma,
@@ -753,23 +1016,7 @@ impl Task<'_> {
             };
             filter::filter(&mut canvas, &settings);
         }
-        let picture = Arc::new(canvas.picture);
-        if self.is_start {
-            pictures.0.clear();
-        } else if now.layer == 0 {
-            pictures.clean(sequence.gap);
-        }
-        // The highest layer is not used by others.
-        if now.layer == 0 || now.layer < sequence.group {
-            let reference = Reference {
-                picture: Arc::clone(&picture),
-                vectors: canvas.units.iter().map(|unit| unit.vectors[0]).collect(),
-                time: now.time,
-                first_time: references[0].first().map_or(now.time, |first| first.time),
-            };
-            pictures.keep(now.layer, Arc::new(reference));
-        }
-        Ok((picture, result))
+        (canvas, result)
     }
 }
 

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use super::arithmetic::{self as models, Arithmetic};
 use super::intra::{self, Edges};
+use super::main::block::Motion;
 use super::motion::{self, Place, Prediction, Room};
 use super::transform::{self, Block};
 use crate::avs2::motion::{NOTHING, Vector};
@@ -53,6 +54,9 @@ pub struct Reference<S> {
     /// When the picture is shown, and the first one of its own first list.
     pub time: i32,
     pub first_time: i32,
+    /// The same for both lists in the Main profile, and the times of all pictures in the first.
+    pub motions: Vec<Motion>,
+    pub times: Vec<i32>,
 }
 
 /// What all blocks of a picture have in common.
