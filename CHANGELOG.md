@@ -9,7 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   Microsoft RLE (`Codec::MicrosoftRle`), and from QuickTime Animation
   (`Codec::QuickTimeAnimation`), Graphics (`Codec::QuickTimeGraphics`), Apple Video
   (`Codec::AppleVideo`), Planar RGB (`Codec::PlanarRgb`), QuickDraw (`Codec::QuickDraw`) and
-  Sorenson Video 1 (`Codec::SorensonVideo1`).
+  Sorenson Video 1 and 3 (`Codec::SorensonVideo1`, `Codec::SorensonVideo3`).
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 

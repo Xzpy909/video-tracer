@@ -2,7 +2,7 @@
 
 use crate::{
     apv, cineform, cinepak, dnxhd, dv, ffv1, h263, huffyuv, lagarith, magicyuv, mjpeg, mpeg2,
-    mpeg4, msmpeg4, old, prores, svq1, theora, utvideo, vc1, vp6,
+    mpeg4, msmpeg4, old, prores, svq1, svq3, theora, utvideo, vc1, vp6,
 };
 
 /// A video format.
@@ -53,6 +53,8 @@ pub enum Codec {
     QuickDraw,
     /// Sorenson Video 1 from QuickTime 3, which is also called SVQ1.
     SorensonVideo1,
+    /// Sorenson Video 3 from QuickTime 5, which is also called SVQ3.
+    SorensonVideo3,
     /// Advanced Professional Video (RFC 9924).
     Apv,
     /// CineForm HD, as GoPro's programs and others write it for editing. VC-5 (SMPTE ST 2073),
@@ -137,6 +139,7 @@ impl Codec {
             b"8BPS" => Codec::PlanarRgb,
             b"QDRW" => Codec::QuickDraw,
             b"SVQ1" | b"SVQI" => Codec::SorensonVideo1,
+            b"SVQ3" => Codec::SorensonVideo3,
             b"APV1" => Codec::Apv,
             b"CFHD" => Codec::CineForm,
             b"FFV1" => Codec::Ffv1,
@@ -192,6 +195,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::PlanarRgb
         | Codec::QuickDraw => old::packet_starts(stream),
         Codec::SorensonVideo1 => svq1::packet_starts(stream),
+        Codec::SorensonVideo3 => svq3::packet_starts(stream),
         Codec::Apv => apv::packet_starts(stream),
         Codec::ProRes => prores::packet_starts(stream),
         Codec::Vc1 => vc1::packet_starts(stream),
