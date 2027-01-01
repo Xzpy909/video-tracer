@@ -128,6 +128,12 @@ pub enum Codec {
     Dxv,
     /// NotchLC (`nclc`, `nlc1`).
     NotchLc,
+    /// NewTek SpeedHQ, which NDI uses too (`SHQ0` to `SHQ5`, `SHQ7`, `SHQ9`).
+    SpeedHq,
+    /// vMix Video (`VMX1`).
+    Vmix,
+    /// Media 100 (`601N`, `601P`, `dtNT`, `dtPA`).
+    Media100,
     /// Canopus Lossless (`CLLC`).
     CanopusLossless,
     /// MSZH, one of the two formats of LCL, the LossLess Codec Library. Packets without data stand
@@ -232,6 +238,11 @@ impl Codec {
             b"HAP1" | b"HAP5" | b"HAPY" | b"HAPA" | b"HAPM" => Codec::Hap,
             b"DXDI" | b"DXD3" => Codec::Dxv,
             b"NCLC" | b"NLC1" => Codec::NotchLc,
+            b"SHQ0" | b"SHQ1" | b"SHQ2" | b"SHQ3" | b"SHQ4" | b"SHQ5" | b"SHQ7" | b"SHQ9" => {
+                Codec::SpeedHq
+            }
+            b"VMX1" => Codec::Vmix,
+            b"601N" | b"601P" | b"DTNT" | b"DTPA" => Codec::Media100,
             b"CLLC" => Codec::CanopusLossless,
             b"MSZH" => Codec::LclMszh,
             b"ZLIB" => Codec::LclZlib,
@@ -370,6 +381,9 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Hap
         | Codec::Dxv
         | Codec::NotchLc
+        | Codec::SpeedHq
+        | Codec::Vmix
+        | Codec::Media100
         | Codec::CanopusLossless
         | Codec::LclMszh
         | Codec::LclZlib

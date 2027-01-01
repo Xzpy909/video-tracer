@@ -112,6 +112,9 @@ impl Decoder {
             Codec::Hap => Box::new(live::hap::Decoder::new(threads)),
             Codec::Dxv => Box::new(live::dxv::Decoder::new(threads)),
             Codec::NotchLc => Box::new(live::notchlc::Decoder::new(threads)),
+            Codec::SpeedHq => Box::new(live::speedhq::Decoder::new(threads)),
+            Codec::Vmix => Box::new(live::vmix::Decoder::new(threads)),
+            Codec::Media100 => Box::new(mjpeg::media100::Decoder::new()),
             Codec::CanopusLossless => Box::<lossless::Decoder<Canopus>>::default(),
             Codec::LclMszh => Box::<lossless::Decoder<Lcl<false>>>::default(),
             Codec::LclZlib => Box::<lossless::Decoder<Lcl<true>>>::default(),
@@ -201,23 +204,23 @@ impl Decoder {
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4, FFV1,
     /// HuffYUV, Ut Video, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, VP3, VP4, Indeo 2,
     /// RealVideo 1 to 3, CamStudio, TSCC, TSCC2, MSA1, MTS2, ZMBV, Fraps, Dxtory, Hap, DXV,
-    /// Smacker, Bink, TrueMotion 2 and the old formats of Microsoft and QuickTime need it. So do a
-    /// few MPEG-4 files that lack headers or have a wrong size in them, and Sorenson Video 3
-    /// without its own header. Motion JPEG uses it to tell fields from frames, and to leave out
-    /// rows that are not part of the picture. Cinepak takes this one rather than its own. VP6 in
-    /// Flash videos uses it to leave out hidden columns and rows, unless
-    /// [`configure`](Self::configure) tells how many there are. The other formats have it in their
-    /// own headers and ignore this.
+    /// SpeedHQ, vMix Video, Media 100, Smacker, Bink, TrueMotion 2 and the old formats of
+    /// Microsoft and QuickTime need it. So do a few MPEG-4 files that lack headers or have a wrong
+    /// size in them, and Sorenson Video 3 without its own header. Motion JPEG uses it to tell
+    /// fields from frames, and to leave out rows that are not part of the picture. Cinepak takes
+    /// this one rather than its own. VP6 in Flash videos uses it to leave out hidden columns and
+    /// rows, unless [`configure`](Self::configure) tells how many there are. The other formats
+    /// have it in their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
 
     /// Tells the four characters that the container has for the format. This is
     /// optional. For ProRes they tell whether samples have 10 or 12 bits. Some old
-    /// MPEG-4 encoders do things in their own way, and at times this is the only sign
-    /// of them. The same is true of Avid's Motion JPEG. Ut Video needs them, because
-    /// nothing else tells which variant it is, and so does version 4 of Smacker. Bink
-    /// needs them to know its version.
+    /// MPEG-4 encoders do things in their own way, and at times this is the only
+    /// sign of them. The same is true of Avid's Motion JPEG. Ut Video and SpeedHQ
+    /// need them, because nothing else tells which variant it is, and so does
+    /// version 4 of Smacker. Bink needs them to know its version.
     pub fn set_fourcc(&mut self, fourcc: [u8; 4]) {
         self.format.set_fourcc(fourcc);
     }

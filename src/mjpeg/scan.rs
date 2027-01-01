@@ -144,6 +144,20 @@ impl Image {
         (size, result)
     }
 
+    /// Decodes a scan whose data has no markers.
+    pub(super) fn read_plain_scan(
+        &mut self,
+        scan: &Scan,
+        tables: &Tables,
+        data: &[u8],
+    ) -> Result<()> {
+        let grid = Grid {
+            columns: self.columns,
+            rows: self.rows,
+        };
+        self.read_part(scan, tables, data, 0..grid.columns * grid.rows, grid)
+    }
+
     fn read_part(
         &mut self,
         scan: &Scan,

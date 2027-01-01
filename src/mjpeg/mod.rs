@@ -4,6 +4,7 @@
 //! Interlaced video has two images in each packet, one for each field.
 
 mod huffman;
+pub(crate) mod media100;
 #[cfg(test)]
 mod random;
 mod scan;

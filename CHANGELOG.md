@@ -7,6 +7,7 @@ Versions follow [Semantic Versioning](https://semver.org).
 - New formats: MagicYUV (`Codec::MagicYuv`), Lagarith (`Codec::Lagarith`), CineForm HD
   (`Codec::CineForm`), Canopus HQ and HQA (`Codec::CanopusHq`), Canopus HQX
   (`Codec::CanopusHqx`), Hap (`Codec::Hap`), DXV (`Codec::Dxv`), NotchLC (`Codec::NotchLc`),
+  NewTek SpeedHQ (`Codec::SpeedHq`), vMix Video (`Codec::Vmix`), Media 100 (`Codec::Media100`),
   Apple Intermediate Codec (`Codec::AppleIntermediate`), Apple Pixlet (`Codec::Pixlet`), APV
   (`Codec::Apv`), Microsoft Video 1 (`Codec::MicrosoftVideo1`), Microsoft RLE
   (`Codec::MicrosoftRle`), and from QuickTime Animation (`Codec::QuickTimeAnimation`), Graphics
