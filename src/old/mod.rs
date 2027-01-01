@@ -24,6 +24,8 @@ mod random_games;
 mod random_screen;
 pub(crate) mod roq;
 pub(crate) mod smacker;
+pub(crate) mod tscc;
+pub(crate) mod tscc2;
 pub(crate) mod zmbv;
 
 #[cfg(test)]
@@ -251,6 +253,11 @@ pub(crate) trait Draw: Default + Send {
 
     fn pixels(bits: u16) -> Option<Pixels>;
 
+    /// Whether the packet has a picture at all.
+    fn has_picture(&self, _: &[u8]) -> bool {
+        true
+    }
+
     /// Changes the picture. `size` is what is shown of it.
     fn draw(
         &mut self,
@@ -298,6 +305,9 @@ impl<F: Draw> Format for Decoder<F> {
     }
 
     fn decode(&mut self, data: &[u8], timestamp: Option<i64>, output: &mut Output) -> Result<()> {
+        if !self.format.has_picture(data) {
+            return Ok(());
+        }
         let size = self.size.ok_or(Error::Missing("the size"))?;
         check_size(size.0, size.1)?;
         let bits = self.bits.unwrap_or(F::USUAL_BITS);

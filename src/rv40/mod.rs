@@ -65,7 +65,7 @@ pub(crate) fn codes(lengths: &[u8], value: impl Fn(usize) -> u16) -> Vlc {
 }
 
 /// The codes for values with these lengths, in the order of the codes.
-fn in_order(values: impl IntoIterator<Item = (u8, u16)>) -> Vlc {
+pub(crate) fn in_order(values: impl IntoIterator<Item = (u8, u16)>) -> Vlc {
     let mut next = 0u64;
     Vlc::new(values.into_iter().map(|(length, value)| {
         let code = (next >> (32 - length)) as u32;

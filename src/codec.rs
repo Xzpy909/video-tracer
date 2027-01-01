@@ -135,6 +135,11 @@ pub enum Codec {
     Smacker,
     /// CamStudio, which records the screen.
     CamStudio,
+    /// TechSmith Screen Capture Codec, with which Camtasia records the screen (`tscc`). Packets for
+    /// which nothing changes give no frame.
+    Tscc,
+    /// TechSmith Screen Codec 2 (`TSC2`), where the same is true.
+    Tscc2,
     /// Zip Motion Blocks Video, in which DOSBox records games.
     Zmbv,
     /// The first version of Flash Screen Video. Videos in FLV files have it if their `CodecID`
@@ -207,6 +212,8 @@ impl Codec {
             b"YLC0" => Codec::Ylc,
             b"SMK2" | b"SMK4" => Codec::Smacker,
             b"CSCD" => Codec::CamStudio,
+            b"TSCC" => Codec::Tscc,
+            b"TSC2" => Codec::Tscc2,
             b"ZMBV" => Codec::Zmbv,
             b"FSV1" => Codec::FlashScreen1,
             b"H261" => Codec::H261,
@@ -313,6 +320,8 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Flic
         | Codec::IdCin
         | Codec::CamStudio
+        | Codec::Tscc
+        | Codec::Tscc2
         | Codec::Smacker
         | Codec::Fraps
         | Codec::Dxtory
