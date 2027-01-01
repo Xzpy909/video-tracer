@@ -50,7 +50,7 @@ struct Codes {
 }
 
 /// The codes with these lengths. Those of the same length count up.
-fn codes(lengths: &[u8], value: impl Fn(usize) -> u16) -> Vlc {
+pub(crate) fn codes(lengths: &[u8], value: impl Fn(usize) -> u16) -> Vlc {
     let lengths = lengths.iter().map(|&letter| match letter {
         b'0'..=b'9' => letter - b'0',
         _ => letter - b'a' + 10,

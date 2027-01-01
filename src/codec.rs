@@ -70,6 +70,8 @@ pub enum Codec {
     RealVideo3,
     /// RealVideo 4 from RealPlayer 9 and 10.
     RealVideo4,
+    /// RealVideo 6, which is also called RealMedia HD (`.rmhd`).
+    RealVideo6,
     /// Sorenson Video 1 from QuickTime 3, which is also called SVQ1.
     SorensonVideo1,
     /// Sorenson Video 3 from QuickTime 5, which is also called SVQ3.
@@ -220,6 +222,7 @@ impl Codec {
             b"RV20" | b"RVTR" => Codec::RealVideo2,
             b"RV30" => Codec::RealVideo3,
             b"RV40" => Codec::RealVideo4,
+            b"RV60" => Codec::RealVideo6,
             b"SVQ1" | b"SVQI" => Codec::SorensonVideo1,
             b"SVQ3" => Codec::SorensonVideo3,
             b"APV1" => Codec::Apv,
@@ -263,6 +266,7 @@ impl Codec {
             "V_REAL/RV20" => Some(Codec::RealVideo2),
             "V_REAL/RV30" => Some(Codec::RealVideo3),
             "V_REAL/RV40" => Some(Codec::RealVideo4),
+            "V_REAL/RV60" => Some(Codec::RealVideo6),
             "V_THEORA" => Some(Codec::Theora),
             _ => None,
         }
@@ -333,7 +337,8 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::RealVideo1
         | Codec::RealVideo2
         | Codec::RealVideo3
-        | Codec::RealVideo4 => match stream.is_empty() {
+        | Codec::RealVideo4
+        | Codec::RealVideo6 => match stream.is_empty() {
             true => Vec::new(),
             false => vec![0],
         },
