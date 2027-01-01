@@ -22,6 +22,8 @@ code for them. There are no encoders.
 | FFV1 | Versions 0 to 3, both ways to store numbers, 8 to 16 bits, gray, YCbCr and RGB, transparency | Version 4, which is still new, less than 8 bits |
 | HuffYUV and FFVHUFF | All versions, also with codes for each frame, 8 to 16 bits, gray, YCbCr and RGB, transparency, interlaced video | HYMT, which is another format |
 | Ut Video | All 18 variants that FFmpeg knows: 8 and 10 bits, YCbCr and RGB, transparency, interlaced video, and the fast ones whose names start with UM | Gradient and median prediction with 10 bits |
+| MagicYUV | Version 7 of its frames, the only one that FFmpeg knows, in 17 variants: 8 to 14 bits, gray, YCbCr and RGB, transparency, interlaced video | Other versions of its frames |
+| Lagarith | RGB, 4:2:2 and 4:2:0, transparency, packets without data for frames that do not change | Frames without compression or with a reduced size, RGB from before version 1.1 |
 | Theora | Version 3.2, which nearly all files have, with 4:2:0, 4:2:2 and 4:4:4 | Older test versions |
 | VP3 | VP3.1 (`VP31`), which Theora was made out of | VP3.0 (`VP30`), which FFmpeg cannot decode either, and VP4 |
 | VP6 | VP6.0 to VP6.2 from AVI, NSV and Flash files and from games, both ways to store coefficients, transparency in Flash videos, interlaced video | |
@@ -102,8 +104,8 @@ cargo test ffmpeg -- --ignored
 They write streams with random contents, which reach what encoders hardly ever use, and
 compare every sample of every frame. `VIDEO_TRACER_ROUNDS` and `VIDEO_TRACER_SEED` choose
 how many and which ones. For FFV1 and some of HuffYUV, FFmpeg encodes random pictures
-instead, which have to come back exactly. The same is true of some of Ut Video. It also
-encodes videos in every Microsoft format that it can write.
+instead, which have to come back exactly. The same is true of some of Ut Video and MagicYUV.
+It also encodes videos in every Microsoft format that it can write.
 
 FFmpeg up to version 8.0 has wrong tables for one kind of DNxHR, HQX. A newer one can be
 compared with `VIDEO_TRACER_NEW_FFMPEG=1`. This also compares interlaced VP6, which FFmpeg 6.1
@@ -167,10 +169,20 @@ FFmpeg puts rows in the wrong places if the part of a VP6 video for transparency
 No real file has that. Color in interlaced macroblocks is smoothed two rows higher than elsewhere,
 because FFmpeg does so. It could be a mistake there.
 
+Lagarith was compared with FFmpeg 6.1 on all ten files that these collections have, and all 622
+frames are the same. One of the files has empty packets for frames that do not change. The
+collections have no files with MagicYUV. There were also about 2,000 random videos for MagicYUV
+and 1,500 for Lagarith, and all of these are the same.
+
 ### What is not verified
 
 No real file had any of these, and most of them were not compared with another decoder at all:
 
+- Lagarith with a difference that occurs more than a million times in a plane. Its number has
+  a longer code then, and FFmpeg stops one bit earlier than here
+- Lagarith with runs of zeros but no other compression
+- MagicYUV from its own encoder. FFmpeg's encoder made the files that were tried, or they were
+  random
 - VC-1: the direct mode of B pictures between frames and fields, which is only approximate
 - VC-1: the range mapping of the Advanced profile, and range reduction in P pictures
 - VC-1: another quantizer at all four edges of a picture at once (`DQUANT` 2)
@@ -228,7 +240,7 @@ This specification also has an appendix about VP3 with its tables. What it leave
 the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
-Cinepak and VP6. How they work was learned from FFmpeg's source code, and all of their own
+MagicYUV, Lagarith, Cinepak and VP6. How they work was learned from FFmpeg's source code, and all of their own
 tables have its values. The same is true of version 2 of FFV1, which was an experiment that
 RFC 9043 does not describe.
 

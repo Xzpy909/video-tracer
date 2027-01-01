@@ -9,6 +9,8 @@ use crate::ffv1;
 use crate::frame::Frame;
 use crate::h263::{self, Variant};
 use crate::huffyuv;
+use crate::lagarith;
+use crate::magicyuv;
 use crate::mjpeg;
 use crate::mpeg2;
 use crate::mpeg4;
@@ -81,6 +83,8 @@ impl Decoder {
             Codec::Ffv1 => Box::new(ffv1::Decoder::new(threads)),
             Codec::H263 => Box::new(h263::Decoder::new(Variant::H263, threads)),
             Codec::HuffYuv => Box::new(huffyuv::Decoder::new()),
+            Codec::Lagarith => Box::new(lagarith::Decoder::new(threads)),
+            Codec::MagicYuv => Box::new(magicyuv::Decoder::new(threads)),
             Codec::MotionJpeg => Box::new(mjpeg::Decoder::new()),
             Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
             Codec::Mpeg4 => Box::new(mpeg4::Decoder::new(threads)),
@@ -112,7 +116,7 @@ impl Decoder {
     }
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4,
-    /// FFV1, HuffYUV, Ut Video and VP3 need it. So do a few MPEG-4 files that lack headers or
+    /// FFV1, HuffYUV, Ut Video, Lagarith and VP3 need it. So do a few MPEG-4 files that lack headers or
     /// have a wrong size in them. Motion JPEG uses it to tell fields from frames, and to
     /// leave out rows that are not part of the picture. Cinepak takes this one rather than its
     /// own. VP6 in Flash videos uses it to leave out hidden columns and rows, unless
@@ -133,7 +137,8 @@ impl Decoder {
 
     /// Tells the number of bits per pixel that the container has: `biBitCount` in AVI.
     /// Old HuffYUV files need this, where it also tells how samples are predicted. So does
-    /// Cinepak if the video has a palette: then it is 8.
+    /// Cinepak if the video has a palette: then it is 8. For Lagarith it tells whether frames
+    /// of a single color have transparency: then it is 32.
     pub fn set_bits_per_pixel(&mut self, bits: u16) {
         self.format.set_bits_per_pixel(bits);
     }

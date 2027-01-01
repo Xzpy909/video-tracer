@@ -607,6 +607,26 @@ fn facts_from_ut_video() {
 
 /// VP3 has no headers at all.
 #[test]
+fn facts_from_magicyuv_and_lagarith() {
+    let (frames, _) = decode_all("random-7.magicyuv.avi");
+    assert!(frames[0].interlaced().is_some());
+    let (frames, _) = decode_all("random-30.magicyuv.avi");
+    assert_eq!((frames[0].bit_depth(0), frames[0].color().matrix), (10, 1));
+    let (frames, _) = decode_all("random-10.magicyuv.avi");
+    assert_eq!((frames[0].plane_count(), frames[0].bit_depth(3)), (4, 8));
+    assert_eq!(frames[0].color().matrix, 5);
+    assert_eq!(frames[0].color().full_range, Some(true));
+    // Green, blue, red and how opaque it is.
+    let (frames, _) = decode_all("random-4.lagarith.avi");
+    let frame = &frames[0];
+    assert_eq!((frame.plane_count(), frame.color().matrix), (4, 0));
+    // An odd size, where chroma has a sample for the last column and row.
+    let (frames, _) = decode_all("random-27.lagarith.avi");
+    assert_eq!(frames[0].plane_size(0), (25, 5));
+    assert_eq!(frames[0].plane_size(1), (13, 3));
+}
+
+#[test]
 fn vp3_needs_the_size() {
     let stream = stream("random-154.vp3.avi");
     let packets = stream.packets();
