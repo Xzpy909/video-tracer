@@ -627,6 +627,26 @@ fn facts_from_magicyuv_and_lagarith() {
 }
 
 #[test]
+fn facts_from_apv() {
+    let (frames, _) = decode_all("random-13.apv");
+    let frame = &frames[0];
+    assert_eq!((frame.plane_count(), frame.bit_depth(3)), (4, 10));
+    assert!(frame.is_key());
+
+    // MP4 files leave out the size of each packet.
+    let stream = stream("random-10.apv");
+    let packet = stream.packets()[0];
+    let (frames, errors) = decode(stream, [&packet[4..]], 1);
+    assert!(errors.is_empty());
+    assert_checksums(stream, &frames);
+    // Without the end, the other tiles are still there.
+    let (frames, errors) = decode(stream, [&packet[..packet.len() * 3 / 4]], 2);
+    assert_eq!(errors, [Error::UnexpectedEnd]);
+    let all = frames[0].width().div_ceil(16) * frames[0].height().div_ceil(16);
+    assert!(frames[0].is_damaged() && (1..all).contains(&frames[0].missing_macroblocks()));
+}
+
+#[test]
 fn facts_from_cineform() {
     // Two frames share a packet, and the next one only says that it is time for the second.
     let (frames, _) = decode_all("random-14.cineform.avi");

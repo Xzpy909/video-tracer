@@ -258,6 +258,28 @@ pub(crate) fn fields_2_4_8(block: &mut Block) {
     }
 }
 
+/// The transform of APV, which the standard defines exactly. It does not divide by 2^13 at the
+/// end, because that depends on the number of bits. `has_details` is false if there is only the
+/// first coefficient.
+pub(crate) fn apv(block: &mut [i32; 64], has_details: bool) {
+    const WEIGHTS: Weights = [89, 84, 75, 64, 50, 35, 18];
+    if !has_details {
+        *block = [((64 * block[0] + 64) >> 7) * 64; 64];
+        return;
+    }
+    let source = *block;
+    for x in 0..8 {
+        let column = std::array::from_fn(|y| source[8 * y + x]);
+        let values = transform_8(column, &WEIGHTS, 64);
+        for y in 0..8 {
+            block[8 * y + x] = values[y] >> 7;
+        }
+    }
+    for row in block.as_chunks_mut::<8>().0 {
+        *row = transform_8(*row, &WEIGHTS, 0);
+    }
+}
+
 /// Writes a transformed block as samples.
 #[inline]
 pub(crate) fn put(block: &Block, samples: &mut [u8], stride: usize) {

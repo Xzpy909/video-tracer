@@ -1,5 +1,6 @@
 //! The decoder that programs use, which is the same for all formats.
 
+use crate::apv;
 use crate::cineform;
 use crate::cinepak;
 use crate::codec::Codec;
@@ -78,6 +79,7 @@ impl Decoder {
     /// A decoder that uses up to this many threads, with the same result.
     pub fn with_threads(codec: Codec, threads: usize) -> Decoder {
         let format: Box<dyn Format> = match codec {
+            Codec::Apv => Box::new(apv::Decoder::new(threads)),
             Codec::CineForm => Box::new(cineform::Decoder::new(threads)),
             Codec::Cinepak => Box::new(cinepak::Decoder::new()),
             Codec::Dnxhd => Box::new(dnxhd::Decoder::new(threads)),
