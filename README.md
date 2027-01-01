@@ -169,8 +169,10 @@ FFmpeg puts rows in the wrong places if the part of a VP6 video for transparency
 No real file has that. Color in interlaced macroblocks is smoothed two rows higher than elsewhere,
 because FFmpeg does so. It could be a mistake there.
 
-MagicYUV and Lagarith were not tried on real files yet. They were compared with FFmpeg 6.1 on
-random videos, about 2,000 for MagicYUV and 1,500 for Lagarith, and all of these are the same.
+Lagarith was compared with FFmpeg 6.1 on all ten files that these collections have, and all 622
+frames are the same. One of the files has empty packets for frames that do not change. The
+collections have no files with MagicYUV. There were also about 2,000 random videos for MagicYUV
+and 1,500 for Lagarith, and all of these are the same.
 
 ### What is not verified
 
@@ -178,7 +180,9 @@ No real file had any of these, and most of them were not compared with another d
 
 - Lagarith with a difference that occurs more than a million times in a plane. Its number has
   a longer code then, and FFmpeg stops one bit earlier than here
-- Lagarith with runs of zeros but no other compression, and frames that do not change
+- Lagarith with runs of zeros but no other compression
+- MagicYUV from its own encoder. FFmpeg's encoder made the files that were tried, or they were
+  random
 - VC-1: the direct mode of B pictures between frames and fields, which is only approximate
 - VC-1: the range mapping of the Advanced profile, and range reduction in P pictures
 - VC-1: another quantizer at all four edges of a picture at once (`DQUANT` 2)
