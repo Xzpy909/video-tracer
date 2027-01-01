@@ -91,9 +91,22 @@ impl Predictor {
             }
             return target;
         }
+        if self.filter == Filter::Mean {
+            let [x, y] = [0, 1].map(|i| vector[i].signum() * i32::from(part[i] > 0));
+            let other = (start as i32 + y * stride as i32 + x) as usize;
+            let rows = source[start..]
+                .chunks(stride)
+                .zip(source[other..].chunks(stride));
+            for (to, (a, b)) in target.as_chunks_mut::<8>().0.iter_mut().zip(rows) {
+                let (a, b): (&[u8; 8], &[u8; 8]) =
+                    (a.first_chunk().unwrap(), b.first_chunk().unwrap());
+                *to = std::array::from_fn(|i| ((u16::from(a[i]) + u16::from(b[i])) >> 1) as u8);
+            }
+            return target;
+        }
         let has_four = is_luma
             && match self.filter {
-                Filter::Two => false,
+                Filter::Mean | Filter::Two => false,
                 Filter::Four => true,
                 Filter::Either { longest, flattest } => {
                     vector.iter().all(|part| part.unsigned_abs() <= longest)
@@ -191,6 +204,12 @@ fn interpolate_four(
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The largest sum of coefficients in a block so far.
+    pub static LARGEST: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+}
+
 /// Writes a block, which is the sum of the prediction and what its coefficients stand for.
 /// `last` is the place in the zigzag of the last coefficient. Leaves the coefficients at 0.
 pub fn write(
@@ -206,6 +225,11 @@ pub fn write(
     let rows = target.chunks_mut(stride).zip(base.as_chunks::<8>().0);
     let add = |sample: u8, value: i32| (i32::from(sample) + value).clamp(0, 255) as u8;
     let values = &mut block.values;
+    #[cfg(test)]
+    LARGEST.with(|largest| {
+        let sum = values.iter().map(|value| i32::from(*value).abs()).sum();
+        largest.set(largest.get().max(sum));
+    });
     if last <= 1 && prediction.is_some() {
         let value = (i32::from(values[0]) + 15) >> 5;
         for (row, base) in rows {

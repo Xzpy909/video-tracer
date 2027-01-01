@@ -7,6 +7,9 @@ use super::range::RangeReader;
 /// How to find samples between others in luma.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Filter {
+    /// In VP5, from one sample on both sides. If the vector goes between samples in both
+    /// directions, they are across from each other.
+    Mean,
     /// From two samples in each direction.
     Two,
     /// From four.
@@ -36,6 +39,20 @@ pub struct Settings {
 const VERSION_6_2: u8 = 8;
 
 impl Settings {
+    /// For VP5, where nothing else can change.
+    pub fn vp5(is_interlaced: bool, columns: usize, rows: usize) -> Settings {
+        Settings {
+            version: VERSION_6_2,
+            has_filters: false,
+            is_interlaced,
+            columns,
+            rows,
+            filter: Filter::Mean,
+            filter_table: 0,
+            smooths_edges: true,
+        }
+    }
+
     /// Older versions take a slightly shorter way for some blocks.
     pub fn is_old(&self) -> bool {
         self.version < 7

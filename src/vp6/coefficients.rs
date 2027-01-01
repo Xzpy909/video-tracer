@@ -83,18 +83,32 @@ pub enum Source<'a> {
 /// Reads coefficients from an arithmetic coder.
 pub struct Contexts {
     dc: [[[u8; 5]; 3]; 2],
-    /// For how many macroblocks there was hardly any data left.
-    ends: usize,
+    ends: Ends,
 }
+
+/// For how many macroblocks there was hardly any data left.
+#[derive(Default)]
+pub struct Ends(usize);
 
 /// Encoders leave out zeros at the end of the data, which can be enough for a few macroblocks.
 const MOST_ENDS: usize = 10;
+
+impl Ends {
+    /// Looks at the data before each macroblock.
+    pub fn check(&mut self, range: &RangeReader) -> Result<()> {
+        self.0 += usize::from(range.is_at_end());
+        match self.0 > MOST_ENDS {
+            true => Err(Error::UnexpectedEnd),
+            false => Ok(()),
+        }
+    }
+}
 
 impl Contexts {
     pub fn new(models: &Models) -> Contexts {
         Contexts {
             dc: models.dc_contexts(),
-            ends: 0,
+            ends: Ends::default(),
         }
     }
 
@@ -106,10 +120,7 @@ impl Contexts {
         [left, above]: [&mut HasDc; 2],
         blocks: &mut [Block; 6],
     ) -> Result<()> {
-        self.ends += usize::from(range.is_at_end());
-        if self.ends > MOST_ENDS {
-            return Err(Error::UnexpectedEnd);
-        }
+        self.ends.check(range)?;
         for (index, block) in blocks.iter_mut().enumerate() {
             let is_chroma = usize::from(index >= 4);
             let (left, above) = (&mut left[LEFT[index]], &mut above[ABOVE[index]]);
@@ -190,6 +201,12 @@ fn read_value(range: &mut RangeReader, nodes: &[u8], values: &Values) -> i16 {
         };
     }
     let size = range.tree(LARGE_TREE, &values[6..]);
+    read_large(range, size)
+}
+
+/// Reads the rest of an absolute value with one of the last six tokens.
+#[inline(always)]
+pub fn read_large(range: &mut RangeReader, size: usize) -> i16 {
     let bits = [1, 2, 3, 4, 5, 11][size];
     let more = (0..bits).rev().map(|bit| {
         let probability = EXTRA_BITS[size][bit];

@@ -6,18 +6,23 @@
 use std::{env, fs};
 
 use crate::Codec;
+use crate::decoder::Format;
+use crate::output::Output;
 use crate::random::{BitWriter, Random, avi, decode_avi, ffmpeg, for_each_seed};
 
+use super::Container;
 use super::coefficients::{
     ABOVE, END, HasDc, LARGE_TREE, LEAST, LEFT, RUN_TREE, run_codes, token_codes,
 };
 use super::models::{CHANGE_TREE, Models, Values};
 use super::modes::{Kind, MODE_TREE, MODES, ModeReader, Nearby, Reference, SHORT_TREE, Vector};
 use super::range::{RangeReader, Tree};
+use super::render::LARGEST;
 use super::tables::{
     AC_FACTORS, AC_UPDATES, DC_FACTORS, DC_UPDATES, EXTRA_BITS, GROUPS, LONG_VECTOR_UPDATES,
     MODE_CHANGES, ORDER_UPDATES, RUN_UPDATES, SHORT_VECTOR_UPDATES, VECTOR_KIND_UPDATES,
 };
+use super::tables5;
 
 /// Bits for the arithmetic coder, each with the probability of a 0.
 #[derive(Default)]
@@ -128,7 +133,7 @@ fn write_update(random: &mut Random, range: &mut RangeWriter, stays: u8, rarity:
     }
 }
 
-fn write_vector_updates(random: &mut Random, range: &mut RangeWriter, rarity: u32) {
+fn write_mode_updates(random: &mut Random, range: &mut RangeWriter) {
     for _ in 0..3 {
         let is_new = random.one_in(3);
         range.put(is_new, 174);
@@ -150,6 +155,10 @@ fn write_vector_updates(random: &mut Random, range: &mut RangeWriter, rarity: u3
             }
         }
     }
+}
+
+fn write_vector_updates(random: &mut Random, range: &mut RangeWriter, rarity: u32) {
+    write_mode_updates(random, range);
     let updates = [
         VECTOR_KIND_UPDATES.as_flattened(),
         SHORT_VECTOR_UPDATES.as_flattened(),
@@ -569,7 +578,7 @@ impl Layer {
         if self.is_interlaced {
             range.number(field_probability, 8);
         }
-        let mut modes = ModeReader::new(models, self.columns, self.rows);
+        let mut modes = ModeReader::new(&models.modes, self.columns, self.rows);
         let contexts = models.dc_contexts();
         let mut above: Vec<HasDc> = vec![[false; 4]; self.columns];
         let mut left: HasDc = [false; 4];
@@ -676,6 +685,107 @@ fn compare(extension: &str, is_interlaced: bool) {
         (
             decode_avi(codec, &file),
             ffmpeg(path, &["-flags", "+unaligned"]),
+        )
+    });
+}
+
+/// Writes a picture of VP5. After the probabilities there are just `count` random bytes, which
+/// all stand for something.
+fn write_vp5(
+    random: &mut Random,
+    size: Option<[usize; 2]>,
+    is_interlaced: bool,
+    count: u32,
+) -> Vec<u8> {
+    let mut range = RangeWriter::default();
+    range.flag(size.is_none());
+    range.flag(random.one_in(2));
+    range.number(random.below(64), 6);
+    if let Some(size) = size {
+        range.number(random.below(256), 8);
+        range.number(random.below(6), 5);
+        range.number(random.below(4), 2);
+        range.flag(is_interlaced);
+        for _ in 0..2 {
+            for part in size {
+                range.number(part as u32, 8);
+            }
+        }
+        range.number(random.below(4), 2);
+    }
+    let rarity = [1, 3, 20, 1000][random.below(4) as usize];
+    if size.is_none() {
+        write_mode_updates(random, &mut range);
+        for part in [0..4, 4..11] {
+            for updates in &tables5::VECTOR_UPDATES {
+                for &stays in &updates[part.clone()] {
+                    write_update(random, &mut range, stays, rarity);
+                }
+            }
+        }
+    }
+    let updates = [
+        tables5::DC_UPDATES.as_flattened(),
+        tables5::AC_UPDATES
+            .as_flattened()
+            .as_flattened()
+            .as_flattened(),
+    ];
+    for &stays in updates.concat().iter() {
+        write_update(random, &mut range, stays, rarity);
+    }
+    for _ in 0..8 * count {
+        range.flag(random.one_in(2));
+    }
+    range.bytes()
+}
+
+fn write_vp5_file(seed: u64) -> Vec<u8> {
+    let mut random = Random::new(seed);
+    let random = &mut random;
+    let size = [0; 2].map(|_| 1 + random.below(6) as usize);
+    let is_interlaced = random.one_in(3);
+    let file = |packets: &[Vec<u8>]| avi(*b"VP50", (16 * size[1], 16 * size[0]), &[], packets);
+    let mut packets = Vec::new();
+    for number in 0..1 + random.below(6) {
+        let is_key = number == 0 || random.one_in(5);
+        // So many bytes that none are missing.
+        let mut count = 20;
+        loop {
+            packets.push(write_vp5(
+                random,
+                is_key.then_some(size),
+                is_interlaced,
+                count,
+            ));
+            LARGEST.set(0);
+            let mut decoder = super::Decoder::new(Container::Vp5, 1);
+            let mut output = Output::default();
+            let is_whole = packets
+                .iter()
+                .all(|packet| decoder.decode(packet, None, &mut output).is_ok());
+            // No sum may need more than 16 bits, as above.
+            if is_whole && LARGEST.get() < 12_000 {
+                break;
+            }
+            packets.pop();
+            if !is_whole {
+                count += count / 2;
+            }
+        }
+    }
+    file(&packets)
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_vp5_matches_ffmpeg() {
+    for_each_seed("vp5.avi", |seed, path| {
+        let file = write_vp5_file(seed);
+        fs::write(path, &file).unwrap();
+        (
+            decode_avi(Codec::Vp5, &file),
+            ffmpeg(path, &["-cpuflags", "0", "-flags", "+unaligned"]),
         )
     });
 }

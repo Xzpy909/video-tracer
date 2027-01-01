@@ -16,10 +16,14 @@ pub type ModeProbabilities = [[[u8; 10]; 10]; 3];
 /// By how much a count changes, divided by 4.
 pub const CHANGE_TREE: &Tree = &[[1, 2], [!2, !1], [3, !0], [4, !3], [5, !4], [!6, !5]];
 
+/// How often each mode follows another one.
+#[derive(Debug, Clone)]
+pub struct ModeCounts([[[u8; 2]; 10]; 3]);
+
 /// Everything that stays until the next key frame.
 #[derive(Debug, Clone)]
 pub struct Models {
-    mode_counts: [[[u8; 2]; 10]; 3],
+    pub modes: ModeCounts,
     /// For the two parts of a vector: whether it is a long one, and its sign.
     pub is_long: [u8; 2],
     pub sign: [u8; 2],
@@ -35,30 +39,14 @@ pub struct Models {
     pub places: [u8; 64],
 }
 
-impl Models {
-    /// What a key frame starts with.
-    pub fn new(is_interlaced: bool) -> Models {
-        let order = match is_interlaced {
-            true => INTERLACED_ORDER,
-            false => ORDER,
-        };
-        Models {
-            mode_counts: MODE_COUNTS,
-            is_long: [0xa2, 0xa4],
-            sign: [0x80; 2],
-            short_vectors: SHORT_VECTORS,
-            long_vectors: LONG_VECTORS,
-            dc: [[0x80; 11]; 2],
-            ac: [[[[0x80; 11]; 6]; 3]; 2],
-            runs: RUNS,
-            order,
-            places: places(&order),
-        }
+impl ModeCounts {
+    pub fn new() -> ModeCounts {
+        ModeCounts(MODE_COUNTS)
     }
 
-    /// Reads what changes for modes and vectors.
-    pub fn read_vectors(&mut self, range: &mut RangeReader) {
-        for (counts, index) in self.mode_counts.iter_mut().zip(0..) {
+    /// Reads what changes.
+    pub fn read(&mut self, range: &mut RangeReader) {
+        for (counts, index) in self.0.iter_mut().zip(0..) {
             if range.read(174) {
                 let choice = range.number(4) as usize;
                 *counts = OTHER_MODE_COUNTS[choice][index];
@@ -81,74 +69,12 @@ impl Models {
                 }
             }
         }
-        for part in 0..2 {
-            let [is_long, sign] = VECTOR_KIND_UPDATES[part];
-            update(range, &mut self.is_long[part], is_long);
-            update(range, &mut self.sign[part], sign);
-        }
-        for (models, updates) in self.short_vectors.iter_mut().zip(&SHORT_VECTOR_UPDATES) {
-            update_all(range, models, updates);
-        }
-        for (models, updates) in self.long_vectors.iter_mut().zip(&LONG_VECTOR_UPDATES) {
-            update_all(range, models, updates);
-        }
-    }
-
-    /// Reads what changes for coefficients.
-    pub fn read_coefficients(&mut self, range: &mut RangeReader, is_key: bool) {
-        // In key frames, those that don't change are the same as the last one that did.
-        let mut last = [0x80; 11];
-        let mut update_values = |range: &mut RangeReader, models: &mut Values, updates: &Values| {
-            for ((model, last), &stays) in models.iter_mut().zip(&mut last).zip(updates) {
-                if range.read(stays) {
-                    *last = range.probability();
-                    *model = *last;
-                } else if is_key {
-                    *model = *last;
-                }
-            }
-        };
-        for (models, updates) in self.dc.iter_mut().zip(&DC_UPDATES) {
-            update_values(range, models, updates);
-        }
-        if range.flag() {
-            for (group, &stays) in self.order.iter_mut().zip(&ORDER_UPDATES).skip(1) {
-                if range.read(stays) {
-                    *group = range.number(4) as u8;
-                }
-            }
-            self.places = places(&self.order);
-        }
-        for (models, updates) in self.runs.iter_mut().zip(&RUN_UPDATES) {
-            update_all(range, models, updates);
-        }
-        for (before, updates) in AC_UPDATES.iter().enumerate() {
-            for (plane, updates) in updates.iter().enumerate() {
-                for (models, updates) in self.ac[plane][before].iter_mut().zip(updates) {
-                    update_values(range, models, updates);
-                }
-            }
-        }
-    }
-
-    /// The first probabilities of the first coefficient, for luma and chroma and for the number
-    /// of blocks nearby that have one.
-    pub fn dc_contexts(&self) -> [[[u8; 5]; 3]; 2] {
-        self.dc.map(|models| {
-            DC_CONTEXTS.map(|context| {
-                std::array::from_fn(|node| {
-                    let [factor, more] = context[node];
-                    let value = ((i32::from(models[node]) * factor + 128) >> 8) + more;
-                    value.clamp(1, 255) as u8
-                })
-            })
-        })
     }
 
     /// For each number of vectors nearby and for each last mode: first the probability of the
     /// same mode again, and then those for the nodes of the tree with all modes.
-    pub fn modes(&self) -> ModeProbabilities {
-        self.mode_counts.map(|counts| {
+    pub fn probabilities(&self) -> ModeProbabilities {
+        self.0.map(|counts| {
             std::array::from_fn(|last| {
                 let [same, other] = counts[last].map(u32::from);
                 let mut weights = counts.map(|count| 100 * u32::from(count[1]));
@@ -176,13 +102,118 @@ impl Models {
     }
 }
 
-fn update(range: &mut RangeReader, model: &mut u8, stays: u8) {
+impl Models {
+    /// What a key frame starts with.
+    pub fn new(is_interlaced: bool) -> Models {
+        let order = match is_interlaced {
+            true => INTERLACED_ORDER,
+            false => ORDER,
+        };
+        Models {
+            modes: ModeCounts::new(),
+            is_long: [0xa2, 0xa4],
+            sign: [0x80; 2],
+            short_vectors: SHORT_VECTORS,
+            long_vectors: LONG_VECTORS,
+            dc: [[0x80; 11]; 2],
+            ac: [[[[0x80; 11]; 6]; 3]; 2],
+            runs: RUNS,
+            order,
+            places: places(&order),
+        }
+    }
+
+    /// Reads what changes for modes and vectors.
+    pub fn read_vectors(&mut self, range: &mut RangeReader) {
+        self.modes.read(range);
+        for part in 0..2 {
+            let [is_long, sign] = VECTOR_KIND_UPDATES[part];
+            update(range, &mut self.is_long[part], is_long);
+            update(range, &mut self.sign[part], sign);
+        }
+        for (models, updates) in self.short_vectors.iter_mut().zip(&SHORT_VECTOR_UPDATES) {
+            update_all(range, models, updates);
+        }
+        for (models, updates) in self.long_vectors.iter_mut().zip(&LONG_VECTOR_UPDATES) {
+            update_all(range, models, updates);
+        }
+    }
+
+    /// Reads what changes for coefficients.
+    pub fn read_coefficients(&mut self, range: &mut RangeReader, is_key: bool) {
+        let mut last = LastValues::new(is_key);
+        for (models, updates) in self.dc.iter_mut().zip(&DC_UPDATES) {
+            last.update(range, models, updates);
+        }
+        if range.flag() {
+            for (group, &stays) in self.order.iter_mut().zip(&ORDER_UPDATES).skip(1) {
+                if range.read(stays) {
+                    *group = range.number(4) as u8;
+                }
+            }
+            self.places = places(&self.order);
+        }
+        for (models, updates) in self.runs.iter_mut().zip(&RUN_UPDATES) {
+            update_all(range, models, updates);
+        }
+        for (before, updates) in AC_UPDATES.iter().enumerate() {
+            for (plane, updates) in updates.iter().enumerate() {
+                for (models, updates) in self.ac[plane][before].iter_mut().zip(updates) {
+                    last.update(range, models, updates);
+                }
+            }
+        }
+    }
+
+    /// The first probabilities of the first coefficient, for luma and chroma and for the number
+    /// of blocks nearby that have one.
+    pub fn dc_contexts(&self) -> [[[u8; 5]; 3]; 2] {
+        self.dc.map(|models| {
+            DC_CONTEXTS.map(|context| {
+                std::array::from_fn(|node| {
+                    let [factor, more] = context[node];
+                    let value = ((i32::from(models[node]) * factor + 128) >> 8) + more;
+                    value.clamp(1, 255) as u8
+                })
+            })
+        })
+    }
+}
+
+/// Reads what changes in the probabilities for coefficients. In key frames, those that don't
+/// change are the same as the last one that did.
+pub struct LastValues {
+    last: Values,
+    is_key: bool,
+}
+
+impl LastValues {
+    pub fn new(is_key: bool) -> LastValues {
+        LastValues {
+            last: [0x80; 11],
+            is_key,
+        }
+    }
+
+    pub fn update(&mut self, range: &mut RangeReader, models: &mut Values, updates: &Values) {
+        for ((model, last), &stays) in models.iter_mut().zip(&mut self.last).zip(updates) {
+            if range.read(stays) {
+                *last = range.probability();
+                *model = *last;
+            } else if self.is_key {
+                *model = *last;
+            }
+        }
+    }
+}
+
+pub fn update(range: &mut RangeReader, model: &mut u8, stays: u8) {
     if range.read(stays) {
         *model = range.probability();
     }
 }
 
-fn update_all(range: &mut RangeReader, models: &mut [u8], updates: &[u8]) {
+pub fn update_all(range: &mut RangeReader, models: &mut [u8], updates: &[u8]) {
     for (model, &stays) in models.iter_mut().zip(updates) {
         update(range, model, stays);
     }

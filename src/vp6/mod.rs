@@ -1,4 +1,4 @@
-//! VP6, which many Flash videos have, and some AVI files and games.
+//! VP6, which many Flash videos have, and some AVI files and games, and VP5 before it.
 //!
 //! Everything but the coefficients is stored with an arithmetic coder, and most of the time
 //! these are too. Blocks are transformed as in VP3.
@@ -13,6 +13,8 @@ mod random;
 mod range;
 mod render;
 mod tables;
+mod tables5;
+mod vp5;
 
 use std::sync::Arc;
 
@@ -26,7 +28,8 @@ use crate::picture::{ChromaFormat, Picture, Plane};
 use coefficients::{ABOVE, Block, Contexts, HasDc, HuffmanReader, LEFT, Source};
 use header::{Header, Settings};
 use models::Models;
-use modes::{ModeReader, Prediction, Reference};
+use modes::{ModeReader, Prediction, Reference, read_vector};
+use range::RangeReader;
 use render::{Place, Predictor};
 use tables::{AC_FACTORS, DC_FACTORS, FILTER_LIMITS};
 
@@ -47,6 +50,14 @@ pub(crate) enum Container {
     Flash,
     /// There are two videos, and the second one tells how opaque the first one is.
     FlashAlpha,
+    /// For VP5. The first row is at the bottom there too.
+    Vp5,
+}
+
+impl Container {
+    fn is_upside_down(self) -> bool {
+        matches!(self, Container::Avi | Container::Vp5)
+    }
 }
 
 /// A picture that others are predicted from.
@@ -56,12 +67,18 @@ struct Known {
     is_damaged: bool,
 }
 
+/// The probabilities of the two formats.
+enum Coding {
+    Five(Box<vp5::Models>),
+    Six(Box<Models>),
+}
+
 /// One of the videos in a file.
 struct Layer {
     /// All planes, or only luma.
     planes: usize,
     settings: Option<Settings>,
-    models: Models,
+    models: Coding,
     /// The last picture, and the last one that was kept for longer.
     known: Option<[Known; 2]>,
 }
@@ -94,6 +111,8 @@ struct Neighbor {
 
 /// Predicts the first coefficients of a picture.
 struct DcPredictor {
+    /// Whether the blocks above to the left and to the right count too, as in VP5.
+    has_corners: bool,
     above: Vec<[Neighbor; 4]>,
     left: [Neighbor; 4],
     /// For each plane and each reference, the last one.
@@ -101,13 +120,14 @@ struct DcPredictor {
 }
 
 impl DcPredictor {
-    fn new(columns: usize) -> DcPredictor {
+    fn new(columns: usize, has_corners: bool) -> DcPredictor {
         let mut last = [[0; 4]; 3];
         // Without a prediction, chroma starts with something else.
         for last in &mut last[1..] {
             last[Reference::None as usize] = 128;
         }
         DcPredictor {
+            has_corners,
             above: vec![[Neighbor::default(); 4]; columns],
             left: [Neighbor::default(); 4],
             last,
@@ -116,31 +136,67 @@ impl DcPredictor {
 
     fn add(&mut self, column: usize, reference: Reference, blocks: &mut [Block; 6]) {
         for (index, block) in blocks.iter_mut().enumerate() {
-            let left = &mut self.left[LEFT[index]];
-            let above = &mut self.above[column][ABOVE[index]];
-            let last = &mut self.last[index.saturating_sub(3)][reference as usize];
+            let left = self.left[LEFT[index]];
+            let above = self.above[column][ABOVE[index]];
             let get =
-                |other: &Neighbor| (other.reference == reference).then_some(i32::from(other.dc));
-            let expected = match (get(left), get(above)) {
-                (Some(left), Some(above)) => (left + above) / 2,
-                (Some(one), None) | (None, Some(one)) => one,
-                (None, None) => i32::from(*last),
+                |other: Neighbor| (other.reference == reference).then_some(i32::from(other.dc));
+            let mut found = [get(left), get(above), None, None];
+            if self.has_corners {
+                found[2..].copy_from_slice(&self.corners(column, index).map(get));
+            }
+            let mut found = found.into_iter().flatten();
+            let last = &mut self.last[index.saturating_sub(3)][reference as usize];
+            let expected = match (found.next(), found.next()) {
+                (Some(one), Some(other)) => (one + other) / 2,
+                (Some(one), None) => one,
+                _ => i32::from(*last),
             };
             let dc = &mut block.values[0];
             *dc = dc.wrapping_add(expected as i16);
             *last = *dc;
-            *left = Neighbor { reference, dc: *dc };
-            *above = *left;
+            let this = Neighbor { reference, dc: *dc };
+            self.left[LEFT[index]] = this;
+            self.above[column][ABOVE[index]] = this;
         }
+    }
+
+    /// The blocks above, to the left and to the right. The one to the left can be a newer one,
+    /// which is next to the block or even below that.
+    fn corners(&self, column: usize, index: usize) -> [Neighbor; 2] {
+        let place = ABOVE[index];
+        let is_chroma = index >= 4;
+        let get = |column: Option<usize>, place: usize| {
+            column
+                .and_then(|column| self.above.get(column))
+                .map(|above| above[place])
+        };
+        let before = match place {
+            1 => get(Some(column), 0),
+            _ => get(column.checked_sub(1), if is_chroma { place } else { 1 }),
+        };
+        let after = match place {
+            0 => get(Some(column), 1),
+            _ => get(Some(column + 1), if is_chroma { place } else { 0 }),
+        };
+        // To the left of the picture, chroma has something to predict from.
+        let edge = Neighbor {
+            reference: if is_chroma {
+                Reference::None
+            } else {
+                Reference::Missing
+            },
+            dc: 0,
+        };
+        [before.unwrap_or(edge), after.unwrap_or_default()]
     }
 }
 
 impl Layer {
-    fn new(planes: usize) -> Layer {
+    fn new(planes: usize, models: Coding) -> Layer {
         Layer {
             planes,
             settings: None,
-            models: Models::new(false),
+            models,
             known: None,
         }
     }
@@ -151,20 +207,50 @@ impl Layer {
             // Then only a key frame helps.
             self.settings = None;
         }
-        let mut header = Header::read(data, &mut self.settings)?;
-        let settings = self
-            .settings
-            .as_ref()
-            .ok_or(Error::Missing("the key frame"))?;
+        let is_key;
+        let is_golden;
+        let quality;
+        let mut reader;
+        match &mut self.models {
+            Coding::Six(models) => {
+                let header = Header::read(data, &mut self.settings)?;
+                let settings = self.settings.as_ref().ok_or(MISSING_KEY)?;
+                (is_key, is_golden) = (header.is_key, header.is_golden);
+                quality = header.quality;
+                if is_key {
+                    **models = Models::new(settings.is_interlaced);
+                }
+                reader = Reader::Six(Box::new(SixReader::new(header, settings, models)));
+            }
+            Coding::Five(models) => {
+                let mut header = vp5::Header::read(data, &mut self.settings)?;
+                let settings = self.settings.as_ref().ok_or(MISSING_KEY)?;
+                is_key = header.is_key;
+                is_golden = is_key;
+                quality = header.quality;
+                if is_key {
+                    **models = vp5::Models::new();
+                }
+                models.read(&mut header.range, is_key);
+                let (columns, rows) = (settings.columns, settings.rows);
+                let modes = (!is_key).then(|| ModeReader::new(&models.modes, columns, rows));
+                reader = Reader::Five(Box::new(vp5::Reader::new(
+                    header.range,
+                    settings,
+                    models,
+                    modes,
+                    ac_factor(quality),
+                )));
+            }
+        }
+        let settings = self.settings.as_ref().ok_or(MISSING_KEY)?;
         let (columns, rows) = (settings.columns, settings.rows);
-        let (is_key, is_golden) = (header.is_key, header.is_golden);
         let chroma = match self.planes {
             1 => ChromaFormat::Gray,
             _ => ChromaFormat::Yuv420,
         };
         let mut picture = Picture::new(16 * columns, 16 * rows, chroma, self.planes, 128)?;
         if is_key {
-            self.models = Models::new(settings.is_interlaced);
             // Only to fill in what is lost.
             let is_same = |known: &[Known; 2]| {
                 known[0].picture.planes[0].width == 16 * columns
@@ -173,8 +259,7 @@ impl Layer {
             self.known = self.known.take().filter(is_same);
         }
         let known = self.known.as_ref();
-        let result =
-            decode_macroblocks(&mut header, settings, &mut self.models, known, &mut picture);
+        let result = decode_macroblocks(&mut reader, settings, quality, known, &mut picture);
         let (missing, result) = match result {
             Ok(()) => (0, Ok(())),
             Err((done, error)) => {
@@ -216,50 +301,142 @@ fn fill_in(picture: &mut Picture<u8>, other: &Picture<u8>, columns: usize, done:
     }
 }
 
-/// Decodes everything after the header. An error comes with the number of macroblocks before it.
+const MISSING_KEY: Error = Error::Missing("the key frame");
+
+/// What all coefficients but the first one are multiplied with.
+fn ac_factor(quality: usize) -> i16 {
+    4 * i16::from(AC_FACTORS[quality])
+}
+
+/// Reads the macroblocks of a picture.
+enum Reader<'a> {
+    Five(Box<vp5::Reader<'a>>),
+    Six(Box<SixReader<'a>>),
+}
+
+impl<'a> Reader<'a> {
+    fn range(&mut self) -> &mut RangeReader<'a> {
+        match self {
+            Reader::Five(reader) => &mut reader.range,
+            Reader::Six(reader) => &mut reader.range,
+        }
+    }
+
+    /// Reads how the next macroblock is predicted.
+    fn prediction(&mut self) -> Prediction {
+        match self {
+            Reader::Five(reader) => reader.prediction(),
+            Reader::Six(reader) => reader.prediction(),
+        }
+    }
+
+    fn coefficients(&mut self, column: usize, blocks: &mut [Block; 6]) -> Result<()> {
+        match self {
+            Reader::Five(reader) => reader.coefficients(column, blocks),
+            Reader::Six(reader) => reader.coefficients(column, blocks),
+        }
+    }
+}
+
+/// The one for VP6.
+struct SixReader<'a> {
+    range: RangeReader<'a>,
+    models: &'a Models,
+    modes: Option<ModeReader>,
+    source: Source<'a>,
+    contexts: Contexts,
+    factor: i16,
+    left: HasDc,
+    above: Vec<HasDc>,
+    /// What can be left out of a block, by the count of its coefficients.
+    last_places: [u8; 64],
+}
+
+impl<'a> SixReader<'a> {
+    /// Reads the changes of the probabilities.
+    fn new(header: Header<'a>, settings: &Settings, models: &'a mut Models) -> SixReader<'a> {
+        let mut range = header.range;
+        if !header.is_key {
+            models.read_vectors(&mut range);
+        }
+        models.read_coefficients(&mut range, header.is_key);
+        let models = &*models;
+        let source = match header.coefficients {
+            None => Source::Shared,
+            Some(data) if header.has_huffman_codes => {
+                Source::Huffman(Box::new(HuffmanReader::new(data, models)))
+            }
+            Some(data) => Source::Range(RangeReader::new(data)),
+        };
+        let (columns, rows) = (settings.columns, settings.rows);
+        SixReader {
+            range,
+            models,
+            modes: (!header.is_key).then(|| ModeReader::new(&models.modes, columns, rows)),
+            source,
+            contexts: Contexts::new(models),
+            factor: ac_factor(header.quality),
+            left: [false; 4],
+            above: vec![[false; 4]; columns],
+            last_places: last_places(models, settings),
+        }
+    }
+
+    fn prediction(&mut self) -> Prediction {
+        let models = self.models;
+        match &mut self.modes {
+            Some(modes) => modes.read(&mut self.range, |range, nearby| {
+                read_vector(range, models, nearby)
+            }),
+            None => Prediction::INTRA,
+        }
+    }
+
+    fn coefficients(&mut self, column: usize, blocks: &mut [Block; 6]) -> Result<()> {
+        if column == 0 {
+            self.left = [false; 4];
+        }
+        let (models, factor) = (self.models, self.factor);
+        let sides = [&mut self.left, &mut self.above[column]];
+        let range = match &mut self.source {
+            Source::Huffman(codes) => return codes.read(models, factor, blocks),
+            Source::Shared => &mut self.range,
+            Source::Range(range) => range,
+        };
+        self.contexts.read(range, models, factor, sides, blocks)
+    }
+}
+
+/// Decodes all macroblocks. An error comes with the number of macroblocks before it.
 fn decode_macroblocks(
-    header: &mut Header,
+    reader: &mut Reader,
     settings: &Settings,
-    models: &mut Models,
+    quality: usize,
     known: Option<&[Known; 2]>,
     picture: &mut Picture<u8>,
 ) -> std::result::Result<(), (usize, Error)> {
     let (columns, rows) = (settings.columns, settings.rows);
-    let range = &mut header.range;
-    if !header.is_key {
-        models.read_vectors(range);
-    }
-    models.read_coefficients(range, header.is_key);
-    let models = &*models;
     let field_probability = match settings.is_interlaced {
-        true => Some(range.number(8)),
+        true => Some(reader.range().number(8)),
         false => None,
     };
-    let mut source = match header.coefficients {
-        None => Source::Shared,
-        Some(data) if header.has_huffman_codes => {
-            Source::Huffman(Box::new(HuffmanReader::new(data, models)))
-        }
-        Some(data) => Source::Range(range::RangeReader::new(data)),
+    let dc_factor = 4 * i16::from(DC_FACTORS[quality]);
+    let last_places = match reader {
+        Reader::Five(_) => [63; 64],
+        Reader::Six(reader) => reader.last_places,
     };
-    let mut contexts = Contexts::new(models);
-    let mut modes = (!header.is_key).then(|| ModeReader::new(models, columns, rows));
-    let [dc_factor, ac_factor] =
-        [&DC_FACTORS, &AC_FACTORS].map(|factors| 4 * i16::from(factors[header.quality]));
-    let last_places = last_places(models, settings);
     let predictor = Predictor {
         filter: settings.filter,
         filter_table: settings.filter_table,
         edge_limit: settings
             .smooths_edges
-            .then(|| FILTER_LIMITS[header.quality].into()),
+            .then(|| FILTER_LIMITS[quality].into()),
     };
 
-    let mut dc_predictor = DcPredictor::new(columns);
-    let mut above: Vec<HasDc> = vec![[false; 4]; columns];
+    let has_corners = matches!(reader, Reader::Five(_));
+    let mut dc_predictor = DcPredictor::new(columns, has_corners);
     let mut blocks = [const { Block::EMPTY }; 6];
     for row in 0..rows {
-        let mut left: HasDc = [false; 4];
         dc_predictor.left = [Neighbor::default(); 4];
         let mut has_fields = false;
         for column in 0..columns {
@@ -270,18 +447,10 @@ fn decode_macroblocks(
                     (_, true) => probability - probability / 2,
                     (_, false) => probability + (256 - probability) / 2,
                 };
-                has_fields = range.read(probability as u8);
+                has_fields = reader.range().read(probability as u8);
             }
-            let prediction = match &mut modes {
-                Some(modes) => modes.read(range, models),
-                None => Prediction::INTRA,
-            };
-            let sides = [&mut left, &mut above[column]];
-            let result = match &mut source {
-                Source::Shared => contexts.read(range, models, ac_factor, sides, &mut blocks),
-                Source::Range(range) => contexts.read(range, models, ac_factor, sides, &mut blocks),
-                Source::Huffman(codes) => codes.read(models, ac_factor, &mut blocks),
-            };
+            let prediction = reader.prediction();
+            let result = reader.coefficients(column, &mut blocks);
             result.map_err(|error| (row * columns + column, error))?;
             dc_predictor.add(column, prediction.reference, &mut blocks);
 
@@ -348,9 +517,14 @@ fn last_places(models: &Models, settings: &Settings) -> [u8; 64] {
 
 impl Decoder {
     pub fn new(container: Container, threads: usize) -> Decoder {
-        let mut layers = vec![Layer::new(3)];
+        let models = match container {
+            Container::Vp5 => Coding::Five(Box::new(vp5::Models::new())),
+            _ => Coding::Six(Box::new(Models::new(false))),
+        };
+        let mut layers = vec![Layer::new(3, models)];
         if container == Container::FlashAlpha {
-            layers.push(Layer::new(1));
+            let models = Coding::Six(Box::new(Models::new(false)));
+            layers.push(Layer::new(1, models));
         }
         Decoder {
             container,
@@ -393,7 +567,7 @@ impl Format for Decoder {
 
     fn configure(&mut self, config: &[u8]) -> Result<()> {
         // Flash has one byte. In other files there can be something else.
-        if let (&[hidden], true) = (config, self.container != Container::Avi) {
+        if let (&[hidden], true) = (config, !self.container.is_upside_down()) {
             self.hidden = Some((usize::from(hidden >> 4), usize::from(hidden & 15)));
         }
         Ok(())
@@ -447,7 +621,7 @@ impl Format for Decoder {
             info.interlaced = Some(FieldOrder::TopFirst);
         }
         let mut picture = first.picture.clone();
-        if self.container == Container::Avi || !others.is_empty() {
+        if self.container.is_upside_down() || !others.is_empty() {
             let planes = last.iter().flat_map(|known| &known.picture.planes);
             picture = Arc::new(Picture {
                 chroma: ChromaFormat::Yuv420,
@@ -471,7 +645,7 @@ impl Format for Decoder {
 impl Decoder {
     /// A plane with the first row at the top.
     fn turn(&self, plane: &Plane<u8>) -> Plane<u8> {
-        if self.container != Container::Avi {
+        if !self.container.is_upside_down() {
             return plane.clone();
         }
         let rows = plane.samples.rchunks_exact(plane.width);

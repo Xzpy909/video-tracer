@@ -101,6 +101,8 @@ pub enum Codec {
     Theora,
     /// VP3 (On2 VP3.1, `VP31`; the older VP3.0 is another format), which Theora was made out of.
     Vp3,
+    /// VP5 (On2 VP5), which a few AVI and NSV files have. The last row is first.
+    Vp5,
     /// VP6 (On2 VP6.0 to VP6.2) as AVI files have it, with the last row first.
     Vp6,
     /// VP6 in Flash videos. FLV files have it if their `CodecID` is 4.
@@ -178,6 +180,7 @@ impl Codec {
             b"CVID" => Codec::Cinepak,
             b"THEO" => Codec::Theora,
             b"VP31" | b"VP3 " => Codec::Vp3,
+            b"VP50" => Codec::Vp5,
             b"VP60" | b"VP61" | b"VP62" | b"VP6 " => Codec::Vp6,
             b"VP6F" | b"FLV4" => Codec::Vp6Flash,
             b"VP6A" => Codec::Vp6FlashAlpha,
@@ -245,7 +248,9 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::CineForm => cineform::packet_starts(stream),
         Codec::Cinepak => cinepak::packet_starts(stream),
         Codec::Theora | Codec::Vp3 => theora::packet_starts(stream),
-        Codec::Vp6 | Codec::Vp6Flash | Codec::Vp6FlashAlpha => vp6::packet_starts(stream),
+        Codec::Vp5 | Codec::Vp6 | Codec::Vp6Flash | Codec::Vp6FlashAlpha => {
+            vp6::packet_starts(stream)
+        }
         Codec::SorensonSpark
         | Codec::RealVideo1
         | Codec::RealVideo2
