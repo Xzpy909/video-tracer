@@ -24,6 +24,7 @@ use crate::old::{
 use crate::output::Output;
 use crate::prores;
 use crate::svq1;
+use crate::svq3;
 use crate::theora;
 use crate::utvideo;
 use crate::vc1;
@@ -92,6 +93,7 @@ impl Decoder {
             Codec::PlanarRgb => Box::new(old::Decoder::<Planar>::default()),
             Codec::QuickDraw => Box::new(old::quickdraw::Decoder),
             Codec::SorensonVideo1 => Box::new(svq1::Decoder::default()),
+            Codec::SorensonVideo3 => Box::new(svq3::Decoder::default()),
             Codec::Apv => Box::new(apv::Decoder::new(threads)),
             Codec::CineForm => Box::new(cineform::Decoder::new(threads)),
             Codec::Cinepak => Box::new(cinepak::Decoder::new()),
@@ -134,9 +136,10 @@ impl Decoder {
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4,
     /// FFV1, HuffYUV, Ut Video, Lagarith, VP3 and the old formats of Microsoft and QuickTime
-    /// need it. So do a few MPEG-4 files that lack headers or have a wrong size in them. Motion JPEG uses it to tell fields from frames, and to
-    /// leave out rows that are not part of the picture. Cinepak takes this one rather than its
-    /// own. VP6 in Flash videos uses it to leave out hidden columns and rows, unless
+    /// need it. So do a few MPEG-4 files that lack headers or have a wrong size in them, and
+    /// Sorenson Video 3 without its own header. Motion JPEG uses it to tell fields from frames,
+    /// and to leave out rows that are not part of the picture. Cinepak takes this one rather
+    /// than its own. VP6 in Flash videos uses it to leave out hidden columns and rows, unless
     /// [`configure`](Self::configure) tells how many there are. The other formats have it in
     /// their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {

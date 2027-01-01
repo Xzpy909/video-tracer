@@ -33,6 +33,7 @@ code for them. There are no encoders.
 | QuickTime Animation (RLE), Graphics (SMC), Apple Video (RPZA) and Planar RGB (8BPS) | All numbers of colors, with palettes or shades of gray, transparency | |
 | QuickDraw in QuickTime | PICT of version 2 with one packed image in each frame: 4 to 256 colors, 15, 24 and 32 bits | Version 1, anything that is drawn and not an image |
 | Sorenson Video 1 | Everything that is known of it. It has one Cb and Cr sample for 4x4 pixels | |
+| Sorenson Video 3 | Everything that is known of it: B frames, vectors in thirds of a sample, files with a watermark | Encrypted files |
 | Cinepak | Color, gray and palettes, partial frames, and the variant in games for the Sega Saturn | |
 
 What is not supported is reported as `Error::Unsupported`.
@@ -198,6 +199,11 @@ each. Nine are the same. The height of the last one cannot be divided by 4, and 
 fill the last row of Cb and Cr. Here it repeats the row above. All of about 2,300 random videos
 are the same.
 
+For Sorenson Video 3 it was 18 files, and 12 are the same. In the other six, FFmpeg does not
+take the mean of two predictions for some blocks of 2x2 samples in Cb and Cr of B frames, and a
+few samples differ. With the same mistake here, all six are the same too. So are about 2,900
+random videos that leave out this case.
+
 ### What is not verified
 
 No real file had any of these, and most of them were not compared with another decoder at all:
@@ -268,11 +274,11 @@ This specification also has an appendix about VP3 with its tables. What it leave
 the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
-MagicYUV, Lagarith, CineForm HD, Cinepak, VP6, Sorenson Video 1 and the old formats of Microsoft
-and QuickTime. How they work was learned from FFmpeg's source code, and all of their own tables
-have its values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043
-does not describe. APV has a public standard, RFC 9924, but it was written with FFmpeg's source
-code as the guide too.
+MagicYUV, Lagarith, CineForm HD, Cinepak, VP6, Sorenson Video 1 and 3 and the old formats of
+Microsoft and QuickTime. How they work was learned from FFmpeg's source code, and all of their
+own tables have its values. The same is true of version 2 of FFV1, which was an experiment that
+RFC 9043 does not describe. APV has a public standard, RFC 9924, but it was written with
+FFmpeg's source code as the guide too.
 
 ## License
 

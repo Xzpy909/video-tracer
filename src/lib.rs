@@ -60,6 +60,7 @@ mod random;
 mod scan;
 mod startcode;
 mod svq1;
+mod svq3;
 mod theora;
 mod utvideo;
 #[allow(dead_code)]
