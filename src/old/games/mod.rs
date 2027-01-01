@@ -2,9 +2,16 @@
 //! are numbers of colors in a palette. A packet is what the file has for one picture.
 
 pub(crate) mod c93;
+pub(crate) mod four_x;
 pub(crate) mod hnm;
+pub(crate) mod mve;
 #[cfg(test)]
 mod random;
+#[cfg(test)]
+mod random_blocks;
+#[cfg(test)]
+mod random_smush;
+pub(crate) mod smush;
 pub(crate) mod vmd;
 pub(crate) mod vqa;
 pub(crate) mod xan;

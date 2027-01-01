@@ -53,7 +53,10 @@ code for them. There are no encoders.
 | id RoQ | Everything that FFmpeg knows of it | Pictures that are stored as JPEG |
 | id CIN | Everything that is known of it | |
 | CMV, TGV, TGQ, TQI and MAD (Electronic Arts) | Everything that FFmpeg knows of them | |
+| Interplay MVE | Everything that FFmpeg knows of it | |
 | Interplay C93 | Everything that FFmpeg knows of it | |
+| LucasArts SMUSH | Files `ANIM` and `SANM` | |
+| 4X Movie | Everything that FFmpeg knows of it | |
 | Westwood VQA | Versions 1 to 3 | |
 | Xan (Wing Commander III and IV) | Everything that FFmpeg knows of both | |
 | Sierra VMD | Everything that FFmpeg knows of it | Files that have Indeo 3 inside, which is a format of its own |
@@ -240,6 +243,16 @@ files with VQA, 21 with VMD, nine with Xan, five with HNM 4 and four with C93, w
 VQA: FFmpeg reads one byte too many of some packed data, so it does not show some frames. With
 this corrected, these files are the same too. So are 3,000 random videos for each of the six
 formats.
+
+LucasArts SMUSH was compared on 58 files, which have about 16,600 frames. 53 of these files are
+the same. FFmpeg mixes up the rows of pictures that are smaller than the whole one, in two
+files. In two others with a height that is no multiple of 8, it does not show some frames,
+because it takes blocks at the bottom for wrong ones, and in the last one it leaves out pictures
+with objects that go past the right edge. With these three mistakes corrected, all frames are
+the same. 10,000 random videos without these cases are the same too.
+
+Interplay MVE was compared on nine files with about 5,300 frames, and 4X Movie on eleven with
+about 5,900. All are the same, and so are 3,000 random videos for each of the two.
 
 ZMBV was compared with FFmpeg 6.1 on ten files with 15,778 frames, CamStudio on four files, of
 which 5,428 frames were looked at, and Flash Screen Video 1 on one file with 79 frames. All are
@@ -466,13 +479,14 @@ There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, 
 MagicYUV, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Canopus HQ, HQA and
 HQX, DXV, NotchLC, SpeedHQ, vMix Video, Media 100, Apple Intermediate Codec, Pixlet, Cinepak,
 VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ,
-id CIN, CMV, TGV, TGQ, TQI and MAD of Electronic Arts, Interplay C93, Westwood VQA, Xan, Sierra
-VMD, HNM 4, Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV,
-Fraps, Dxtory and the old formats of Microsoft and QuickTime. How they work was learned from
-FFmpeg's source code, and all of their own tables have its values. The same is true of version 2
-of FFV1, which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC
-9924, but it was written with FFmpeg's source code as the guide too. The same goes for H.261 and
-ITU-T H.261, and for Flash Screen Video, which Adobe's specification of SWF files describes.
+id CIN, CMV, TGV, TGQ, TQI and MAD of Electronic Arts, Interplay MVE and C93, LucasArts SMUSH,
+4X Movie, Westwood VQA, Xan, Sierra VMD, HNM 4, Smacker, Bink, TrueMotion, CamStudio, TSCC,
+TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and
+QuickTime. How they work was learned from FFmpeg's source code, and all of their own tables have
+its values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043 does
+not describe. APV has a public standard, RFC 9924, but it was written with FFmpeg's source code
+as the guide too. The same goes for H.261 and ITU-T H.261, and for Flash Screen Video, which
+Adobe's specification of SWF files describes.
 
 ## License
 

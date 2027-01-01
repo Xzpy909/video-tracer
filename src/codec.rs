@@ -130,6 +130,22 @@ pub enum Codec {
     /// for the first picture of the file. Then there are the data of the picture and of the
     /// palette, without their sizes.
     InterplayC93,
+    /// Interplay MVE, in games. A packet has the number of the opcode with the data of the picture
+    /// (1 byte), 1 if the picture is shown and otherwise 0, the sizes of these data, of the
+    /// decoding map and of the skip map (2 bytes each), and then these three. Palettes go to
+    /// [`configure`](crate::Decoder::configure), with 1,024 bytes as AVI has them. Videos without
+    /// one need [`set_bits_per_pixel`](crate::Decoder::set_bits_per_pixel) with 16.
+    InterplayMve,
+    /// 4X Movie, in games. The version in the header of the file (4 bytes) goes to
+    /// [`configure`](crate::Decoder::configure). A packet is a chunk (`ifrm`, `pfrm`, `cfrm`…) with
+    /// its name and size in front. Those that are only a part of a picture give no frame.
+    FourXMovie,
+    /// LucasArts SMUSH, in games. Files `ANIM` need [`configure`](crate::Decoder::configure) with
+    /// the version from their header (2 bytes) and the palette after it, with 4 bytes for each
+    /// color: blue, green, red and one that means nothing. A packet is what a chunk `FRME` has.
+    /// Files `SANM` have pixels with 16 bits and need nothing. A packet there is what a chunk `Bl16`
+    /// has.
+    LucasArtsSmush,
     /// Westwood VQA in games, versions 1 to 3. The 42 bytes of the header of the file (`VQHD`) go
     /// to [`configure`](crate::Decoder::configure). A packet is what a chunk `VQFR` has, with the
     /// contents of a chunk `VQFL` before it put at the end.
@@ -404,6 +420,9 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::EaMad
         | Codec::EaTqi
         | Codec::InterplayC93
+        | Codec::InterplayMve
+        | Codec::FourXMovie
+        | Codec::LucasArtsSmush
         | Codec::WestwoodVqa
         | Codec::XanWc3
         | Codec::XanWc4
