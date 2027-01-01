@@ -66,6 +66,7 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Motion JPEG can have 12 bits, arithmetic coding, four components, or no losses with 2 to 16
   bits.
 - WMV3 and VC-1 can be Windows Media Image (`WMVP` and `WVP2`).
+- MPEG-4 can have the Simple Studio profile, with 10 bits, 4:2:2, 4:4:4 or RGB.
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 

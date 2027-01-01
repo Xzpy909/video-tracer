@@ -10,7 +10,7 @@ code for them. There are no encoders.
 |---|---|---|
 | MPEG-2 and MPEG-1 | 4:2:0, 4:2:2 and 4:4:4, interlaced frames and fields, dual prime prediction | Scalable video, D pictures |
 | AVS1 (Chinese television) | Jizhun profile with 4:2:0: I, P and B pictures of whole frames, slices, deblocking, streams from before the standard was final | Separate fields, changes of brightness, 4:2:2, the Guangdian profile (AVS+) |
-| MPEG-4 Part 2 (DivX, Xvid) | Simple and Advanced Simple profile: B frames, quarter samples, global motion compensation, interlaced frames, data partitioning, packed frames in AVI | Other profiles: shapes, static sprites, scalable video, more than 8 bits |
+| MPEG-4 Part 2 (DivX, Xvid) | Simple and Advanced Simple profile: B frames, quarter samples, global motion compensation, interlaced frames, data partitioning, packed frames in AVI; Simple Studio profile with 10 bits, 4:2:2, 4:4:4 and RGB | Other profiles: shapes, static sprites, scalable video; predicted pictures and 12 bits in the studio profiles |
 | Microsoft MPEG-4 (v1 to v3, DivX 3) | All three versions | |
 | WMV1 and WMV2 (Windows Media Video 7 and 8) | All that FFmpeg can decode, with both kinds of I pictures in WMV2 | |
 | H.261 | Everything but still images | Still images, which are sent as four small pictures |
@@ -462,6 +462,9 @@ two with 318 frames. They are the same. No real file with HuffYUV MT was at hand
 videos with each of the three are the same too. With median prediction, FFmpeg puts all slices
 of HuffYUV MT at the top of the picture, so the random tests leave this out.
 
+The studio profile of MPEG-4 is the same as in FFmpeg 8.0.1 on the only real file that was
+found, which has a single frame, and on 3,000 random videos.
+
 AVS1 was compared with FFmpeg 8.0.1 on two real streams with 1,571 frames, and on 3,000 random
 ones. All frames are the same, except three at the ends, where the files are cut off. The
 random streams leave out three things that FFmpeg gets wrong: it goes on with the next slice
@@ -625,9 +628,9 @@ same:
 
 A few tables of MPEG-4 could not be compared, because the final standard, ISO/IEC 14496-2, is
 not free: the reversible codes, the codes for the sizes of first coefficients and how these are
-scaled, the matrix for intra macroblocks, and the three longest codes for the points of
-sprites. They have FFmpeg's values. What is different in Sorenson Spark was learned from
-FFmpeg's source code.
+scaled, the matrix for intra macroblocks, the three longest codes for the points of sprites,
+and all codes of the studio profile. They have FFmpeg's values. What is different in Sorenson
+Spark was learned from FFmpeg's source code.
 
 Theora follows its public specification. Where that was not clear, libtheora, which has a BSD
 license, and FFmpeg's source code served as guides. Its few tables are in the specification.

@@ -280,6 +280,21 @@ pub(crate) fn apv(block: &mut [i32; 64], has_details: bool) {
     }
 }
 
+/// The same results as FFmpeg for the studio profile of MPEG-4, with 10 bits per sample.
+pub(crate) fn studio_10(block: &mut [i32; 64]) {
+    const WEIGHTS: Weights = [22725, 21407, 19265, 16384, 12873, 8867, 4520];
+    for row in block.as_chunks_mut::<8>().0 {
+        *row = transform_8(*row, &WEIGHTS, 1 << 12).map(|value| value >> 13);
+    }
+    for x in 0..8 {
+        let column = std::array::from_fn(|y| block[8 * y + x]);
+        let values = transform_8(column, &WEIGHTS, 1 << 20);
+        for y in 0..8 {
+            block[8 * y + x] = values[y] >> 21;
+        }
+    }
+}
+
 /// Writes a transformed block as samples.
 #[inline]
 pub(crate) fn put(block: &Block, samples: &mut [u8], stride: usize) {

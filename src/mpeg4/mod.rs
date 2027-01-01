@@ -1,6 +1,7 @@
 //! MPEG-4 Part 2 video (ISO/IEC 14496-2), which DivX and Xvid write.
 //!
-//! This covers the simple and the advanced simple profile, and data partitioning.
+//! This covers the simple and the advanced simple profile, data partitioning, and the simple
+//! studio profile in [`studio`].
 //! Early encoders have bugs that others had to follow. The ones that FFmpeg knows
 //! are handled here too, see [`headers::Quirks`].
 
@@ -9,7 +10,10 @@ pub(crate) mod macroblocks;
 mod quarter;
 #[cfg(test)]
 mod random;
+#[cfg(test)]
+mod random_studio;
 pub(crate) mod render;
+mod studio;
 pub(crate) mod tables;
 mod warp;
 
@@ -75,6 +79,8 @@ pub(crate) struct Decoder {
     /// Pictures that came together with another one in a packet. They are there
     /// for the next packets, which are empty.
     waiting: VecDeque<Vec<u8>>,
+    /// For videos with the studio profile.
+    studio: Option<studio::Decoder>,
 }
 
 impl Decoder {
@@ -91,6 +97,18 @@ impl Decoder {
             has_late_pictures: false,
             macroblocks: Macroblocks::default(),
             waiting: VecDeque::new(),
+            studio: None,
+        }
+    }
+
+    /// Looks whether the headers in a packet belong to a video with the studio profile.
+    fn find_studio(&mut self, data: &[u8]) {
+        match studio::find(data) {
+            Some(true) if self.studio.is_none() => {
+                self.studio = Some(studio::Decoder::new(self.threads));
+            }
+            Some(false) => self.studio = None,
+            _ => {}
         }
     }
 
@@ -255,6 +273,10 @@ impl Format for Decoder {
     }
 
     fn configure(&mut self, config: &[u8]) -> Result<()> {
+        self.find_studio(config);
+        if let Some(studio) = &mut self.studio {
+            return studio.configure(config);
+        }
         for section in sections(config).take_while(|section| section.code != PICTURE) {
             self.read_header(section.code, section.data)?;
         }
@@ -262,6 +284,10 @@ impl Format for Decoder {
     }
 
     fn decode(&mut self, data: &[u8], timestamp: Option<i64>, output: &mut Output) -> Result<()> {
+        self.find_studio(data);
+        if let Some(studio) = &mut self.studio {
+            return studio.decode(data, timestamp, output);
+        }
         let mut result = Ok(());
         let mut is_first = true;
         // The format that is called WV1F in AVI files has this in place of the start code, at
@@ -312,5 +338,8 @@ impl Format for Decoder {
     fn reset(&mut self) {
         self.references = [None, None];
         self.waiting.clear();
+        if let Some(studio) = &mut self.studio {
+            studio.reset();
+        }
     }
 }

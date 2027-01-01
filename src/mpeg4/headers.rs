@@ -92,23 +92,12 @@ impl Layer {
     pub fn parse(bits: &mut BitReader) -> Result<Layer> {
         bits.skip(1);
         let object_type = bits.take(8) as u8;
-        if matches!(object_type, 14 | 15) {
-            return Err(Error::Unsupported("the studio profile of MPEG-4"));
-        }
         let mut version = 1;
         if bits.flag() {
             version = bits.take(4);
             bits.skip(3);
         }
-        let pixel_aspect = match bits.take(4) {
-            1 => Some((1, 1)),
-            2 => Some((12, 11)),
-            3 => Some((10, 11)),
-            4 => Some((16, 11)),
-            5 => Some((40, 33)),
-            15 => Some((bits.take(8), bits.take(8))),
-            _ => None,
-        };
+        let pixel_aspect = read_aspect(bits);
         let mut low_delay = None;
         if bits.flag() {
             if bits.take(2) != 1 {
@@ -206,7 +195,7 @@ impl Layer {
             object_type,
             width,
             height,
-            pixel_aspect: pixel_aspect.filter(|&(x, y)| x > 0 && y > 0),
+            pixel_aspect,
             low_delay,
             resolution,
             increment_bits,
@@ -221,6 +210,20 @@ impl Layer {
             has_reversible_codes,
         })
     }
+}
+
+/// Reads the shape of the pixels.
+pub(super) fn read_aspect(bits: &mut BitReader) -> Option<(u32, u32)> {
+    let aspect = match bits.take(4) {
+        1 => Some((1, 1)),
+        2 => Some((12, 11)),
+        3 => Some((10, 11)),
+        4 => Some((16, 11)),
+        5 => Some((40, 33)),
+        15 => Some((bits.take(8), bits.take(8))),
+        _ => None,
+    };
+    aspect.filter(|&(x, y)| x > 0 && y > 0)
 }
 
 /// The last value stands for all that are left.
