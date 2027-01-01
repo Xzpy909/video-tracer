@@ -25,7 +25,7 @@ mod random;
 #[cfg(test)]
 mod random_games;
 #[cfg(test)]
-mod random_screen;
+pub(crate) mod random_screen;
 pub(crate) mod rare;
 pub(crate) mod roq;
 pub(crate) mod screen;
@@ -285,6 +285,15 @@ pub(crate) struct Decoder<F> {
     palette: Option<Box<Palette>>,
     canvas: Option<Canvas>,
     is_damaged: bool,
+}
+
+/// Draws the compressed part of a BMP file. Gives the number of each pixel, and whether there was
+/// no mistake.
+pub(crate) fn bitmap_runs(data: &[u8], size: (usize, usize), bits: u16) -> (Vec<u8>, bool) {
+    let mut canvas = Canvas::new(size.0, size.1);
+    let result = microsoft_rle::draw_runs(data, &mut canvas, size, bits);
+    let numbers = canvas.pixels.iter().map(|&pixel| pixel as u8);
+    (numbers.collect(), result.is_ok())
 }
 
 /// Reads a palette as AVI has it.

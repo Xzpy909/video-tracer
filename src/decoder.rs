@@ -54,6 +54,7 @@ use crate::prores;
 use crate::rv40;
 use crate::rv60;
 use crate::snow;
+use crate::still;
 use crate::svq1;
 use crate::svq3;
 use crate::theora;
@@ -302,6 +303,11 @@ impl Decoder {
             Codec::Vp3 => Box::new(theora::Decoder::vp3(threads)),
             Codec::Vp4 => Box::new(theora::Decoder::vp4(threads)),
             Codec::Vp5 => Box::new(vp6::Decoder::new(Container::Vp5, threads)),
+            Codec::Png => Box::new(still::Decoder::png()),
+            Codec::Tiff => Box::new(still::Decoder::tiff()),
+            Codec::Targa => Box::new(still::Decoder::targa()),
+            Codec::Bmp => Box::new(still::Decoder::bmp()),
+            Codec::Dpx => Box::new(still::Decoder::dpx()),
             Codec::Uncompressed => Box::<uncompressed::Decoder>::default(),
             Codec::CineWave => Box::new(uncompressed::Decoder::cine_wave()),
             Codec::DnxUncompressed => Box::new(uncompressed::Decoder::dnx()),

@@ -22,11 +22,13 @@ Versions follow [Semantic Versioning](https://semver.org).
   `Codec::SgiMvc2`), Infinity IMM4 (`Codec::Imm4`), Intel H.263 (`Codec::IntelH263`), HuffYUV MT
   (`Codec::HuffYuvMt`), Snow (`Codec::Snow`), uncompressed video in about a hundred layouts
   (`Codec::Uncompressed`), TARGA CineWave (`Codec::CineWave`), Avid DNxUncompressed
-  (`Codec::DnxUncompressed`), Motion JPEG B (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV
-  (`Codec::Amv`), Sigmatel Motion Video (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), ASUS V1
-  and V2 (`Codec::AsusV1`, `Codec::AsusV2`), ATI VCR1 (`Codec::AtiVcr1`), Auravision Aura 1 and
-  2 (`Codec::Aura1`, `Codec::Aura2`), Brooktree ProSumer (`Codec::ProSumer`), Cirrus Logic
-  AccuPak (`Codec::AccuPak`), CPiA (`Codec::Cpia`), Creative YUV (`Codec::CreativeYuv`), Mimic
+  (`Codec::DnxUncompressed`), frames that are PNG (`Codec::Png`), TIFF (`Codec::Tiff`), Targa
+  (`Codec::Targa`), BMP (`Codec::Bmp`) or DPX images (`Codec::Dpx`), Motion JPEG B
+  (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV (`Codec::Amv`), Sigmatel Motion Video
+  (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), ASUS V1 and V2 (`Codec::AsusV1`,
+  `Codec::AsusV2`), ATI VCR1 (`Codec::AtiVcr1`), Auravision Aura 1 and 2 (`Codec::Aura1`,
+  `Codec::Aura2`), Brooktree ProSumer (`Codec::ProSumer`), Cirrus Logic AccuPak
+  (`Codec::AccuPak`), CPiA (`Codec::Cpia`), Creative YUV (`Codec::CreativeYuv`), Mimic
   (`Codec::Mimic`), Miro VideoXL (`Codec::VideoXl`), NuppelVideo (`Codec::NuppelVideo`), Winnov
   WNV1 (`Codec::Winnov`), Autodesk RLE (`Codec::AutodeskRle`), ARBC (`Codec::Arbc`), ClearVideo
   (`Codec::ClearVideo`), Deluxe Paint ANM (`Codec::DeluxePaint`), Escape 124 and 130

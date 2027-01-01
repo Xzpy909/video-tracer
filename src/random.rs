@@ -226,6 +226,30 @@ pub(crate) fn ffmpeg_as(path: &Path, options: &[&str], output: &[&str]) -> Vec<u
     output.stdout
 }
 
+/// Turns pixels with 16 bits into planes with green, blue and red, each with 8 bits. The masks
+/// are for red, green and blue.
+pub(crate) fn split_colors(
+    data: &[u8],
+    pixels: usize,
+    is_big: bool,
+    [red, green, blue]: [u16; 3],
+) -> Vec<u8> {
+    let planes = data.chunks_exact(2 * pixels).flat_map(|frame| {
+        [green, blue, red].into_iter().flat_map(move |mask| {
+            frame.as_chunks().0.iter().map(move |&pair| {
+                let pixel = match is_big {
+                    true => u16::from_be_bytes(pair),
+                    false => u16::from_le_bytes(pair),
+                };
+                let value = u32::from((pixel & mask) >> mask.trailing_zeros());
+                let bits = mask.count_ones();
+                ((value << 8 | value << 8 >> bits) >> bits) as u8
+            })
+        })
+    });
+    planes.collect()
+}
+
 /// A little AVI file. FFmpeg needs a container for formats without raw streams.
 /// `config` comes after the usual header of the video.
 pub(crate) fn avi(
