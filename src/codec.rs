@@ -126,6 +126,27 @@ pub enum Codec {
     EaMad,
     /// TQI, in games of Electronic Arts. A packet is what a chunk has after its name and size.
     EaTqi,
+    /// Interplay C93, in a game. In a packet, a byte comes first: 1 if there is a palette, 2 more
+    /// for the first picture of the file. Then there are the data of the picture and of the
+    /// palette, without their sizes.
+    InterplayC93,
+    /// Westwood VQA in games, versions 1 to 3. The 42 bytes of the header of the file (`VQHD`) go
+    /// to [`configure`](crate::Decoder::configure). A packet is what a chunk `VQFR` has, with the
+    /// contents of a chunk `VQFL` before it put at the end.
+    WestwoodVqa,
+    /// Xan of Wing Commander III, which has a palette. A packet has all chunks up to the picture
+    /// (`VGA `), with their names and sizes, so the first one has the palettes.
+    XanWc3,
+    /// Xan of Wing Commander IV (`Xxan`).
+    XanWc4,
+    /// Sierra VMD, in games. The header of the file (816 bytes) goes to
+    /// [`configure`](crate::Decoder::configure). A packet is the entry of the table with 16 bytes
+    /// and then the data of this part.
+    SierraVmd,
+    /// HNM 4, in games. The version goes to [`configure`](crate::Decoder::configure) as one byte:
+    /// `0x4a` for HNM 4A, and otherwise 4. A packet is a chunk with its header. Those with a
+    /// palette give no frame.
+    Hnm4,
     /// Fraps, which records games (`FPS1`). Packets for which nothing changes give no frame.
     Fraps,
     /// Dxtory, which records games (`xtor`).
@@ -288,6 +309,7 @@ impl Codec {
             // DVCPRO, DVCPRO50 and DVCPRO HD in MOV files, for each size and frame rate.
             b"DVCP" | b"DVPP" | b"DV5N" | b"DV5P" | b"DVHQ" | b"DVHP" | b"DVH2" | b"DVH3"
             | b"DVH4" | b"DVH5" | b"DVH6" | b"AVDV" | b"AVD1" => Codec::Dv,
+            b"XXAN" => Codec::XanWc4,
             b"MSVC" | b"CRAM" | b"WHAM" => Codec::MicrosoftVideo1,
             b"MRLE" | b"WRLE" | b"\x01\0\0\0" | b"\x02\0\0\0" => Codec::MicrosoftRle,
             b"RLE " => Codec::QuickTimeAnimation,
@@ -381,6 +403,12 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::EaTgq
         | Codec::EaMad
         | Codec::EaTqi
+        | Codec::InterplayC93
+        | Codec::WestwoodVqa
+        | Codec::XanWc3
+        | Codec::XanWc4
+        | Codec::SierraVmd
+        | Codec::Hnm4
         | Codec::CamStudio
         | Codec::Tscc
         | Codec::Tscc2
