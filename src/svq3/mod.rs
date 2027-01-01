@@ -19,6 +19,7 @@ use crate::output::Output;
 use crate::picture::{ChromaFormat, Lines, Picture, check_size};
 
 use intra::{Around, Place};
+pub(crate) use tables::ZIGZAG;
 use tables::*;
 
 /// There are no raw streams, so this is one packet.

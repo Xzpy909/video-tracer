@@ -2,6 +2,7 @@
 
 use std::fs;
 
+use super::random_screen::zlib;
 use crate::Codec;
 use crate::random::{Random, avi_with_depth, decode_avi, ffmpeg, for_each_seed};
 
@@ -138,59 +139,78 @@ fn random_microsoft_video_matches_ffmpeg() {
     compare(Codec::MicrosoftVideo1, b"CRAM", "msvideo1", &kinds, write);
 }
 
+/// Writes the runs of pixels that Microsoft RLE has.
+fn runs(random: &mut Random, size: (usize, usize), bits: u16, number: u32) -> Vec<u8> {
+    let (width, height) = size;
+    let mut data = Vec::new();
+    let mut y = 0;
+    while y < height {
+        let mut x = 0;
+        while x < width {
+            let left = (width - x) as u32;
+            let count = 1 + random.below(left.min(255));
+            let color = usize::from(bits.div_ceil(8));
+            match random.below(4) {
+                0 if number > 0 && count < left => {
+                    // Sometimes up too.
+                    let up = random.below(3).min((height - 1 - y) as u32);
+                    data.extend([0, 2, count as u8, up as u8]);
+                    y += up as usize;
+                }
+                1 if count > 2 => {
+                    data.extend([0, count as u8]);
+                    let size = (count as usize * usize::from(bits)).div_ceil(8);
+                    data.extend(bytes(random, size));
+                    if bits < 24 && !size.is_multiple_of(2) {
+                        data.push(0);
+                    }
+                }
+                _ => {
+                    data.push(count as u8);
+                    data.extend(bytes(random, color));
+                }
+            }
+            x += count as usize;
+            if number > 0 && random.one_in(20) {
+                break;
+            }
+        }
+        y += 1;
+        // The last row does not need this.
+        if y < height {
+            data.extend([0, 0]);
+        }
+    }
+    data.extend([0, 1]);
+    data
+}
+
 #[test]
 #[ignore = "needs FFmpeg"]
 fn random_microsoft_rle_matches_ffmpeg() {
     fn write(random: &mut Random, size: (usize, usize), bits: u16, number: u32) -> Vec<u8> {
-        let (width, height) = size;
         if random.one_in(6) {
-            let stride = (width * usize::from(bits)).next_multiple_of(32) / 8;
-            return bytes(random, stride * height);
+            let stride = (size.0 * usize::from(bits)).next_multiple_of(32) / 8;
+            return bytes(random, stride * size.1);
         }
-        let mut data = Vec::new();
-        let mut y = 0;
-        while y < height {
-            let mut x = 0;
-            while x < width {
-                let left = (width - x) as u32;
-                let count = 1 + random.below(left.min(255));
-                let color = usize::from(bits.div_ceil(8));
-                match random.below(4) {
-                    0 if number > 0 && count < left => {
-                        // Sometimes up too.
-                        let up = random.below(3).min((height - 1 - y) as u32);
-                        data.extend([0, 2, count as u8, up as u8]);
-                        y += up as usize;
-                    }
-                    1 if count > 2 => {
-                        data.extend([0, count as u8]);
-                        let size = (count as usize * usize::from(bits)).div_ceil(8);
-                        data.extend(bytes(random, size));
-                        if bits < 24 && !size.is_multiple_of(2) {
-                            data.push(0);
-                        }
-                    }
-                    _ => {
-                        data.push(count as u8);
-                        data.extend(bytes(random, color));
-                    }
-                }
-                x += count as usize;
-                if number > 0 && random.one_in(20) {
-                    break;
-                }
-            }
-            y += 1;
-            // The last row does not need this.
-            if y < height {
-                data.extend([0, 0]);
-            }
-        }
-        data.extend([0, 1]);
-        data
+        runs(random, size, bits, number)
     }
     let kinds = [(4, "pal8"), (8, "pal8"), (24, "bgr24")];
     compare(Codec::MicrosoftRle, &[1, 0, 0, 0], "msrle", &kinds, write);
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_tscc_matches_ffmpeg() {
+    fn write(random: &mut Random, size: (usize, usize), bits: u16, number: u32) -> Vec<u8> {
+        if number > 0 && random.one_in(5) {
+            return vec![0, 0];
+        }
+        let runs = runs(random, size, bits, number);
+        zlib(random, &runs)
+    }
+    let kinds = [(8, "pal8"), (16, "rgb555"), (24, "bgr24"), (32, "bgr0")];
+    compare(Codec::Tscc, b"tscc", "tscc", &kinds, write);
 }
 
 #[test]
