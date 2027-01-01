@@ -30,6 +30,7 @@ code for them. There are no encoders.
 | VP3 | VP3.1 (`VP31`), which Theora was made out of | VP3.0 (`VP30`), which FFmpeg cannot decode either, and VP4 |
 | VP5 | Everything that is known of it, interlaced video too | |
 | VP6 | VP6.0 to VP6.2 from AVI, NSV and Flash files and from games, both ways to store coefficients, transparency in Flash videos, interlaced video | |
+| VP7 | Both profiles, pictures that get lighter or darker, the golden picture, both filters | Macroblocks with special features, which FFmpeg ignores; pictures that are shown larger than they are |
 | Microsoft Video 1 and Microsoft RLE | Palettes, 15 bits, and for RLE also 24 bits | RLE with 1, 16 or 32 bits |
 | QuickTime Animation (RLE), Graphics (SMC), Apple Video (RPZA) and Planar RGB (8BPS) | All numbers of colors, with palettes or shades of gray, transparency | |
 | QuickDraw in QuickTime | PICT of version 2 with one packed image in each frame: 4 to 256 colors, 15, 24 and 32 bits | Version 1, anything that is drawn and not an image |
@@ -181,6 +182,11 @@ VP5 was compared with FFmpeg 8.0 on eight files, with up to 700 packets from eac
 same, and one of them is interlaced. The other one is damaged, and both report the same 31
 packets, but they fill the gaps in another way. About 4,000 random videos are the same too.
 
+VP7 was compared with FFmpeg 6.1 on eight files, with up to 700 packets from each. All 5,325
+frames are the same, and so are those of 6,000 random videos. These leave out what depends on
+luck in FFmpeg: it fades a picture that it has already given away, so a program can see it
+either way. What needs more than 16 bits is left out too.
+
 FFmpeg puts rows in the wrong places if the part of a VP6 video for transparency is interlaced.
 No real file has that. Color in interlaced macroblocks is smoothed two rows higher than elsewhere,
 because FFmpeg does so. It could be a mistake there.
@@ -312,7 +318,7 @@ This specification also has an appendix about VP3 with its tables. What it leave
 the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
-MagicYUV, Lagarith, CineForm HD, Cinepak, VP5, VP6, Sorenson Video 1 and 3, Indeo 2 to 5,
+MagicYUV, Lagarith, CineForm HD, Cinepak, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to 5,
 RealVideo 1 to 4 and the old formats of Microsoft and QuickTime. How they work was learned from
 FFmpeg's source code, and all of their own tables have its values. The same is true of version 2
 of FFV1, which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC

@@ -3,6 +3,7 @@
 use crate::{
     apv, cineform, cinepak, dnxhd, dv, ffv1, h263, huffyuv, indeo2, indeo3, indeo5, lagarith,
     magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3, theora, utvideo, vc1, vp6,
+    vp7,
 };
 
 /// A video format.
@@ -110,6 +111,8 @@ pub enum Codec {
     /// VP6 in Flash videos with another picture that tells how opaque each one is. FLV
     /// files have it if their `CodecID` is 5.
     Vp6FlashAlpha,
+    /// VP7 (On2 VP7), which a few AVI files have.
+    Vp7,
 }
 
 impl Codec {
@@ -182,6 +185,7 @@ impl Codec {
             b"VP31" | b"VP3 " => Codec::Vp3,
             b"VP50" => Codec::Vp5,
             b"VP60" | b"VP61" | b"VP62" | b"VP6 " => Codec::Vp6,
+            b"VP70" | b"VP71" => Codec::Vp7,
             b"VP6F" | b"FLV4" => Codec::Vp6Flash,
             b"VP6A" => Codec::Vp6FlashAlpha,
             _ => return None,
@@ -248,6 +252,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::CineForm => cineform::packet_starts(stream),
         Codec::Cinepak => cinepak::packet_starts(stream),
         Codec::Theora | Codec::Vp3 => theora::packet_starts(stream),
+        Codec::Vp7 => vp7::packet_starts(stream),
         Codec::Vp5 | Codec::Vp6 | Codec::Vp6Flash | Codec::Vp6FlashAlpha => {
             vp6::packet_starts(stream)
         }

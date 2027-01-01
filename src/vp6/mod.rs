@@ -3,14 +3,14 @@
 //! Everything but the coefficients is stored with an arithmetic coder, and most of the time
 //! these are too. Blocks are transformed as in VP3.
 
-mod coefficients;
+pub(crate) mod coefficients;
 mod header;
 mod huffman;
 mod models;
-mod modes;
+pub(crate) mod modes;
 #[cfg(test)]
-mod random;
-mod range;
+pub(crate) mod random;
+pub(crate) mod range;
 mod render;
 mod tables;
 mod tables5;
@@ -290,7 +290,7 @@ impl Layer {
 }
 
 /// Takes all macroblocks after the first `done` ones from another picture.
-fn fill_in(picture: &mut Picture<u8>, other: &Picture<u8>, columns: usize, done: usize) {
+pub(crate) fn fill_in(picture: &mut Picture<u8>, other: &Picture<u8>, columns: usize, done: usize) {
     for (plane, other) in picture.planes.iter_mut().zip(&other.planes) {
         let size = plane.width / columns;
         let rows = plane.samples.chunks_mut(plane.width);
