@@ -34,6 +34,9 @@ code for them. There are no encoders.
 | CineForm HD | 4:2:2 with 10 bits, RGB with 12 bits, transparency, interlaced video, pairs of frames that share a packet | Samples as a sensor sees them (RAW); VC-5, which is another format |
 | Canopus HQ and HQA | All 21 sizes that HQ can have, and HQA with transparency, interlaced video too | |
 | Canopus HQX | 4:2:2 and 4:4:4 with 12 bits, transparency, interlaced video | |
+| Hap, Hap Alpha, Hap Q, Hap Q Alpha and Hap Alpha-Only | Everything, also data in several parts | Hap R and Hap HDR |
+| DXV (Resolume) | Versions 1 to 3, in normal and high quality, with and without transparency | |
+| NotchLC | LZF, LZ4 and data that is not packed, 12 bits, transparency | |
 | Apple Intermediate Codec | Everything that is known of it, interlaced video too | |
 | Apple Pixlet | Everything that is known of it. It gives 16 bits with the full range | |
 | Theora | Version 3.2, which nearly all files have, with 4:2:0, 4:2:2 and 4:4:4 | Older test versions |
@@ -294,6 +297,16 @@ here. FFmpeg gives all their samples the value 64, but in the real file the part
 are fully transparent, and it treats HQX like this too. About 2,500 random videos for each of
 the three are also the same apart from this.
 
+Hap was compared with FFmpeg 8.0 on nine files and DXV on six. They are the same, and so are
+about 2,500 random videos for each of them. NotchLC was compared with FFmpeg 6.1 and with a
+newer one on seven files with nine frames, and on about 1,250 random videos. Luma and colors are
+the same in all files that FFmpeg can read correctly. It differs in three things. For
+transparency FFmpeg takes the first two values of each 16x16 block for all of its 4x4 blocks.
+Here each 4x4 block has its own two values, which gives smooth pictures. If the data is not
+packed, FFmpeg looks for it 16 bytes too early. Here such a file gives the same pictures as a
+packed one of the same video. And FFmpeg refuses some files without transparency, because it
+reads a size that has no meaning there.
+
 Apple Intermediate Codec was compared with FFmpeg 6.1 on two files with 72 frames, and Pixlet on
 three files with 60 packets from each. All are the same. About 2,500 random videos for each of
 the two formats are also the same, but these leave out very narrow pictures, where FFmpeg uses
@@ -422,8 +435,8 @@ the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
 MagicYUV, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Canopus HQ, HQA and
-HQX, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video 1 and 3,
-Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, Smacker, Bink, TrueMotion,
+HQX, DXV, NotchLC, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video
+1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, Smacker, Bink, TrueMotion,
 CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of
 Microsoft and QuickTime. How they work was learned from FFmpeg's source code, and all of their
 own tables have its values. The same is true of version 2 of FFV1, which was an experiment that

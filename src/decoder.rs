@@ -19,6 +19,7 @@ use crate::indeo2;
 use crate::indeo3;
 use crate::indeo5;
 use crate::lagarith;
+use crate::live;
 use crate::lossless;
 use crate::lossless::canopus::Canopus;
 use crate::lossless::lcl::Lcl;
@@ -108,6 +109,9 @@ impl Decoder {
             Codec::Dxtory => Box::<old::dxtory::Decoder>::default(),
             Codec::CanopusHq => Box::new(canopus::hq::Decoder::new(threads)),
             Codec::CanopusHqx => Box::new(canopus::hqx::Decoder::new(threads)),
+            Codec::Hap => Box::new(live::hap::Decoder::new(threads)),
+            Codec::Dxv => Box::new(live::dxv::Decoder::new(threads)),
+            Codec::NotchLc => Box::new(live::notchlc::Decoder::new(threads)),
             Codec::CanopusLossless => Box::<lossless::Decoder<Canopus>>::default(),
             Codec::LclMszh => Box::<lossless::Decoder<Lcl<false>>>::default(),
             Codec::LclZlib => Box::<lossless::Decoder<Lcl<true>>>::default(),
@@ -196,13 +200,14 @@ impl Decoder {
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4, FFV1,
     /// HuffYUV, Ut Video, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, VP3, VP4, Indeo 2,
-    /// RealVideo 1 to 3, CamStudio, TSCC, TSCC2, MSA1, MTS2, ZMBV, Fraps, Dxtory, Smacker, Bink,
-    /// TrueMotion 2 and the old formats of Microsoft and QuickTime need it. So do a few MPEG-4
-    /// files that lack headers or have a wrong size in them, and Sorenson Video 3 without its own
-    /// header. Motion JPEG uses it to tell fields from frames, and to leave out rows that are not
-    /// part of the picture. Cinepak takes this one rather than its own. VP6 in Flash videos uses
-    /// it to leave out hidden columns and rows, unless [`configure`](Self::configure) tells how
-    /// many there are. The other formats have it in their own headers and ignore this.
+    /// RealVideo 1 to 3, CamStudio, TSCC, TSCC2, MSA1, MTS2, ZMBV, Fraps, Dxtory, Hap, DXV,
+    /// Smacker, Bink, TrueMotion 2 and the old formats of Microsoft and QuickTime need it. So do a
+    /// few MPEG-4 files that lack headers or have a wrong size in them, and Sorenson Video 3
+    /// without its own header. Motion JPEG uses it to tell fields from frames, and to leave out
+    /// rows that are not part of the picture. Cinepak takes this one rather than its own. VP6 in
+    /// Flash videos uses it to leave out hidden columns and rows, unless
+    /// [`configure`](Self::configure) tells how many there are. The other formats have it in their
+    /// own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }

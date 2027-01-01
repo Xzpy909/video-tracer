@@ -122,6 +122,12 @@ pub enum Codec {
     CanopusHq,
     /// Canopus HQX (`CHQX`).
     CanopusHqx,
+    /// Hap (`Hap1`, `Hap5`, `HapY`, `HapA`, `HapM`).
+    Hap,
+    /// Resolume DXV (`DXDI`, `DXD3`).
+    Dxv,
+    /// NotchLC (`nclc`, `nlc1`).
+    NotchLc,
     /// Canopus Lossless (`CLLC`).
     CanopusLossless,
     /// MSZH, one of the two formats of LCL, the LossLess Codec Library. Packets without data stand
@@ -223,6 +229,9 @@ impl Codec {
             b"XTOR" => Codec::Dxtory,
             b"CUVC" => Codec::CanopusHq,
             b"CHQX" => Codec::CanopusHqx,
+            b"HAP1" | b"HAP5" | b"HAPY" | b"HAPA" | b"HAPM" => Codec::Hap,
+            b"DXDI" | b"DXD3" => Codec::Dxv,
+            b"NCLC" | b"NLC1" => Codec::NotchLc,
             b"CLLC" => Codec::CanopusLossless,
             b"MSZH" => Codec::LclMszh,
             b"ZLIB" => Codec::LclZlib,
@@ -358,6 +367,9 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Dxtory
         | Codec::CanopusHq
         | Codec::CanopusHqx
+        | Codec::Hap
+        | Codec::Dxv
+        | Codec::NotchLc
         | Codec::CanopusLossless
         | Codec::LclMszh
         | Codec::LclZlib
