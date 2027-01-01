@@ -1,7 +1,7 @@
 //! The formats, and what containers call them.
 
 use crate::{
-    apv, bink, cineform, cinepak, dirac, dnxhd, dv, ffv1, h261, h263, huffyuv, indeo2, indeo3,
+    apv, avs, bink, cineform, cinepak, dirac, dnxhd, dv, ffv1, h261, h263, huffyuv, indeo2, indeo3,
     indeo5, lagarith, magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3, theora,
     truemotion, uncompressed, utvideo, vc1, vp6, vp7,
 };
@@ -13,6 +13,9 @@ pub enum Codec {
     /// MPEG-2 (ITU-T H.262, ISO/IEC 13818-2) and MPEG-1 (ISO/IEC 11172-2). The
     /// stream tells which one it is.
     Mpeg2,
+    /// AVS1 (GB/T 20090.2), the Jizhun profile, which television in China used. In raw streams
+    /// and MPEG-TS files it has stream type 0x42.
+    Avs1,
     /// MPEG-4 Part 2 (ISO/IEC 14496-2), as DivX from version 4 on, Xvid and many
     /// phones and cameras write it. DivX 3 is another format.
     Mpeg4,
@@ -567,6 +570,7 @@ impl Codec {
             }
             b"MJLS" => Codec::JpegLs,
             b"MJP2" | b"MJ2C" | b"LJ2C" | b"LJ2K" | b"IPJ2" | b"AVJ2" => Codec::Jpeg2000,
+            b"CAVS" => Codec::Avs1,
             b"DRAC" => Codec::Dirac,
             b"ASV1" => Codec::AsusV1,
             b"ASV2" => Codec::AsusV2,
@@ -710,6 +714,7 @@ impl Codec {
 pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
     let mut starts = match codec {
         Codec::Mpeg2 => mpeg2::packet_starts(stream),
+        Codec::Avs1 => avs::packet_starts(stream),
         Codec::Mpeg4 => mpeg4::packet_starts(stream),
         Codec::MicrosoftVideo1
         | Codec::MicrosoftRle

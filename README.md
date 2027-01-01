@@ -9,6 +9,7 @@ code for them. There are no encoders.
 | Format | Covers | Not supported |
 |---|---|---|
 | MPEG-2 and MPEG-1 | 4:2:0, 4:2:2 and 4:4:4, interlaced frames and fields, dual prime prediction | Scalable video, D pictures |
+| AVS1 (Chinese television) | Jizhun profile with 4:2:0: I, P and B pictures of whole frames, slices, deblocking, streams from before the standard was final | Separate fields, changes of brightness, 4:2:2, the Guangdian profile (AVS+) |
 | MPEG-4 Part 2 (DivX, Xvid) | Simple and Advanced Simple profile: B frames, quarter samples, global motion compensation, interlaced frames, data partitioning, packed frames in AVI | Other profiles: shapes, static sprites, scalable video, more than 8 bits |
 | Microsoft MPEG-4 (v1 to v3, DivX 3) | All three versions | |
 | WMV1 and WMV2 (Windows Media Video 7 and 8) | All that FFmpeg can decode, with both kinds of I pictures in WMV2 | |
@@ -461,6 +462,14 @@ two with 318 frames. They are the same. No real file with HuffYUV MT was at hand
 videos with each of the three are the same too. With median prediction, FFmpeg puts all slices
 of HuffYUV MT at the top of the picture, so the random tests leave this out.
 
+AVS1 was compared with FFmpeg 8.0.1 on two real streams with 1,571 frames, and on 3,000 random
+ones. All frames are the same, except three at the ends, where the files are cut off. The
+random streams leave out three things that FFmpeg gets wrong: it goes on with the next slice
+too early if the last row of a slice has very few bits, the filters for quarters of a sample
+can overflow next to very bright samples, and it stops at extra sections before the first
+slice. An official stream with such sections was decoded without errors, but there was nothing
+to compare it with.
+
 Snow was compared with FFmpeg on 600 videos that its encoder made with random options, and on
 5,000 with random headers and data. They are the same. The only real file that was found was
 made by an early version of FFmpeg, and the later ones do not decode it any more.
@@ -646,10 +655,10 @@ QuickTime. How they work was learned from FFmpeg's source code, and all of their
 have its values. What is in packets of DNxUncompressed was learned from its test files. The
 same is true of version 2 of FFV1, which was an experiment that RFC 9043 does not describe. APV
 has a public standard, RFC 9924, but it was written with FFmpeg's source code as the guide too.
-The same goes for H.261 and ITU-T H.261, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T
-T.800 and T.814, for Dirac and its specification, for PNG, TIFF, Targa, BMP, DPX and their
-public specifications, and for Flash Screen Video, which Adobe's specification of SWF files
-describes.
+The same goes for H.261 and ITU-T H.261, for AVS1 and GB/T 20090.2, for JPEG-LS and ITU-T T.87,
+for JPEG 2000 and ITU-T T.800 and T.814, for Dirac and its specification, for PNG, TIFF, Targa,
+BMP, DPX and their public specifications, and for Flash Screen Video, which Adobe's
+specification of SWF files describes.
 
 ## License
 
