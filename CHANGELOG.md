@@ -64,6 +64,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::CanopusLossless`), LCL (`Codec::LclMszh`, `Codec::LclZlib`), LOCO (`Codec::Loco`),
   VBLE (`Codec::Vble`), YLC (`Codec::Ylc`), and TrueMotion 1, 2 and 2 Real Time
   (`Codec::TrueMotion1`, `Codec::TrueMotion2`, `Codec::TrueMotion2RealTime`).
+- `Enhancer` adds the details of LCEVC to frames of another decoder. `Frame::from_planes` and
+  `Frame::from_planes_16` make such frames.
 - Motion JPEG can have 12 bits, arithmetic coding, four components, or no losses with 2 to 16
   bits.
 - WMV3 and VC-1 can be Windows Media Image (`WMVP` and `WVP2`).

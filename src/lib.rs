@@ -5,6 +5,9 @@
 //! gives frames in the order in which they are shown. It works in the same way
 //! for all formats; [`Codec`] lists them.
 //!
+//! [`Enhancer`] adds the details of LCEVC to frames, also to those of other
+//! decoders.
+//!
 //! Damaged data gives errors, never a panic. After an error, decoding can go on
 //! with the next packet.
 //!
@@ -61,6 +64,7 @@ mod inflate;
 mod jpeg2000;
 mod jpegls;
 mod lagarith;
+mod lcevc;
 mod live;
 mod lossless;
 mod magicyuv;
@@ -98,4 +102,5 @@ pub use codec::{Codec, packets};
 pub use decoder::Decoder;
 pub use error::{Error, Result};
 pub use frame::{Color, FieldOrder, Frame};
+pub use lcevc::Enhancer;
 pub use picture::ChromaFormat;
