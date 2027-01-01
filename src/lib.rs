@@ -60,6 +60,7 @@ mod picture;
 mod prores;
 #[cfg(test)]
 mod random;
+mod rv40;
 mod scan;
 mod startcode;
 mod svq1;

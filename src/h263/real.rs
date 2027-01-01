@@ -21,13 +21,14 @@ pub struct State {
 
 /// What the container has for the decoder.
 #[derive(Debug, Clone, Default)]
-struct Config {
+pub(crate) struct Config {
     has_long_vectors: bool,
-    /// The second and the third part of the version.
+    /// The three parts of the version.
+    major: u32,
     minor: u32,
     micro: u32,
     /// The bits for which of the sizes a picture has. Number 0 is the one in the container.
-    size_bits: u32,
+    pub size_bits: u32,
     sizes: Vec<(usize, usize)>,
 }
 
@@ -67,7 +68,7 @@ impl Clock {
 
 impl Config {
     /// Reads the headers in RealMedia files, with or without those that all videos there have.
-    fn read(mut data: &[u8], variant: Variant) -> Result<(Option<(usize, usize)>, Config)> {
+    pub fn read(mut data: &[u8]) -> Result<(Option<(usize, usize)>, Config)> {
         let mut size = None;
         if data.get(4..8) == Some(b"VIDO") {
             let fields = data.get(..26).ok_or(Error::UnexpectedEnd)?;
@@ -78,14 +79,11 @@ impl Config {
         }
         let (start, sizes) = data.split_at_checked(8).ok_or(Error::UnexpectedEnd)?;
         let version = u32::from_be_bytes(start[4..].try_into().unwrap());
-        let (major, minor) = (version >> 28, version >> 20 & 0xff);
-        if major != if variant == Variant::Real1 { 1 } else { 2 } {
-            return Err(Error::Unsupported("this version of RealVideo"));
-        }
         let most = u32::from(start[1] & 7);
         let config = Config {
             has_long_vectors: start[3] & 1 != 0,
-            minor,
+            major: version >> 28,
+            minor: version >> 20 & 0xff,
             micro: version >> 12 & 0xff,
             size_bits: u32::BITS - most.leading_zeros(),
             sizes: sizes
@@ -97,19 +95,29 @@ impl Config {
         };
         Ok((size, config))
     }
+
+    /// One of the other sizes, whose numbers start at 1.
+    pub fn size(&self, number: usize) -> Result<(usize, usize)> {
+        let size = self.sizes.get(number - 1);
+        size.copied()
+            .ok_or(Error::Invalid("the size of the picture"))
+    }
 }
 
 /// Cuts a packet into slices. Each part also has the data of the next one, which can belong
 /// to the same slice.
-fn slices(data: &[u8]) -> Result<Vec<(&[u8], usize)>> {
+pub(crate) fn slices(data: &[u8]) -> Result<Vec<(&[u8], usize)>> {
     let (&count, rest) = data.split_first().ok_or(Error::UnexpectedEnd)?;
     let count = usize::from(count) + 1;
     let (table, data) = rest
         .split_at_checked(8 * count)
         .ok_or(Error::UnexpectedEnd)?;
-    // The first number of each entry is always 1.
     let starts = table.as_chunks::<8>().0.iter();
-    let starts = starts.map(|entry| u32::from_le_bytes(entry[4..].try_into().unwrap()) as usize);
+    let starts = starts.map(|&[a, b, c, d, start @ ..]| match [a, b, c, d] {
+        // The first number of each entry is always 1, which tells how it is stored.
+        [1, 0, 0, 0] => u32::from_le_bytes(start) as usize,
+        _ => u32::from_be_bytes(start) as usize,
+    });
     let mut starts: Vec<_> = starts.collect();
     starts.extend([data.len(); 2]);
     let parts = starts.windows(3).map(|places| {
@@ -212,9 +220,7 @@ impl Headers {
             if self.config.size_bits > 0 {
                 let number = bits.take(self.config.size_bits) as usize;
                 if number > 0 {
-                    let size = self.config.sizes.get(number - 1);
-                    (options.width, options.height) =
-                        *size.ok_or(Error::Invalid("the size of the picture"))?;
+                    (options.width, options.height) = self.config.size(number)?;
                 }
             }
             check_size(options.width, options.height)?;
@@ -254,7 +260,10 @@ impl Headers {
 
 impl Decoder {
     pub(super) fn configure_real(&mut self, config: &[u8]) -> Result<()> {
-        let (size, config) = Config::read(config, self.variant)?;
+        let (size, config) = Config::read(config)?;
+        if config.major != if self.variant == Variant::Real1 { 1 } else { 2 } {
+            return Err(Error::Unsupported("this version of RealVideo"));
+        }
         self.real.size = size.or(self.real.size);
         // Only later ones have B pictures.
         self.has_late_pictures = self.variant == Variant::Real2 && config.minor >= 2;

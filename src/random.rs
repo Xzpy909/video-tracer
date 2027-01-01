@@ -289,6 +289,19 @@ pub(crate) fn avi_with_depth(
     chunk(b"RIFF", &file.concat())
 }
 
+/// A packet of RealVideo, which starts with a table of its slices.
+pub(crate) fn real_packet(slices: &[Vec<u8>]) -> Vec<u8> {
+    let mut packet = vec![slices.len() as u8 - 1];
+    let mut start = 0;
+    for slice in slices {
+        packet.extend(1u32.to_le_bytes());
+        packet.extend((start as u32).to_le_bytes());
+        start += slice.len();
+    }
+    packet.extend(slices.concat());
+    packet
+}
+
 /// Gives a decoder what is in an AVI file, and returns the frames. Any error is a
 /// failure.
 pub(crate) fn decode_avi(codec: Codec, file: &[u8]) -> Vec<Frame> {

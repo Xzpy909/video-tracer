@@ -3,7 +3,9 @@
 use super::tables::*;
 use crate::mpeg4::macroblocks::split;
 use crate::mpeg4::tables as shared;
-use crate::random::{BitWriter, Random, avi, compare, decode_avi, ffmpeg, for_each_seed, raw};
+use crate::random::{
+    BitWriter, Random, avi, compare, decode_avi, ffmpeg, for_each_seed, raw, real_packet,
+};
 use crate::{Codec, Decoder, Frame, packets};
 
 const I: u32 = 0;
@@ -808,15 +810,7 @@ impl Writer {
             }
             first = end;
         }
-        let mut packet = vec![parts.len() as u8 - 1];
-        let mut start = 0;
-        for part in &parts {
-            packet.extend(1u32.to_le_bytes());
-            packet.extend((start as u32).to_le_bytes());
-            start += part.len();
-        }
-        packet.extend(parts.concat());
-        packet
+        real_packet(&parts)
     }
 
     fn first_real_header(&mut self, real: &Real, first: usize, end: usize) {

@@ -31,7 +31,7 @@ pub(crate) fn packet_starts(stream: &[u8]) -> Vec<usize> {
 }
 
 /// Takes a number. Before each of its bits there is a 0, and at the end a 1.
-fn number(bits: &mut BitReader) -> Result<u32> {
+pub(crate) fn number(bits: &mut BitReader) -> Result<u32> {
     let word = bits.peek(32);
     let count = (word & 0xaaaa_aaaa).leading_zeros() / 2;
     if count == 16 {
@@ -43,7 +43,7 @@ fn number(bits: &mut BitReader) -> Result<u32> {
 }
 
 /// 0, 1, -1, 2, -2...
-fn signed_number(bits: &mut BitReader) -> Result<i32> {
+pub(crate) fn signed_number(bits: &mut BitReader) -> Result<i32> {
     let value = number(bits)? as i32;
     let size = (value + 1) >> 1;
     Ok(if value & 1 == 1 { size } else { -size })
@@ -843,7 +843,7 @@ fn read_chroma_means(bits: &mut BitReader) -> Result<[i32; 4]> {
 }
 
 /// One direction of the transform.
-fn transform([a, b, c, d]: [i32; 4]) -> [i32; 4] {
+pub(crate) fn transform([a, b, c, d]: [i32; 4]) -> [i32; 4] {
     let (even, odd) = (13 * (a + c), 17 * b + 7 * d);
     let (other_even, other_odd) = (13 * (a - c), 7 * b - 17 * d);
     [

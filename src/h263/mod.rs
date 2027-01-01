@@ -11,7 +11,7 @@ mod headers;
 mod macroblocks;
 #[cfg(test)]
 mod random;
-mod real;
+pub(crate) mod real;
 pub(crate) mod render;
 mod tables;
 

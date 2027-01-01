@@ -26,6 +26,7 @@ use crate::old::{
 };
 use crate::output::Output;
 use crate::prores;
+use crate::rv40;
 use crate::svq1;
 use crate::svq3;
 use crate::theora;
@@ -101,6 +102,8 @@ impl Decoder {
             Codec::Indeo5 => Box::new(indeo5::Decoder::new(indeo5::Version::Five)),
             Codec::RealVideo1 => Box::new(h263::Decoder::new(Variant::Real1, threads)),
             Codec::RealVideo2 => Box::new(h263::Decoder::new(Variant::Real2, threads)),
+            Codec::RealVideo3 => Box::new(rv40::Decoder::new(rv40::Version::Three)),
+            Codec::RealVideo4 => Box::new(rv40::Decoder::new(rv40::Version::Four)),
             Codec::SorensonVideo1 => Box::new(svq1::Decoder::default()),
             Codec::SorensonVideo3 => Box::new(svq3::Decoder::default()),
             Codec::Apv => Box::new(apv::Decoder::new(threads)),
@@ -144,13 +147,13 @@ impl Decoder {
     }
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4, FFV1,
-    /// HuffYUV, Ut Video, Lagarith, VP3, Indeo 2, RealVideo and the old formats of Microsoft
-    /// and QuickTime need it. So do a few MPEG-4 files that lack headers or have a wrong size
-    /// in them, and Sorenson Video 3 without its own header. Motion JPEG uses it to tell
-    /// fields from frames, and to leave out rows that are not part of the picture. Cinepak
-    /// takes this one rather than its own. VP6 in Flash videos uses it to leave out hidden
-    /// columns and rows, unless [`configure`](Self::configure) tells how many there are. The
-    /// other formats have it in their own headers and ignore this.
+    /// HuffYUV, Ut Video, Lagarith, VP3, Indeo 2, RealVideo 1 to 3 and the old formats of
+    /// Microsoft and QuickTime need it. So do a few MPEG-4 files that lack headers or have a
+    /// wrong size in them, and Sorenson Video 3 without its own header. Motion JPEG uses it to
+    /// tell fields from frames, and to leave out rows that are not part of the picture.
+    /// Cinepak takes this one rather than its own. VP6 in Flash videos uses it to leave out
+    /// hidden columns and rows, unless [`configure`](Self::configure) tells how many there
+    /// are. The other formats have it in their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
