@@ -40,6 +40,17 @@ pub fn read(
     (tokens, result.and(bits.check()))
 }
 
+/// Which codes a place has.
+fn group(place: usize) -> usize {
+    match place {
+        0 => 0,
+        1..=5 => 1,
+        6..=14 => 2,
+        15..=27 => 3,
+        _ => 4,
+    }
+}
+
 fn read_places(
     bits: &mut BitReader,
     codes: &[Codes],
@@ -55,13 +66,7 @@ fn read_places(
         if place < 2 {
             sets = [0; 2].map(|_| bits.take(4) as usize);
         }
-        let group = match place {
-            0 => 0,
-            1..=5 => 1,
-            6..=14 => 2,
-            15..=27 => 3,
-            _ => 4,
-        };
+        let group = group(place);
         for (plane, tokens) in tokens.iter_mut().enumerate() {
             let codes = &codes[16 * group + sets[plane.min(1)]];
             let counts = &mut counts[plane];
@@ -101,6 +106,72 @@ fn read_places(
         }
     }
     Ok(())
+}
+
+/// The same for VP4, where all coefficients of a block come together.
+pub fn read_blocks(
+    bits: &mut BitReader,
+    codes: &[Codes],
+    planes: &mut [PlaneBlocks; 3],
+) -> (Vec<PlaneTokens>, Result<()>) {
+    let mut tokens: Vec<_> = (0..3)
+        .map(|_| PlaneTokens {
+            places: [const { Vec::new() }; 64],
+        })
+        .collect();
+    let sets = [0; 4].map(|_| bits.take(4) as usize);
+    let mut result = Ok(());
+    for (index, (plane, tokens)) in planes.iter_mut().zip(&mut tokens).enumerate() {
+        let kind = index.min(1);
+        // How many more blocks end if they come to a place.
+        let mut ends = [0; 64];
+        for &block in &plane.coded {
+            let dc = &mut plane.blocks[block as usize].dc;
+            if result.is_ok() {
+                result = read_block(
+                    bits,
+                    codes,
+                    [sets[kind], sets[2 + kind]],
+                    &mut ends,
+                    tokens,
+                    dc,
+                );
+            }
+        }
+    }
+    (tokens, result.and(bits.check()))
+}
+
+fn read_block(
+    bits: &mut BitReader,
+    codes: &[Codes],
+    sets: [usize; 2],
+    ends: &mut [usize; 64],
+    tokens: &mut PlaneTokens,
+    dc: &mut i16,
+) -> Result<()> {
+    let mut place = 0;
+    while place < 64 {
+        if ends[place] > 0 {
+            ends[place] -= 1;
+            tokens.places[place].push(Token::End(1));
+            return Ok(());
+        }
+        let group = group(place);
+        let token = codes[16 * group + sets[group.min(1)]].read(bits)?;
+        if token < 7 {
+            ends[place] = read_end(bits, token);
+            continue;
+        }
+        let (zeros, value) = read_value(bits, token);
+        let zeros = zeros.min(63 - place);
+        if place == 0 && zeros == 0 {
+            *dc = value;
+        }
+        tokens.places[place].push(Token::Value(zeros as u8, value));
+        place += zeros + 1;
+    }
+    bits.check()
 }
 
 /// How many blocks end.

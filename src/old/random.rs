@@ -928,13 +928,13 @@ impl SmackerTree {
 
 /// Writes bits with the least significant one first.
 #[derive(Default)]
-struct SmallBits {
-    bytes: Vec<u8>,
+pub(super) struct SmallBits {
+    pub bytes: Vec<u8>,
     count: usize,
 }
 
 impl SmallBits {
-    fn put(&mut self, value: u32, count: u32) {
+    pub fn put(&mut self, value: u32, count: u32) {
         for bit in 0..count {
             if self.count.is_multiple_of(8) {
                 self.bytes.push(0);

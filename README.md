@@ -28,7 +28,8 @@ code for them. There are no encoders.
 | APV (Advanced Professional Video) | 4:2:2, 4:4:4 and gray, 10 to 16 bits, transparency | Other pictures in the same packet, such as previews; metadata |
 | CineForm HD | 4:2:2 with 10 bits, RGB with 12 bits, transparency, interlaced video, pairs of frames that share a packet | Samples as a sensor sees them (RAW); VC-5, which is another format |
 | Theora | Version 3.2, which nearly all files have, with 4:2:0, 4:2:2 and 4:4:4 | Older test versions |
-| VP3 | VP3.1 (`VP31`), which Theora was made out of | VP3.0 (`VP30`), which FFmpeg cannot decode either, and VP4 |
+| VP3 | VP3.1 (`VP31`), which Theora was made out of | VP3.0 (`VP30`), which FFmpeg cannot decode either |
+| VP4 | Everything that FFmpeg knows (`VP40`) | Versions of the format other than 3, which no file is known to have |
 | VP5 | Everything that is known of it, interlaced video too | |
 | VP6 | VP6.0 to VP6.2 from AVI, NSV and Flash files and from games, both ways to store coefficients, transparency in Flash videos, interlaced video | |
 | VP7 | Both profiles, pictures that get lighter or darker, the golden picture, both filters | Macroblocks with special features, which FFmpeg ignores; pictures that are shown larger than they are |
@@ -39,6 +40,8 @@ code for them. There are no encoders.
 | Flash Screen Video 1 and 2 | Everything that FFmpeg knows of them | In version 2, palettes of its own, a second picture, and data that continues any other block |
 | CamStudio | 16, 24 and 32 bits, both kinds of compression | |
 | ZMBV (Zip Motion Blocks Video, from DOSBox) | 8, 15, 16, 24 and 32 bits, packed or not | 1, 2 and 4 bits, which no file is known to have |
+| Fraps | Versions 0 to 5 | |
+| Dxtory | Everything that FFmpeg knows | Sizes that do not fit the chroma |
 | Smacker | Everything that FFmpeg knows of versions 2 and 4 | Sound, and rows that a player doubles |
 | QuickTime Animation (RLE), Graphics (SMC), Apple Video (RPZA) and Planar RGB (8BPS) | All numbers of colors, with palettes or shades of gray, transparency | |
 | QuickDraw in QuickTime | PICT of version 2 with one packed image in each frame: 4 to 256 colors, 15, 24 and 32 bits | Version 1, anything that is drawn and not an image |
@@ -186,6 +189,9 @@ properly either. FFmpeg has no encoder for these formats, so there were also abo
 videos for VP3 and 5,000 for VP6, and all of these are the same. What FFmpeg shows depends on
 the processor here too if coefficients are too large for 16 bits.
 
+VP4 was compared with FFmpeg 8.0 on the only file that was found, with 364 frames, and on 8,000
+random videos. All are the same.
+
 VP5 was compared with FFmpeg 8.0 on eight files, with up to 700 packets from each. Seven are the
 same, and one of them is interlaced. The other one is damaged, and both report the same 31
 packets, but they fill the gaps in another way. About 4,000 random videos are the same too.
@@ -200,6 +206,10 @@ which 5,428 frames were looked at, and Flash Screen Video 1 on one file with 79 
 the same. For version 2 there was no real file, so FFmpeg's own encoder made two with 1,700
 frames. Of each format 3,000 random videos are the same too. FFmpeg has ZMBV with 24 bits only
 as code that is turned off. It was turned on to compare 1,000 random videos.
+
+Fraps and Dxtory were compared with FFmpeg 8.0 on seven files. Six of them have Fraps, with 95
+whole frames in all, and one has Dxtory, with a single frame. All are the same, and so are 5,000
+random videos for each format.
 
 Smacker was compared with FFmpeg 6.1 on seven files with 1,170 frames. All are the same. These
 are version 2, so version 4 was only compared on random videos. Of both versions there were
@@ -347,13 +357,13 @@ This specification also has an appendix about VP3 with its tables. What it leave
 the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
-MagicYUV, Lagarith, CineForm HD, Cinepak, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to 5,
-RealVideo 1 to 4, FLIC, id RoQ, id CIN, Smacker, CamStudio, ZMBV and the old formats of
-Microsoft and QuickTime. How they work was learned from FFmpeg's source code, and all of their
-own tables have its values. The same is true of version 2 of FFV1, which was an experiment that
-RFC 9043 does not describe. APV has a public standard, RFC 9924, but it was written with
-FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T H.261, and for Flash
-Screen Video, which Adobe's specification of SWF files describes.
+MagicYUV, Lagarith, CineForm HD, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to
+5, RealVideo 1 to 4, FLIC, id RoQ, id CIN, Smacker, CamStudio, ZMBV, Fraps, Dxtory and the old
+formats of Microsoft and QuickTime. How they work was learned from FFmpeg's source code, and all
+of their own tables have its values. The same is true of version 2 of FFV1, which was an
+experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924, but it was
+written with FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T H.261, and
+for Flash Screen Video, which Adobe's specification of SWF files describes.
 
 ## License
 

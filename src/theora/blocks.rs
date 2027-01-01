@@ -3,10 +3,12 @@
 use std::ops::Range;
 
 use crate::bits::BitReader;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::picture::ChromaFormat;
+use crate::vlc::Vlc;
 
-use super::headers::Info;
+use super::headers::{Codes, Info};
+use super::vp4;
 
 /// Where the blocks of 4x4 are that belong together, in their order in the stream.
 const HILBERT: [(usize, usize); 16] = [
@@ -67,21 +69,29 @@ impl PlaneLayout {
 pub struct Layout {
     chroma: ChromaFormat,
     pub is_vp3: bool,
+    pub is_vp4: bool,
     pub planes: [PlaneLayout; 3],
     /// Where the macroblocks are, in their order in the stream.
     pub macroblocks: Vec<(usize, usize)>,
+    /// The same for blocks of chroma with this size. Only VP4 has them.
+    pub chroma_macroblocks: Vec<(usize, usize)>,
+}
+
+/// Puts macroblocks in the order of the stream.
+fn macroblocks(width: usize, height: usize) -> Vec<(usize, usize)> {
+    let mut macroblocks = Vec::with_capacity(width * height);
+    for y in (0..height).step_by(2) {
+        for x in (0..width).step_by(2) {
+            let places = [(x, y), (x, y + 1), (x + 1, y + 1), (x + 1, y)];
+            macroblocks.extend(places.iter().filter(|&&(x, y)| x < width && y < height));
+        }
+    }
+    macroblocks
 }
 
 impl Layout {
     pub fn new(info: &Info) -> Layout {
         let (width, height) = (info.coded_width / 16, info.coded_height / 16);
-        let mut macroblocks = Vec::with_capacity(width * height);
-        for y in (0..height).step_by(2) {
-            for x in (0..width).step_by(2) {
-                let places = [(x, y), (x, y + 1), (x + 1, y + 1), (x + 1, y)];
-                macroblocks.extend(places.iter().filter(|&&(x, y)| x < width && y < height));
-            }
-        }
         let planes = [0, 1, 2].map(|plane| {
             let (x, y) = info.chroma.shifts(plane);
             PlaneLayout::new((2 * width) >> x, (2 * height) >> y)
@@ -89,8 +99,13 @@ impl Layout {
         Layout {
             chroma: info.chroma,
             is_vp3: info.is_vp3,
+            is_vp4: info.is_vp4,
             planes,
-            macroblocks,
+            macroblocks: macroblocks(width, height),
+            chroma_macroblocks: match info.is_vp4 {
+                true => macroblocks(width.div_ceil(2), height.div_ceil(2)),
+                false => Vec::new(),
+            },
         }
     }
 }
@@ -202,6 +217,10 @@ pub fn read_coded(bits: &mut BitReader, layout: &Layout, is_key: bool) -> Result
         }
         return Ok(planes);
     }
+    if layout.is_vp4 {
+        read_patterns(bits, layout, &mut planes)?;
+        return Ok(planes);
+    }
     // First for all superblocks whether only some of their blocks are coded, and then for the
     // others whether all are.
     let count = layout.planes.iter().map(|plane| plane.superblocks.len());
@@ -227,6 +246,81 @@ pub fn read_coded(bits: &mut BitReader, layout: &Layout, is_key: bool) -> Result
     }
     bits.check()?;
     Ok(planes)
+}
+
+/// How many macroblocks in a row are the same in VP4.
+fn macroblock_run(bits: &mut BitReader) -> usize {
+    let mut run = 1;
+    loop {
+        match ones(bits, 9) {
+            0 => return run,
+            9 if bits.left() > 0 => run += 256,
+            count => return run + (1 << (count - 1)) + bits.take(count - 1) as usize,
+        }
+    }
+}
+
+/// Finds out which blocks are coded in VP4.
+fn read_patterns(
+    bits: &mut BitReader,
+    layout: &Layout,
+    planes: &mut [PlaneBlocks; 3],
+) -> Result<()> {
+    let orders = [
+        &layout.macroblocks,
+        &layout.chroma_macroblocks,
+        &layout.chroma_macroblocks,
+    ];
+    // First whether all blocks of a macroblock are coded, and then for the others whether any
+    // are.
+    let count = orders.iter().map(|order| order.len()).sum();
+    let mut read_flags = |count: usize| {
+        let mut flags = Vec::with_capacity(count);
+        if count > 0 {
+            let mut flag = bits.flag();
+            while flags.len() < count {
+                let run = macroblock_run(bits);
+                if run > count - flags.len() {
+                    return Err(Error::Invalid("the length of a run"));
+                }
+                flags.resize(flags.len() + run, flag);
+                flag = !flag;
+            }
+        }
+        Ok(flags)
+    };
+    let is_full = read_flags(count)?;
+    let mut is_partial = read_flags(is_full.iter().filter(|&&flag| !flag).count())?.into_iter();
+    bits.check()?;
+
+    let codes = vp4::PATTERNS.map(|codes| {
+        let codes = codes.iter().zip(1..);
+        Vlc::new(codes.map(|(&(code, length), pattern)| (code, length, pattern)))
+    });
+    let mut kind = 0;
+    let mut is_full = is_full.into_iter();
+    for ((plane, layout), order) in planes.iter_mut().zip(&layout.planes).zip(orders) {
+        for (&place, is_full) in order.iter().zip(&mut is_full) {
+            let pattern = if is_full {
+                15
+            } else if is_partial.next() == Some(true) {
+                let pattern = codes[kind].read(bits)?;
+                kind = vp4::NEXT_PATTERNS[usize::from(pattern) - 1];
+                pattern
+            } else {
+                0
+            };
+            for (number, (x, y)) in [(0, 0), (1, 0), (0, 1), (1, 1)].into_iter().enumerate() {
+                let (x, y) = (2 * place.0 + x, 2 * place.1 + y);
+                if pattern & 8 >> number > 0 && x < layout.width && y < layout.height {
+                    plane.blocks[y * layout.width + x].reference = Reference::Last;
+                }
+            }
+        }
+        let is_coded = |&&block: &&u32| plane.blocks[block as usize].reference == Reference::Last;
+        plane.coded.extend(layout.order.iter().filter(is_coded));
+    }
+    bits.check()
 }
 
 /// How the blocks of a macroblock are predicted.
@@ -323,6 +417,33 @@ fn read_component(bits: &mut BitReader, has_fixed_length: bool) -> i32 {
     if bits.flag() { -size } else { size }
 }
 
+/// Reads vectors of VP4.
+struct Vectors {
+    /// For both directions, and for each size of the last vector.
+    codes: [[Codes; 7]; 2],
+}
+
+impl Vectors {
+    fn new() -> Vectors {
+        Vectors {
+            codes: vp4::VECTORS.map(|codes| codes.map(|codes| Codes::from_lengths(&codes))),
+        }
+    }
+
+    fn read(&self, bits: &mut BitReader, last: [i32; 2]) -> Result<[i32; 2]> {
+        let mut vector = [0; 2];
+        for ((part, last), codes) in vector.iter_mut().zip(last).zip(&self.codes) {
+            let size = match last.unsigned_abs() {
+                24.. => 6,
+                size => 32 - size.leading_zeros(),
+            };
+            let value = i32::from(codes[size as usize].read(bits)?) - 31;
+            *part = if last < 0 { -value } else { value };
+        }
+        Ok(vector)
+    }
+}
+
 /// The mean of `1 << shift` numbers with this sum. Halves are rounded away from zero.
 fn mean(sum: i32, shift: u32) -> i32 {
     let half = 1 << shift >> 1;
@@ -337,24 +458,33 @@ pub fn read_predictions(
 ) -> Result<()> {
     let modes = read_modes(bits, layout, &planes[0]);
     bits.check()?;
-    let has_fixed_length = bits.flag();
+    let vp4 = layout.is_vp4.then(Vectors::new);
+    let has_fixed_length = vp4.is_none() && bits.flag();
+    let mut last_golden = [0; 2];
     let mut last = [0; 2];
     let mut second_last = [0; 2];
     let (shift_x, shift_y) = layout.chroma.shifts(1);
     let widths = [layout.planes[0].width, layout.planes[1].width];
     let [luma, cb, cr] = planes;
     for (&(x, y), mode) in layout.macroblocks.iter().zip(modes) {
-        let mut read_vector = || [0; 2].map(|_| read_component(bits, has_fixed_length));
+        // In VP4 the codes depend on another vector.
+        let mut read_vector = |near: [i32; 2]| match &vp4 {
+            Some(vectors) => vectors.read(bits, near),
+            None => Ok([0; 2].map(|_| read_component(bits, has_fixed_length))),
+        };
         let own = luma_blocks((x, y), widths[0]);
         let mut vectors = [[0; 2]; 4];
         match mode {
             Still | Intra | Golden => {}
             Vector => {
                 second_last = last;
-                last = read_vector();
+                last = read_vector(last)?;
                 vectors = [last; 4];
             }
-            GoldenVector => vectors = [read_vector(); 4],
+            GoldenVector => {
+                last_golden = read_vector(last_golden)?;
+                vectors = [last_golden; 4];
+            }
             LastVector => vectors = [last; 4],
             SecondLastVector => {
                 (last, second_last) = (second_last, last);
@@ -364,7 +494,7 @@ pub fn read_predictions(
                 second_last = last;
                 for (vector, &block) in vectors.iter_mut().zip(&own) {
                     if luma.blocks[block].reference != Reference::Copy {
-                        *vector = read_vector();
+                        *vector = read_vector(second_last)?;
                         last = *vector;
                     }
                 }
@@ -396,7 +526,8 @@ pub fn read_predictions(
                         (_, 0) => (mean(get(0, row) + get(1, row), 1), 1 - part),
                         _ => {
                             let sum = get(0, 0) + get(1, 0) + get(0, 1) + get(1, 1);
-                            (mean(sum, 2), 1)
+                            // VP4 needs the exact one later.
+                            (mean(sum, 2), usize::from(!layout.is_vp4))
                         }
                     };
                     // Between two samples it is always taken for the middle.
@@ -477,6 +608,50 @@ pub fn predict_dc(blocks: &mut [Block], width: usize) {
         let dc = &mut blocks[index].dc;
         *dc = dc.wrapping_add(expected as i16);
         last[reference as usize] = *dc;
+    }
+}
+
+/// The same for VP4, which takes the mean of two blocks next to it. This goes in the order of the
+/// stream, so these can also be on the right or below. `last` has the last coefficient for each
+/// kind of block, also of the plane before this one.
+pub fn predict_dc_nearby(plane: &mut PlaneBlocks, layout: &PlaneLayout, last: &mut [i16; 4]) {
+    // The coefficients that are known in this superblock, with a margin around them.
+    const WIDTH: usize = 6;
+    let mut known = [None; WIDTH * WIDTH];
+    // The last row of the superblocks before this row.
+    let mut above = vec![None; layout.width.next_multiple_of(4)];
+    for (number, superblock) in layout.superblocks.iter().enumerate() {
+        let left = 4 * (number % layout.width.div_ceil(4));
+        known[1..5].copy_from_slice(&above[left..left + 4]);
+        for row in &mut known.as_chunks_mut::<WIDTH>().0[1..5] {
+            row[1..5].fill(None);
+        }
+        for &index in &layout.order[superblock.clone()] {
+            let index = index as usize;
+            let block = &mut plane.blocks[index];
+            let reference = block.reference;
+            if reference == Reference::Copy {
+                continue;
+            }
+            let (x, y) = (index % layout.width % 4, index / layout.width % 4);
+            let place = WIDTH * (y + 1) + x + 1;
+            let places = [place - WIDTH, place + WIDTH, place - 1, place + 1];
+            let mut others = places.into_iter().filter_map(|place| {
+                let (other, dc): (Reference, i16) = known[place]?;
+                (other == reference).then_some(i32::from(dc))
+            });
+            let expected = match (others.next(), others.next()) {
+                (Some(first), Some(second)) => ((first + second) / 2) as i16,
+                _ => last[reference as usize],
+            };
+            block.dc = block.dc.wrapping_add(expected);
+            last[reference as usize] = block.dc;
+            known[place] = Some((reference, block.dc));
+        }
+        above[left..left + 4].copy_from_slice(&known[4 * WIDTH + 1..][..4]);
+        for row in &mut known.as_chunks_mut::<WIDTH>().0[1..5] {
+            row[0] = row[4];
+        }
     }
 }
 

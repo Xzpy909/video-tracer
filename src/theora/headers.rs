@@ -6,7 +6,7 @@ use crate::frame::{Color, reduce};
 use crate::picture::{ChromaFormat, check_size};
 use crate::vlc::Vlc;
 
-use super::vp3;
+use super::{vp3, vp4};
 
 /// What the first header says. VP3 does not have it, so this comes from the container there.
 #[derive(Debug, Clone)]
@@ -23,6 +23,7 @@ pub struct Info {
     pub pixel_aspect: Option<(u32, u32)>,
     pub color: Color,
     pub is_vp3: bool,
+    pub is_vp4: bool,
 }
 
 impl Info {
@@ -77,11 +78,12 @@ impl Info {
                 _ => Color::default(),
             },
             is_vp3: false,
+            is_vp4: false,
         })
     }
 
-    /// VP3 with this visible size. What is not visible is at the bottom and on the right.
-    pub fn for_vp3(width: usize, height: usize) -> Result<Info> {
+    /// VP3 or VP4 with this visible size. What is not visible is at the bottom and on the right.
+    pub fn for_vp3(width: usize, height: usize, is_vp4: bool) -> Result<Info> {
         check_size(width, height)?;
         let [coded_width, coded_height] = [width, height].map(|size| size.next_multiple_of(16));
         check_size(coded_width, coded_height)?;
@@ -96,6 +98,7 @@ impl Info {
             pixel_aspect: None,
             color: Color::default(),
             is_vp3: true,
+            is_vp4,
         })
     }
 }
@@ -119,7 +122,7 @@ impl Codes {
     }
 
     /// Takes the tokens and the lengths of their codes, in the order of the codes.
-    fn from_lengths(tokens: &[(u8, u8)]) -> Codes {
+    pub fn from_lengths(tokens: &[(u8, u8)]) -> Codes {
         let mut next = 0u64;
         Codes::Table(Vlc::new(tokens.iter().map(|&(token, length)| {
             let code = next >> (32 - length);
@@ -242,6 +245,35 @@ impl Tables {
             limits: vp3::LIMITS,
             factors: Tables::factors(scales, &vp3::MATRICES, &ranges),
             codes: vp3::CODES
+                .iter()
+                .map(|tokens| Codes::from_lengths(tokens))
+                .collect(),
+        }
+    }
+
+    /// Those that VP4 always has.
+    pub fn for_vp4() -> Tables {
+        let factors = (0..64).map(|quality| {
+            [3, 6].map(|bias| {
+                [0, 1, 1].map(|plane: usize| {
+                    std::array::from_fn(|place| {
+                        let value = vp4::MATRIX[place];
+                        let factor = match place {
+                            0 => {
+                                let factor = vp4::DC_SCALES[plane][quality] * value / 100;
+                                (4 * factor).clamp(16 * bias / 3, 4096)
+                            }
+                            _ => 4 * (vp4::AC_SCALES[quality] * (value - bias) / 100 + bias),
+                        };
+                        factor as i16
+                    })
+                })
+            })
+        });
+        Tables {
+            limits: vp4::LIMITS,
+            factors: factors.collect(),
+            codes: vp4::CODES
                 .iter()
                 .map(|tokens| Codes::from_lengths(tokens))
                 .collect(),

@@ -10,7 +10,7 @@ use crate::random::{BitWriter, Random, avi, decode_avi, ffmpeg, for_each_seed};
 
 use super::blocks::{LONGEST_RUN, Layout, MODE_ORDERS, MODES, Mode, luma_blocks};
 use super::headers::Info;
-use super::vp3;
+use super::{vp3, vp4};
 
 type Codes = Vec<(u32, u8, u16)>;
 
@@ -221,7 +221,7 @@ fn write_predictions(
             .filter(|&&block| is_coded[block])
             .count()
     };
-    let mut vectors = 0;
+    let mut modes = Vec::new();
     for &place in &layout.macroblocks {
         let count = count(place);
         if count == 0 {
@@ -238,17 +238,188 @@ fn write_predictions(
                 }
             }
         }
-        vectors += match mode {
-            Mode::Vector | Mode::GoldenVector => 1,
-            Mode::FourVectors => count,
-            _ => 0,
-        };
+        modes.push((mode, count));
     }
+    if layout.is_vp4 {
+        return write_near_vectors(random, bits, &modes);
+    }
+    let count = |&(mode, count)| match mode {
+        Mode::Vector | Mode::GoldenVector => 1,
+        Mode::FourVectors => count,
+        _ => 0,
+    };
+    let vectors: usize = modes.iter().map(count).sum();
     let has_fixed_length = random.one_in(2);
     bits.flag(has_fixed_length);
     for _ in 0..2 * vectors {
         write_component(bits, random.signed(31), has_fixed_length);
     }
+}
+
+/// Writes vectors for VP4, where the codes depend on an earlier vector.
+fn write_near_vectors(random: &mut Random, bits: &mut BitWriter, modes: &[(Mode, usize)]) {
+    let codes = vp4::VECTORS.map(|codes| codes.map(|codes| fixed_codes(&codes)));
+    let mut write = |near: [i32; 2]| {
+        let mut vector = [0; 2];
+        for ((part, near), codes) in vector.iter_mut().zip(near).zip(&codes) {
+            *part = random.signed(31);
+            let kind = [1, 2, 4, 8, 16, 24].partition_point(|&least| least <= near.abs());
+            let value = if near < 0 { -*part } else { *part };
+            bits.code(&codes[kind], (value + 31) as u16);
+        }
+        vector
+    };
+    let [mut last, mut second_last, mut last_golden] = [[0; 2]; 3];
+    for &(mode, count) in modes {
+        match mode {
+            Mode::Vector => (last, second_last) = (write(last), last),
+            Mode::GoldenVector => last_golden = write(last_golden),
+            Mode::SecondLastVector => (last, second_last) = (second_last, last),
+            Mode::FourVectors => {
+                second_last = last;
+                for _ in 0..count {
+                    last = write(second_last);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Writes which blocks are coded in VP4.
+fn write_patterns(random: &mut Random, bits: &mut BitWriter, layout: &Layout) -> [Vec<bool>; 3] {
+    let orders = [
+        &layout.macroblocks,
+        &layout.chroma_macroblocks,
+        &layout.chroma_macroblocks,
+    ];
+    let mut kind = 0;
+    let rarity = [1, 3, 200][random.below(3) as usize];
+    let kinds: Vec<_> = (0..orders.iter().map(|order| order.len()).sum())
+        .map(|_| {
+            if random.one_in(rarity) {
+                kind = random.below(3);
+            }
+            kind
+        })
+        .collect();
+    let mut write_flags = |flags: Vec<bool>| {
+        let Some(&first) = flags.first() else {
+            return;
+        };
+        bits.flag(first);
+        for run in flags.chunk_by(|a, b| a == b) {
+            let mut left = run.len() as u32 - 1;
+            while left >= 256 {
+                bits.put(0x1ff, 9);
+                left -= 256;
+            }
+            if left == 0 {
+                bits.flag(false);
+                continue;
+            }
+            let count = left.ilog2();
+            bits.put((1 << (count + 2)) - 2, count + 2);
+            bits.put(left - (1 << count), count);
+        }
+    };
+    write_flags(kinds.iter().map(|&kind| kind == 2).collect());
+    let others = kinds.iter().filter(|&&kind| kind != 2);
+    write_flags(others.map(|&kind| kind == 1).collect());
+
+    let mut kinds = kinds.into_iter();
+    let mut set = 0;
+    [0, 1, 2].map(|plane| {
+        let order = orders[plane];
+        let layout = &layout.planes[plane];
+        let mut is_coded = vec![false; layout.order.len()];
+        for (&(x, y), kind) in order.iter().zip(&mut kinds) {
+            let pattern = match kind {
+                0 => 0,
+                1 => {
+                    let index = random.below(14) as usize;
+                    let (code, length) = vp4::PATTERNS[set][index];
+                    bits.put(code, length.into());
+                    set = vp4::NEXT_PATTERNS[index];
+                    index + 1
+                }
+                _ => 15,
+            };
+            for block in 0..4 {
+                let (x, y) = (2 * x + block % 2, 2 * y + block / 2);
+                if x < layout.width && y < layout.height {
+                    is_coded[y * layout.width + x] = pattern & (8 >> block) > 0;
+                }
+            }
+        }
+        is_coded
+    })
+}
+
+/// Writes coefficients for VP4, where each block has all of its own together.
+fn write_blocks(random: &mut Random, bits: &mut BitWriter, codes: &[Codes], coded: [usize; 3]) {
+    let sets = [0; 4].map(|_| {
+        let set = random.below(16);
+        bits.put(set, 4);
+        set as usize
+    });
+    let rarity = 1 + random.below(24);
+    let has_large = random.one_in(4) && rarity < 3;
+    for (plane, count) in coded.into_iter().enumerate() {
+        let kind = plane.min(1);
+        let mut ends = [0; 64];
+        for _ in 0..count {
+            let mut place = 0;
+            while place < 64 {
+                if ends[place] > 0 {
+                    ends[place] -= 1;
+                    break;
+                }
+                let group = [1, 6, 15, 28].partition_point(|&first| first <= place);
+                let codes = &codes[16 * group + sets[if place > 0 { 2 + kind } else { kind }]];
+                let token = random_token(random, codes, place, rarity, has_large);
+                bits.code(codes, token);
+                let (count, zeros) = write_token(random, bits, token);
+                ends[place] = count;
+                if count == 0 {
+                    place += zeros + 1;
+                }
+            }
+        }
+    }
+}
+
+/// Chooses a token that is possible at a place.
+fn random_token(
+    random: &mut Random,
+    codes: &Codes,
+    place: usize,
+    rarity: u32,
+    has_large: bool,
+) -> u16 {
+    let wants_end = random.one_in(rarity);
+    loop {
+        let token = codes[random.below(codes.len() as u32) as usize].2;
+        // FFmpeg does not see that there is nothing else in a block of zeros.
+        let fits = most_zeros(token) <= 63 - place && !(token == 8 && place < 2);
+        let is_large = (18..=22).contains(&token) && !(has_large && token < 21);
+        // These can end everything that is left.
+        let is_long = matches!(token, 5 | 6) && !random.one_in(20);
+        if (token < 7) == wants_end && fits && !is_large && !is_long {
+            return token;
+        }
+    }
+}
+
+/// The codes of tokens with these lengths.
+fn fixed_codes(tokens: &[(u8, u8)]) -> Codes {
+    let mut next = 0u64;
+    let code = |&(token, length): &(u8, u8)| {
+        let code = next >> (32 - length);
+        next += 1 << (32 - length);
+        (code as u32, length, token.into())
+    };
+    tokens.iter().map(code).collect()
 }
 
 fn write_token(random: &mut Random, bits: &mut BitWriter, token: u16) -> (usize, usize) {
@@ -333,18 +504,7 @@ fn write_coefficients(
             let mut left = counts[place];
             while left > 0 {
                 if ends == 0 {
-                    let wants_end = random.one_in(rarity);
-                    let token = loop {
-                        let token = codes[random.below(codes.len() as u32) as usize].2;
-                        // FFmpeg does not see that there is nothing else in a block of zeros.
-                        let fits = most_zeros(token) <= 63 - place && !(token == 8 && place < 2);
-                        let is_large = (18..=22).contains(&token) && !(has_large && token < 21);
-                        // These can end everything that is left.
-                        let is_long = matches!(token, 5 | 6) && !random.one_in(20);
-                        if (token < 7) == wants_end && fits && !is_large && !is_long {
-                            break token;
-                        }
-                    };
+                    let token = random_token(random, codes, place, rarity, has_large);
                     bits.code(codes, token);
                     let (count, zeros) = write_token(random, bits, token);
                     ends = count;
@@ -377,7 +537,16 @@ fn write_picture(random: &mut Random, layout: &Layout, codes: &[Codes], is_key: 
         bits.put(32 + random.below(32), 6);
         if is_key {
             // The version is in the second byte.
-            bits.put(1 << 3, 16);
+            bits.put(if layout.is_vp4 { 3 << 3 } else { 1 << 3 }, 16);
+            if layout.is_vp4 {
+                let [width, height] = [layout.planes[0].width, layout.planes[0].height];
+                bits.put(height as u32 / 2, 8);
+                bits.put(width as u32 / 2, 8);
+                // It is shown with the same size.
+                for (value, count) in [(1, 5), (1, 3), (1, 5), (1, 3), (0, 2)] {
+                    bits.put(value, count);
+                }
+            }
         }
     } else {
         bits.flag(false);
@@ -396,6 +565,9 @@ fn write_picture(random: &mut Random, layout: &Layout, codes: &[Codes], is_key: 
         .map(|plane| vec![is_key; plane.order.len()]);
     if is_key {
         bits.put(0, if layout.is_vp3 { 0 } else { 3 });
+    } else if layout.is_vp4 {
+        is_coded = write_patterns(random, &mut bits, layout);
+        write_predictions(random, &mut bits, layout, &is_coded[0]);
     } else {
         let [mut is_partial, mut is_full, mut flags] = [const { Vec::new() }; 3];
         let mut run = 0;
@@ -438,7 +610,10 @@ fn write_picture(random: &mut Random, layout: &Layout, codes: &[Codes], is_key: 
         write_runs(&mut bits, &flags, true, layout.is_vp3);
         left = flags.iter().filter(|&&flag| flag).count();
     }
-    write_coefficients(random, &mut bits, codes, coded);
+    match layout.is_vp4 {
+        true => write_blocks(random, &mut bits, codes, coded),
+        false => write_coefficients(random, &mut bits, codes, coded),
+    }
     bits.bytes
 }
 
@@ -492,22 +667,30 @@ fn random_theora_matches_ffmpeg() {
 #[test]
 #[ignore = "needs FFmpeg"]
 fn random_vp3_matches_ffmpeg() {
-    let codes = vp3::CODES.map(|tokens| -> Codes {
-        let mut next = 0u64;
-        let code = |&(token, length): &(u8, u8)| {
-            let code = next >> (32 - length);
-            next += 1 << (32 - length);
-            (code as u32, length, token.into())
-        };
-        tokens.iter().map(code).collect()
-    });
-    for_each_seed("vp3.avi", |seed, path| {
+    compare(Codec::Vp3);
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_vp4_matches_ffmpeg() {
+    compare(Codec::Vp4);
+}
+
+/// Compares random videos in VP3 or VP4.
+fn compare(codec: Codec) {
+    let is_vp4 = codec == Codec::Vp4;
+    let (name, id, codes) = match is_vp4 {
+        true => ("vp4.avi", *b"VP40", vp4::CODES),
+        false => ("vp3.avi", *b"VP31", vp3::CODES),
+    };
+    let codes = codes.map(|codes| fixed_codes(&codes));
+    for_each_seed(name, |seed, path| {
         let mut random = Random::new(seed);
         let random = &mut random;
         let most = if random.one_in(40) { 480 } else { 130 };
         // FFmpeg refuses less than 18 pixels here too.
         let size = [18, 1].map(|least| least + random.below(most) as usize);
-        let layout = Layout::new(&Info::for_vp3(size[0], size[1]).unwrap());
+        let layout = Layout::new(&Info::for_vp3(size[0], size[1], is_vp4).unwrap());
         let count = 1 + random.below(6);
         let packets: Vec<_> = (0..count)
             .map(|number| {
@@ -515,8 +698,8 @@ fn random_vp3_matches_ffmpeg() {
                 write_picture(random, &layout, &codes, is_key)
             })
             .collect();
-        let file = avi(*b"VP31", (size[0], size[1]), &[], &packets);
+        let file = avi(id, (size[0], size[1]), &[], &packets);
         fs::write(path, &file).unwrap();
-        (decode_avi(Codec::Vp3, &file), ffmpeg(path, &[]))
+        (decode_avi(codec, &file), ffmpeg(path, &[]))
     });
 }

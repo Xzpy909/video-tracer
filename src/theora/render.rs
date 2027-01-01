@@ -17,6 +17,8 @@ pub struct Job<'a> {
     pub index: usize,
     /// The last picture and the last key frame, unless this is one.
     pub references: Option<[&'a Plane<u8>; 2]>,
+    /// Whether it filters blocks of the other pictures, and not the new one.
+    pub is_vp4: bool,
     /// How strong the filter is.
     pub limit: i32,
 }
@@ -41,9 +43,15 @@ pub fn render(job: &Job, plane: &mut Plane<u8>) {
         let first = i32::from(block.dc) * i32::from(job.factors[0][is_inter][job.index][0]);
         let target = &mut plane.samples[y * stride + x..];
         match (block.reference, &references) {
-            (Reference::Last, Some([last, _])) => predict(last, block, (x, y), target, stride),
-            (Reference::Golden, Some([_, golden])) => {
-                predict(golden, block, (x, y), target, stride);
+            (Reference::Last | Reference::Golden, Some([last, golden])) => {
+                let other = match block.reference {
+                    Reference::Last => last,
+                    _ => golden,
+                };
+                match job.is_vp4 {
+                    true => predict_smooth(job, other, block, (x, y), target, stride),
+                    false => predict(other, block.vector, (x, y), target, stride),
+                }
             }
             _ => {
                 for row in target.chunks_mut(stride).take(8) {
@@ -69,7 +77,7 @@ pub fn render(job: &Job, plane: &mut Plane<u8>) {
             }
         }
     }
-    if job.limit > 0 {
+    if job.limit > 0 && !job.is_vp4 {
         filter(job, plane);
     }
 }
@@ -85,12 +93,25 @@ fn add(sample: u8, value: i16) -> u8 {
 }
 
 /// Copies a block from another picture.
-fn predict(view: &View, block: &Block, (x, y): (usize, usize), target: &mut [u8], stride: usize) {
-    let [move_x, move_y] = block.vector.map(i32::from);
+fn predict(view: &View, vector: [i8; 2], (x, y): (usize, usize), target: &mut [u8], stride: usize) {
+    let [move_x, move_y] = vector.map(i32::from);
     let (x, y) = (x as i32 + (move_x >> 1), y as i32 + (move_y >> 1));
     let (half_x, half_y) = ((move_x & 1) as usize, (move_y & 1) as usize);
     let mut room = [0; 81];
     let (source, source_stride) = view.block(x, y, 8 + half_x, 8 + half_y, &mut room);
+    average(source, source_stride, [move_x, move_y], target, stride);
+}
+
+/// Copies a block from samples that start with it. The lowest bits of the vector tell whether it
+/// is between two samples.
+fn average(
+    source: &[u8],
+    source_stride: usize,
+    [move_x, move_y]: [i32; 2],
+    target: &mut [u8],
+    stride: usize,
+) {
+    let (half_x, half_y) = ((move_x & 1) as usize, (move_y & 1) as usize);
     // The mean of two samples, which are on a line in the direction of the vector.
     let mut first = 0;
     let mut second = half_y * source_stride + half_x;
@@ -110,6 +131,70 @@ fn predict(view: &View, block: &Block, (x, y): (usize, usize), target: &mut [u8]
             *sample = ((u16::from(a) + u16::from(b)) >> 1) as u8;
         }
     }
+}
+
+/// The same for VP4, which first makes the edges of blocks in the other picture smoother.
+fn predict_smooth(
+    job: &Job,
+    view: &View,
+    block: &Block,
+    (x, y): (usize, usize),
+    target: &mut [u8],
+    stride: usize,
+) {
+    const SIDE: usize = 12;
+    let exact = block.vector.map(i32::from);
+    // Vectors of chroma have twice the precision here.
+    let (unit, vector, size) = match job.index {
+        0 => (2, exact, 16),
+        _ => (4, exact.map(|part| (part >> 1) | (part & 1)), 8),
+    };
+    let halves = vector.map(|part| part as i8);
+    let parts = exact.map(|part| part & (unit - 1));
+    let start = [x as i32, y as i32];
+    let mut places = [0, 1].map(|i| start[i] + exact[i] / unit);
+    let is_between = parts != [0; 2];
+    if is_between {
+        for i in 0..2 {
+            places[i] -= 1 + i32::from(parts[i] > 0 && exact[i] < 0);
+        }
+        // Near the end of the picture nothing is changed.
+        let ends = [job.layout.width, job.layout.height].map(|count| 8 * count as i32);
+        if (0..2).any(|i| !(0..ends[i]).contains(&(places[i] + size))) {
+            return predict(view, halves, (x, y), target, stride);
+        }
+    }
+    // Where there is an edge in the samples around the block.
+    let edges = match is_between {
+        true => [0, 1].map(|i| {
+            let edge = (-(places[i] + 2) & 7) + 2;
+            (edge <= 8 + parts[i]).then_some(edge as usize)
+        }),
+        false => places.map(|place| (place & 7 > 0).then_some(9 - (place & 7) as usize)),
+    };
+    if edges == [None; 2] {
+        return predict(view, halves, (x, y), target, stride);
+    }
+    let from = [0, 1].map(|i| start[i] + (vector[i] >> 1) - 1);
+    let mut room = [0; SIDE * SIDE];
+    let (source, source_stride) = view.block(from[0], from[1], SIDE, SIDE, &mut room);
+    let mut samples = [0; SIDE * SIDE];
+    for (row, source) in samples.chunks_mut(SIDE).zip(source.chunks(source_stride)) {
+        row.copy_from_slice(&source[..SIDE]);
+    }
+    if let Some(x) = edges[0] {
+        match is_between {
+            true => filter_across::<12>(&mut samples, x, SIDE, job.limit),
+            false => filter_across::<8>(&mut samples, SIDE + x, SIDE, job.limit),
+        }
+    }
+    if let Some(y) = edges[1] {
+        match is_between {
+            true => filter_down::<12>(&mut samples, y * SIDE, SIDE, job.limit),
+            false => filter_down::<8>(&mut samples, y * SIDE + 1, SIDE, job.limit),
+        }
+    }
+    average(&samples[SIDE + 1..], SIDE, vector, target, stride);
 }
 
 /// Cosines and sines of multiples of 1/16 of half a turn.

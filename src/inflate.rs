@@ -71,6 +71,24 @@ impl<'a> Bits<'a> {
         self.take(count).map_err(|_| Error::UnexpectedEnd)
     }
 
+    /// Takes the ones before the next zero, and the zero too. There are no more ones than `most`,
+    /// which is up to 16, and then no zero comes after them.
+    #[inline(always)]
+    pub fn ones(&mut self, most: u32) -> Result<u32> {
+        if self.count <= most {
+            self.fill();
+        }
+        let ones = self.buffer.trailing_ones().min(most);
+        let taken = if ones < most { ones + 1 } else { ones };
+        self.skip(taken).map_err(|_| Error::UnexpectedEnd)?;
+        Ok(ones)
+    }
+
+    /// How many bits are left.
+    pub fn left(&self) -> usize {
+        self.count as usize + 8 * self.data.len()
+    }
+
     /// Takes whole bytes after the current one.
     fn bytes(&mut self, count: usize) -> Result<Vec<u8>> {
         let mut bytes = Vec::with_capacity(count.min(self.data.len() + 8));
