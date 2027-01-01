@@ -26,6 +26,9 @@ pub(crate) mod roq;
 pub(crate) mod smacker;
 pub(crate) mod zmbv;
 
+#[cfg(test)]
+pub(crate) use random::{SmallBits, bytes, unpack};
+
 use std::sync::Arc;
 
 use crate::decoder::Format;

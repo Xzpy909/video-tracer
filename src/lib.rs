@@ -68,6 +68,7 @@ mod startcode;
 mod svq1;
 mod svq3;
 mod theora;
+mod truemotion;
 mod utvideo;
 #[allow(dead_code)]
 mod vc1;

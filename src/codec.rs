@@ -2,8 +2,8 @@
 
 use crate::{
     apv, cineform, cinepak, dnxhd, dv, ffv1, h261, h263, huffyuv, indeo2, indeo3, indeo5, lagarith,
-    magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3, theora, utvideo, vc1, vp6,
-    vp7,
+    magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3, theora, truemotion, utvideo,
+    vc1, vp6, vp7,
 };
 
 /// A video format.
@@ -133,6 +133,12 @@ pub enum Codec {
     /// RoQ, the videos of several games. A packet is a chunk with a picture, and the
     /// chunk with the lists before it if there is one.
     Roq,
+    /// TrueMotion 1 (`DUCK`), the videos of several games.
+    TrueMotion1,
+    /// TrueMotion 2 (`TM20`).
+    TrueMotion2,
+    /// TrueMotion 2 Real Time (`TR20`), which is for recording.
+    TrueMotion2RealTime,
     /// Theora, from Ogg and MKV files.
     Theora,
     /// VP3 (On2 VP3.1, `VP31`; the older VP3.0 is another format), which Theora was made out of.
@@ -226,6 +232,9 @@ impl Codec {
             | b"M2RA" | b"M4RG" | b"M4RA" => Codec::MagicYuv,
             b"LAGS" => Codec::Lagarith,
             b"CVID" => Codec::Cinepak,
+            b"DUCK" | b"PVEZ" => Codec::TrueMotion1,
+            b"TM20" => Codec::TrueMotion2,
+            b"TR20" => Codec::TrueMotion2RealTime,
             b"THEO" => Codec::Theora,
             b"VP31" | b"VP3 " => Codec::Vp3,
             b"VP40" => Codec::Vp4,
@@ -308,6 +317,9 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Lagarith => lagarith::packet_starts(stream),
         Codec::CineForm => cineform::packet_starts(stream),
         Codec::Cinepak => cinepak::packet_starts(stream),
+        Codec::TrueMotion1 | Codec::TrueMotion2 | Codec::TrueMotion2RealTime => {
+            truemotion::packet_starts(stream)
+        }
         Codec::Theora | Codec::Vp3 | Codec::Vp4 => theora::packet_starts(stream),
         Codec::Vp7 => vp7::packet_starts(stream),
         Codec::Vp5 | Codec::Vp6 | Codec::Vp6Flash | Codec::Vp6FlashAlpha => {
