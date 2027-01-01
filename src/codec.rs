@@ -2,7 +2,7 @@
 
 use crate::{
     apv, cineform, cinepak, dnxhd, dv, ffv1, h263, huffyuv, lagarith, magicyuv, mjpeg, mpeg2,
-    mpeg4, msmpeg4, prores, theora, utvideo, vc1, vp6,
+    mpeg4, msmpeg4, old, prores, theora, utvideo, vc1, vp6,
 };
 
 /// A video format.
@@ -37,6 +37,20 @@ pub enum Codec {
     /// VC-1 (SMPTE 421M), and WMV3 (Windows Media Video 9), which is a part of it.
     /// WMV1 and WMV2 are other formats.
     Vc1,
+    /// Microsoft Video 1, from the first version of Video for Windows.
+    MicrosoftVideo1,
+    /// Microsoft RLE, the compression of BMP images.
+    MicrosoftRle,
+    /// QuickTime Animation, which is also called RLE.
+    QuickTimeAnimation,
+    /// QuickTime Graphics, which is also called SMC.
+    QuickTimeGraphics,
+    /// Apple Video from QuickTime, which is also called RPZA.
+    AppleVideo,
+    /// Planar RGB from QuickTime, which is also called 8BPS.
+    PlanarRgb,
+    /// QuickDraw pictures (PICT) in QuickTime files.
+    QuickDraw,
     /// Advanced Professional Video (RFC 9924).
     Apv,
     /// CineForm HD, as GoPro's programs and others write it for editing. VC-5 (SMPTE ST 2073),
@@ -113,6 +127,13 @@ impl Codec {
             // DVCPRO, DVCPRO50 and DVCPRO HD in MOV files, for each size and frame rate.
             b"DVCP" | b"DVPP" | b"DV5N" | b"DV5P" | b"DVHQ" | b"DVHP" | b"DVH2" | b"DVH3"
             | b"DVH4" | b"DVH5" | b"DVH6" | b"AVDV" | b"AVD1" => Codec::Dv,
+            b"MSVC" | b"CRAM" | b"WHAM" => Codec::MicrosoftVideo1,
+            b"MRLE" | b"WRLE" | b"\x01\0\0\0" | b"\x02\0\0\0" => Codec::MicrosoftRle,
+            b"RLE " => Codec::QuickTimeAnimation,
+            b"SMC " => Codec::QuickTimeGraphics,
+            b"RPZA" | b"AZPR" => Codec::AppleVideo,
+            b"8BPS" => Codec::PlanarRgb,
+            b"QDRW" => Codec::QuickDraw,
             b"APV1" => Codec::Apv,
             b"CFHD" => Codec::CineForm,
             b"FFV1" => Codec::Ffv1,
@@ -151,9 +172,8 @@ impl Codec {
 
 /// Splits a raw stream, such as an `.m2v` file, into packets for
 /// [`Decoder::decode`](crate::Decoder::decode). Each has one frame, or one field.
-/// FFV1, HuffYUV, Ut Video, MagicYUV, Lagarith, Cinepak, Theora, VP3, VP6, WMV1, WMV2,
-/// Microsoft MPEG-4, CineForm and Sorenson Spark have no raw streams, so everything is taken
-/// for one packet there.
+/// The raw streams are those of MPEG video, H.263, VC-1, ProRes, APV, Motion JPEG, DNxHD and DV.
+/// The other formats have none, so everything is taken for one packet there.
 ///
 /// A demuxer for MPEG transport or program streams can use this too, after it
 /// has put together the contents of the packets there.
@@ -161,6 +181,13 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
     let mut starts = match codec {
         Codec::Mpeg2 => mpeg2::packet_starts(stream),
         Codec::Mpeg4 => mpeg4::packet_starts(stream),
+        Codec::MicrosoftVideo1
+        | Codec::MicrosoftRle
+        | Codec::QuickTimeAnimation
+        | Codec::QuickTimeGraphics
+        | Codec::AppleVideo
+        | Codec::PlanarRgb
+        | Codec::QuickDraw => old::packet_starts(stream),
         Codec::Apv => apv::packet_starts(stream),
         Codec::ProRes => prores::packet_starts(stream),
         Codec::Vc1 => vc1::packet_starts(stream),

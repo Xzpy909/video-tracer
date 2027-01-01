@@ -5,7 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org).
 ## Unreleased
 
 - New formats: MagicYUV (`Codec::MagicYuv`), Lagarith (`Codec::Lagarith`), CineForm HD
-  (`Codec::CineForm`) and APV (`Codec::Apv`).
+  (`Codec::CineForm`), APV (`Codec::Apv`), Microsoft Video 1 (`Codec::MicrosoftVideo1`),
+  Microsoft RLE (`Codec::MicrosoftRle`), and from QuickTime Animation
+  (`Codec::QuickTimeAnimation`), Graphics (`Codec::QuickTimeGraphics`), Apple Video
+  (`Codec::AppleVideo`), Planar RGB (`Codec::PlanarRgb`) and QuickDraw (`Codec::QuickDraw`).
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 

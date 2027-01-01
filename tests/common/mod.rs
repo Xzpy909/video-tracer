@@ -223,6 +223,35 @@ pub const STREAMS: &[Stream] = streams! {
     CineForm "random-31.cineform.avi"
     CineForm "random-42.cineform.avi"
     CineForm "random-38.encoded.cineform.avi"
+    MicrosoftVideo1 "random-6.msvideo1.avi"
+    MicrosoftVideo1 "random-12.msvideo1.avi"
+    MicrosoftVideo1 "random-34.msvideo1.avi"
+    MicrosoftVideo1 "random-35.msvideo1.avi"
+    MicrosoftRle "random-12.msrle.avi"
+    MicrosoftRle "random-20.msrle.avi"
+    MicrosoftRle "random-29.msrle.avi"
+    MicrosoftRle "random-31.msrle.avi"
+    MicrosoftRle "random-39.msrle.avi"
+    QuickTimeAnimation "random-6.qtrle.avi"
+    QuickTimeAnimation "random-12.qtrle.avi"
+    QuickTimeAnimation "random-14.qtrle.avi"
+    QuickTimeAnimation "random-15.qtrle.avi"
+    QuickTimeAnimation "random-31.qtrle.avi"
+    QuickTimeAnimation "random-33.qtrle.avi"
+    QuickTimeAnimation "random-39.qtrle.avi"
+    AppleVideo "random-12.rpza.avi"
+    AppleVideo "random-15.rpza.avi"
+    QuickTimeGraphics "random-29.smc.avi"
+    QuickTimeGraphics "random-38.smc.avi"
+    QuickTimeGraphics "random-39.smc.avi"
+    PlanarRgb "random-12.8bps.avi"
+    PlanarRgb "random-31.8bps.avi"
+    PlanarRgb "random-35.8bps.avi"
+    QuickDraw "random-12.qdraw.avi"
+    QuickDraw "random-18.qdraw.avi"
+    QuickDraw "random-24.qdraw.avi"
+    QuickDraw "random-33.qdraw.avi"
+    QuickDraw "random-39.qdraw.avi"
     Cinepak "frames.cinepak.avi"
     Cinepak "random-11.cinepak.avi"
     Cinepak "random-35.cinepak.avi"
@@ -293,9 +322,8 @@ impl Stream {
         self.name.ends_with(".rcv")
     }
 
-    /// FFV1, HuffYUV, Ut Video, MagicYUV, Lagarith, Cinepak, Theora, VP3, VP6, WMV1, WMV2,
-    /// Microsoft MPEG-4, CineForm and Sorenson Spark have no raw streams either, and Motion JPEG needs
-    /// the size of the frame if there are fields.
+    /// Most formats here have no raw streams either, and Motion JPEG needs the size of the
+    /// frame if there are fields.
     fn is_avi(&self) -> bool {
         self.name.ends_with(".avi")
     }

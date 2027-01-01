@@ -29,6 +29,9 @@ code for them. There are no encoders.
 | Theora | Version 3.2, which nearly all files have, with 4:2:0, 4:2:2 and 4:4:4 | Older test versions |
 | VP3 | VP3.1 (`VP31`), which Theora was made out of | VP3.0 (`VP30`), which FFmpeg cannot decode either, and VP4 |
 | VP6 | VP6.0 to VP6.2 from AVI, NSV and Flash files and from games, both ways to store coefficients, transparency in Flash videos, interlaced video | |
+| Microsoft Video 1 and Microsoft RLE | Palettes, 15 bits, and for RLE also 24 bits | RLE with 1, 16 or 32 bits |
+| QuickTime Animation (RLE), Graphics (SMC), Apple Video (RPZA) and Planar RGB (8BPS) | All numbers of colors, with palettes or shades of gray, transparency | |
+| QuickDraw in QuickTime | PICT of version 2 with one packed image in each frame: 4 to 256 colors, 15, 24 and 32 bits | Version 1, anything that is drawn and not an image |
 | Cinepak | Color, gray and palettes, partial frames, and the variant in games for the Sega Saturn | |
 
 What is not supported is reported as `Error::Unsupported`.
@@ -182,12 +185,20 @@ were tried are the same. So are about 2,000 random videos.
 APV was compared with FFmpeg 8.0, because 6.1 does not have it. The two files from these collections,
 with 4:2:2 and gray, are the same, and so are about 3,000 random videos.
 
+The old formats of Microsoft and QuickTime were compared with FFmpeg 6.1 on 71 files from these
+collections, with up to 150 packets from each, and 70 are the same. In the last one, with
+QuickTime Animation, the header of each frame has the last row that changes and not the number
+of rows. FFmpeg does not show these frames, and here they are decoded. There were also about 800
+random videos for each of the seven formats, and all of these are the same. Colors with 5 bits
+are given with 8 bits, where 31 becomes 255.
+
 ### What is not verified
 
 No real file had any of these, and most of them were not compared with another decoder at all:
 
 - Lagarith with a difference that occurs more than a million times in a plane. Its number has
   a longer code then, and FFmpeg stops one bit earlier than here
+- QuickDraw with anything but 256 colors, which was only compared on random streams
 - APV with 4:4:4, with more than 10 bits or with transparency, which was only compared on random
   streams
 - CineForm with fields or transparency, which were only compared on random streams
@@ -251,10 +262,11 @@ This specification also has an appendix about VP3 with its tables. What it leave
 the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
-MagicYUV, Lagarith, CineForm HD, Cinepak and VP6. How they work was learned from FFmpeg's
-source code, and all of their own tables have its values. The same is true of version 2 of FFV1,
-which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924,
-but it was written with FFmpeg's source code as the guide too.
+MagicYUV, Lagarith, CineForm HD, Cinepak, VP6 and the old formats of Microsoft and QuickTime.
+How they work was learned from FFmpeg's source code, and all of their own tables have its
+values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043 does not
+describe. APV has a public standard, RFC 9924, but it was written with FFmpeg's source code as
+the guide too.
 
 ## License
 

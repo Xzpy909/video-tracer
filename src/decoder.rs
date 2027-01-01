@@ -17,6 +17,10 @@ use crate::mjpeg;
 use crate::mpeg2;
 use crate::mpeg4;
 use crate::msmpeg4::{self, Version};
+use crate::old::{
+    self, animation::Animation, apple_video::AppleVideo, graphics::Graphics,
+    microsoft_rle::MicrosoftRle, microsoft_video::MicrosoftVideo, planar::Planar,
+};
 use crate::output::Output;
 use crate::prores;
 use crate::theora;
@@ -79,6 +83,13 @@ impl Decoder {
     /// A decoder that uses up to this many threads, with the same result.
     pub fn with_threads(codec: Codec, threads: usize) -> Decoder {
         let format: Box<dyn Format> = match codec {
+            Codec::MicrosoftVideo1 => Box::new(old::Decoder::<MicrosoftVideo>::default()),
+            Codec::MicrosoftRle => Box::new(old::Decoder::<MicrosoftRle>::default()),
+            Codec::QuickTimeAnimation => Box::new(old::Decoder::<Animation>::default()),
+            Codec::QuickTimeGraphics => Box::new(old::Decoder::<Graphics>::default()),
+            Codec::AppleVideo => Box::new(old::Decoder::<AppleVideo>::default()),
+            Codec::PlanarRgb => Box::new(old::Decoder::<Planar>::default()),
+            Codec::QuickDraw => Box::new(old::quickdraw::Decoder),
             Codec::Apv => Box::new(apv::Decoder::new(threads)),
             Codec::CineForm => Box::new(cineform::Decoder::new(threads)),
             Codec::Cinepak => Box::new(cinepak::Decoder::new()),
@@ -120,8 +131,8 @@ impl Decoder {
     }
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4,
-    /// FFV1, HuffYUV, Ut Video, Lagarith and VP3 need it. So do a few MPEG-4 files that lack headers or
-    /// have a wrong size in them. Motion JPEG uses it to tell fields from frames, and to
+    /// FFV1, HuffYUV, Ut Video, Lagarith, VP3 and the old formats of Microsoft and QuickTime
+    /// need it. So do a few MPEG-4 files that lack headers or have a wrong size in them. Motion JPEG uses it to tell fields from frames, and to
     /// leave out rows that are not part of the picture. Cinepak takes this one rather than its
     /// own. VP6 in Flash videos uses it to leave out hidden columns and rows, unless
     /// [`configure`](Self::configure) tells how many there are. The other formats have it in
@@ -142,7 +153,9 @@ impl Decoder {
     /// Tells the number of bits per pixel that the container has: `biBitCount` in AVI.
     /// Old HuffYUV files need this, where it also tells how samples are predicted. So does
     /// Cinepak if the video has a palette: then it is 8. For Lagarith it tells whether frames
-    /// of a single color have transparency: then it is 32.
+    /// of a single color have transparency: then it is 32. Microsoft Video 1, Microsoft RLE and
+    /// the QuickTime formats need it too. In MOV files it is the depth in the sample
+    /// description, where 33 to 40 stand for 1 to 8 bits with shades of gray.
     pub fn set_bits_per_pixel(&mut self, bits: u16) {
         self.format.set_bits_per_pixel(bits);
     }
@@ -159,9 +172,10 @@ impl Decoder {
     /// `CodecPrivate` in MKV, `DecoderSpecificInfo` in MP4, or what comes after
     /// the `BITMAPINFOHEADER` in AVI.
     ///
-    /// For Cinepak with a palette this is the palette, as AVI has it: four bytes for each
-    /// color, which are blue, green, red and one that is not used. If it changes later, give
-    /// the new one before the next packet. For Theora these are the three headers, either as
+    /// For Cinepak and older formats with a palette this is the palette, as AVI has it: four
+    /// bytes for each color, which are blue, green, red and one that is not used. If it changes
+    /// later, give the new one before the next packet. A MOV file can have none, and then the
+    /// formats of QuickTime use those of a Macintosh. For Theora these are the three headers, either as
     /// in MKV or each one after its size in two bytes. They can also go to
     /// [`decode`](Self::decode) one by one, as Ogg has them. For VP6 in Flash videos this is
     /// the first byte after the `CodecID` in an FLV file, which tells how many columns and

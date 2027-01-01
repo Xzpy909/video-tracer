@@ -627,6 +627,43 @@ fn facts_from_magicyuv_and_lagarith() {
 }
 
 #[test]
+fn facts_from_old_formats() {
+    let (frames, _) = decode_all("random-14.qtrle.avi");
+    assert_eq!((frames[0].plane_count(), frames[0].color().matrix), (4, 0));
+
+    // Without a palette there are no colors, except in QuickTime.
+    let mut decoder = Decoder::new(Codec::MicrosoftRle);
+    decoder.set_size(5, 1);
+    let packet = [5, 1, 0, 1];
+    assert!(matches!(
+        decoder.decode(&packet, None),
+        Err(Error::Missing(_))
+    ));
+    decoder.configure(&[0, 0, 0, 0, 30, 20, 10, 0]).unwrap();
+    decoder.decode(&packet, None).unwrap();
+    let frame = decoder.next_frame().unwrap();
+    let colors: Vec<_> = (0..3)
+        .flat_map(|plane| frame.rows(plane).unwrap())
+        .collect();
+    assert_eq!(colors, [[20; 5], [30; 5], [10; 5]]);
+    assert!(frame.is_key());
+
+    // Rows 1 to 3 change. One encoder writes where they end instead of how many there are.
+    let mut decoder = Decoder::new(Codec::QuickTimeAnimation);
+    decoder.set_size(2, 4);
+    decoder.set_bits_per_pixel(24);
+    for [count, right] in [[2, 0], [3, 2]] {
+        let mut packet = vec![0, 0, 0, 0, 0, 8, 0, 1, 0, 0, 0, count, 0, right];
+        packet.extend([1, 0xfe, 9, 9, 9, 0xff].repeat(2));
+        decoder.decode(&packet, None).unwrap();
+        let frame = decoder.next_frame().unwrap();
+        let rows: Vec<_> = frame.rows(0).unwrap().collect();
+        assert_eq!(rows, [[0; 2], [9; 2], [9; 2], [0; 2]]);
+        decoder.reset();
+    }
+}
+
+#[test]
 fn facts_from_apv() {
     let (frames, _) = decode_all("random-13.apv");
     let frame = &frames[0];
