@@ -171,7 +171,7 @@ impl Packer {
     }
 
     fn block(&mut self, random: &mut Random, data: &[u8], is_last: bool) {
-        if random.one_in(6) {
+        if random.one_in(6) && data.len() < 1 << 16 {
             return self.store(data, is_last);
         }
         let parts = self.parts(random, data);

@@ -5,7 +5,7 @@ use crate::error::{Error, Result};
 use crate::inflate::copy;
 
 /// What a length has in the lowest bits of a byte. If these are 0, more bytes add to it.
-fn length(data: &mut Bytes, byte: usize, largest: usize) -> Result<usize> {
+pub(super) fn length(data: &mut Bytes, byte: usize, largest: usize) -> Result<usize> {
     if byte & largest > 0 {
         return Ok(byte & largest);
     }
@@ -20,7 +20,11 @@ fn length(data: &mut Bytes, byte: usize, largest: usize) -> Result<usize> {
 
 /// Unpacks up to `most` bytes.
 pub fn unpack(data: &[u8], most: usize) -> Result<Vec<u8>> {
-    let mut data = Bytes(data);
+    unpack_front(&mut Bytes(data), most)
+}
+
+/// The same with data that goes on after the end.
+pub(super) fn unpack_front(data: &mut Bytes, most: usize) -> Result<Vec<u8>> {
     let mut output = Vec::new();
     let mut byte = usize::from(data.byte()?);
     if byte > 17 {
@@ -40,8 +44,8 @@ pub fn unpack(data: &[u8], most: usize) -> Result<Vec<u8>> {
             }
             16.. => {
                 let (length, start) = match byte {
-                    32.. => (length(&mut data, byte, 31)?, 1),
-                    _ => (length(&mut data, byte, 7)?, 0x4000 + 0x800 * (byte & 8)),
+                    32.. => (length(data, byte, 31)?, 1),
+                    _ => (length(data, byte, 7)?, 0x4000 + 0x800 * (byte & 8)),
                 };
                 // The lowest bits tell how many new bytes there are.
                 let word = usize::from(data.small_word()?);
@@ -53,7 +57,7 @@ pub fn unpack(data: &[u8], most: usize) -> Result<Vec<u8>> {
                 (distance, 2 + length)
             }
             _ if new == Some(0) => {
-                let length = 3 + length(&mut data, byte, 15)?;
+                let length = 3 + length(data, byte, 15)?;
                 output.extend(data.take(length)?);
                 if output.len() > most {
                     return Err(Error::Invalid("the packed data"));

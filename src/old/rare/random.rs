@@ -9,20 +9,20 @@ use crate::Codec;
 use crate::mjpeg::{usual_codes, usual_first_codes};
 use crate::random::{BitWriter, Random, avi_with_depth, decode_avi, ffmpeg, for_each_seed};
 
-type Size = (usize, usize);
+pub(crate) type Size = (usize, usize);
 
-struct Video {
-    fourcc: [u8; 4],
-    bits: usize,
-    size: Size,
-    config: Vec<u8>,
-    packets: Vec<Vec<u8>>,
+pub(crate) struct Video {
+    pub(crate) fourcc: [u8; 4],
+    pub(crate) bits: usize,
+    pub(crate) size: Size,
+    pub(crate) config: Vec<u8>,
+    pub(crate) packets: Vec<Vec<u8>>,
     /// The name of FFmpeg for the pixels.
-    kind: &'static str,
+    pub(crate) kind: &'static str,
 }
 
 impl Video {
-    fn new(size: Size, packets: Vec<Vec<u8>>, kind: &'static str) -> Video {
+    pub(crate) fn new(size: Size, packets: Vec<Vec<u8>>, kind: &'static str) -> Video {
         Video {
             fourcc: *b"RARE",
             bits: 24,
@@ -34,7 +34,7 @@ impl Video {
     }
 }
 
-fn compare(codec: Codec, name: &str, write: fn(&mut Random) -> Video) {
+pub(crate) fn compare(codec: Codec, name: &str, write: fn(&mut Random) -> Video) {
     for_each_seed(&format!("{name}.avi"), |seed, path| {
         let video = write(&mut Random::new(seed));
         let file = avi_with_depth(
@@ -64,18 +64,18 @@ fn compare(codec: Codec, name: &str, write: fn(&mut Random) -> Video) {
 }
 
 /// A size with sides that are a multiple of `multiple`.
-fn size(random: &mut Random, multiple: usize) -> Size {
+pub(crate) fn size(random: &mut Random, multiple: usize) -> Size {
     let most = (100 / multiple) as u32;
     let mut side = || multiple * (1 + random.below(most) as usize);
     (side(), side())
 }
 
-fn word(value: usize) -> [u8; 2] {
+pub(crate) fn word(value: usize) -> [u8; 2] {
     (value as u16).to_le_bytes()
 }
 
 /// How many pixels come next.
-fn some(random: &mut Random, most: usize) -> usize {
+pub(crate) fn some(random: &mut Random, most: usize) -> usize {
     1 + random.below(most as u32) as usize
 }
 

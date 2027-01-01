@@ -20,7 +20,7 @@ pub(crate) fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
         "monob" => pixels / 8,
         "pal8" => pixels + 1024,
         "rgb555" | "rgb565" | "yuyv422" => 2 * pixels,
-        "argb" | "gbrap" | "bgr0" => 4 * pixels,
+        "argb" | "bgra" | "gbrap" | "bgr0" => 4 * pixels,
         _ => 3 * pixels,
     };
     for frame in packed.chunks_exact(size) {
@@ -34,6 +34,7 @@ pub(crate) fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
             "rgb24" => [1, 2, 0].into_iter().for_each(|first| part(first, 3)),
             "bgr24" => [1, 0, 2].into_iter().for_each(|first| part(first, 3)),
             "bgr0" => [1, 0, 2].into_iter().for_each(|first| part(first, 4)),
+            "bgra" => [1, 0, 2, 3].into_iter().for_each(|first| part(first, 4)),
             "argb" => [2, 3, 1, 0].into_iter().for_each(|first| part(first, 4)),
             "monob" => {
                 for _ in 0..3 {
