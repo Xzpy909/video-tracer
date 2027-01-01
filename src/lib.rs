@@ -50,6 +50,7 @@ mod motion;
 mod mpeg2;
 mod mpeg4;
 mod msmpeg4;
+mod old;
 mod output;
 mod parallel;
 mod picture;
