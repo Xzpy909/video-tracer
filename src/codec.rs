@@ -174,12 +174,16 @@ pub enum Codec {
     Vqc,
     /// FM Screen Capture (FMVC).
     FmScreen,
+    /// Go2Meeting (G2M2 to G2M5).
+    Go2Meeting,
     /// LEAD Screen Capture (LSCR).
     LeadScreen,
     /// Mandsoft Screen Capture (MSCC).
     Mandsoft,
     /// MatchWare Screen Capture (MWSC).
     MatchWare,
+    /// FIC of the recorders by Mirillis (FICV).
+    Mirillis,
     /// RemotelyAnywhere Screen Capture (RASC).
     RemotelyAnywhere,
     /// The screen capture formats of Rsupport (RSCC) and innoHeim (ISCC). They need
@@ -187,8 +191,12 @@ pub enum Codec {
     Rsupport,
     /// Screen Recorder Gold (SRGC).
     ScreenRecorderGold,
+    /// ScreenPressor (SCPR).
+    ScreenPressor,
     /// Screenpresso (SPV1).
     Screenpresso,
+    /// TDSC, tiles with JPEG images or plain pixels.
+    Tdsc,
     /// The videos of VMware (VMnc).
     VMware,
     /// WinCAM Motion Video (WCMV).
@@ -453,13 +461,17 @@ impl Codec {
             b"MVHA" => Codec::MidiVidArchive,
             b"VQC1" | b"VQC2" => Codec::Vqc,
             b"FMVC" => Codec::FmScreen,
+            b"G2M2" | b"G2M3" | b"G2M4" | b"G2M5" => Codec::Go2Meeting,
             b"LSCR" => Codec::LeadScreen,
             b"MSCC" => Codec::Mandsoft,
             b"MWSC" => Codec::MatchWare,
+            b"FICV" => Codec::Mirillis,
             b"RASC" => Codec::RemotelyAnywhere,
             b"RSCC" | b"ISCC" => Codec::Rsupport,
             b"SRGC" => Codec::ScreenRecorderGold,
+            b"SCPR" => Codec::ScreenPressor,
             b"SPV1" => Codec::Screenpresso,
+            b"TDSC" => Codec::Tdsc,
             b"VMNC" => Codec::VMware,
             b"WCMV" => Codec::WinCam,
             b"MJPB" => Codec::MotionJpegB,
@@ -630,13 +642,17 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::MotionPixels
         | Codec::Vqc
         | Codec::FmScreen
+        | Codec::Go2Meeting
         | Codec::LeadScreen
         | Codec::Mandsoft
         | Codec::MatchWare
+        | Codec::Mirillis
         | Codec::RemotelyAnywhere
         | Codec::Rsupport
         | Codec::ScreenRecorderGold
+        | Codec::ScreenPressor
         | Codec::Screenpresso
+        | Codec::Tdsc
         | Codec::VMware
         | Codec::WinCam
         | Codec::CanopusLossless

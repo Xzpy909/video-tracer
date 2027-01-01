@@ -24,13 +24,14 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::Mandsoft`), MatchWare (`Codec::MatchWare`), RemotelyAnywhere
   (`Codec::RemotelyAnywhere`), Rsupport (`Codec::Rsupport`), Screen Recorder Gold
   (`Codec::ScreenRecorderGold`), Screenpresso (`Codec::Screenpresso`), VMware (`Codec::VMware`),
-  WinCAM (`Codec::WinCam`), Apple Intermediate Codec (`Codec::AppleIntermediate`), Apple Pixlet
-  (`Codec::Pixlet`), APV (`Codec::Apv`), Microsoft Video 1 (`Codec::MicrosoftVideo1`), Microsoft
-  RLE (`Codec::MicrosoftRle`), and from QuickTime Animation (`Codec::QuickTimeAnimation`),
-  Graphics (`Codec::QuickTimeGraphics`), Apple Video (`Codec::AppleVideo`), Planar RGB
-  (`Codec::PlanarRgb`), QuickDraw (`Codec::QuickDraw`), Sorenson Video 1 and 3
-  (`Codec::SorensonVideo1`, `Codec::SorensonVideo3`), Indeo 2 to 5 (`Codec::Indeo2`,
-  `Codec::Indeo3`, `Codec::Indeo4`, `Codec::Indeo5`), RealVideo 1 to 4 and 6
+  WinCAM (`Codec::WinCam`), Go2Meeting (`Codec::Go2Meeting`), Mirillis FIC (`Codec::Mirillis`),
+  ScreenPressor (`Codec::ScreenPressor`), TDSC (`Codec::Tdsc`), Apple Intermediate Codec
+  (`Codec::AppleIntermediate`), Apple Pixlet (`Codec::Pixlet`), APV (`Codec::Apv`), Microsoft
+  Video 1 (`Codec::MicrosoftVideo1`), Microsoft RLE (`Codec::MicrosoftRle`), and from QuickTime
+  Animation (`Codec::QuickTimeAnimation`), Graphics (`Codec::QuickTimeGraphics`), Apple Video
+  (`Codec::AppleVideo`), Planar RGB (`Codec::PlanarRgb`), QuickDraw (`Codec::QuickDraw`),
+  Sorenson Video 1 and 3 (`Codec::SorensonVideo1`, `Codec::SorensonVideo3`), Indeo 2 to 5
+  (`Codec::Indeo2`, `Codec::Indeo3`, `Codec::Indeo4`, `Codec::Indeo5`), RealVideo 1 to 4 and 6
   (`Codec::RealVideo1`, `Codec::RealVideo2`, `Codec::RealVideo3`, `Codec::RealVideo4`,
   `Codec::RealVideo6`), VP4 (`Codec::Vp4`), VP5 (`Codec::Vp5`), VP7 (`Codec::Vp7`), H.261
   (`Codec::H261`), FLIC (`Codec::Flic`), id RoQ (`Codec::Roq`), id CIN (`Codec::IdCin`), the

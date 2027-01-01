@@ -4,7 +4,8 @@ use super::super::rare::random::{Size, Video, compare, size, some, word};
 use super::super::{bytes, contents, lzo, zlib};
 use super::fm::split;
 use crate::Codec;
-use crate::random::{Random, crc32};
+use crate::mjpeg::random::write_image;
+use crate::random::{BitWriter, Random, crc32};
 
 /// A number of bits per pixel, and what FFmpeg calls the pixels then.
 type Kind = (usize, &'static str);
@@ -692,5 +693,148 @@ fn random_remotely_anywhere_matches_ffmpeg() {
         let mut packets: Vec<_> = packets.collect();
         packets.retain(|packet| !packet.is_empty());
         video(random, b"RASC", size, (24, kind.1), packets)
+    });
+}
+
+/// A block: whether it is there at all, and its coefficients.
+fn write_mirillis_block(random: &mut Random, bits: &mut BitWriter, can_skip: bool) {
+    let is_same = can_skip && random.one_in(3);
+    bits.flag(is_same);
+    if is_same {
+        return;
+    }
+    let most = one_of(random, &[1, 3, 12, 65]);
+    let count = random.below(most);
+    bits.put(count, 7);
+    let range = one_of(random, &[2, 20, 300]);
+    for index in 0..count {
+        let value = random.signed(if index == 0 { 500 } else { range });
+        let code = match value {
+            0 => 1,
+            _ => value.unsigned_abs() << 1 | u32::from(value < 0),
+        };
+        bits.put(code, 63 - 2 * code.leading_zeros());
+    }
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_mirillis_matches_ffmpeg() {
+    compare(Codec::Mirillis, "fic", |random| {
+        let size = size(random, 1);
+        let (columns, rows) = (size.0.div_ceil(16), size.1.div_ceil(16));
+        let packets = (0..some(random, 5)).map(|number| {
+            let count = some(random, rows);
+            let mut head = vec![0; 27];
+            head[..7].copy_from_slice(b"\0\0\x01FICV");
+            head[13] = count as u8;
+            head[17] = (number > 0 && random.one_in(6)).into();
+            head[23] = random.below(2) as u8;
+            if random.one_in(2) {
+                let place = [size.0, size.1].map(|side| random.below(side as u32 + 1) as usize);
+                let cursor = [vec![0; 6], [place[0], place[1], 32, 32].map(word).concat()];
+                head.extend(cursor.concat());
+                head.resize(59, 0);
+                head.extend(bytes(random, 4096));
+                head[25..27].copy_from_slice(&[16, 32]);
+            }
+            let (mut places, mut slices) = (Vec::new(), Vec::new());
+            for slice in 0..count {
+                let own = match slice + 1 == count {
+                    true => rows - rows / count * slice,
+                    false => rows / count,
+                };
+                let mut bits = BitWriter::default();
+                for _ in 0..6 * own * columns {
+                    write_mirillis_block(random, &mut bits, number > 0);
+                }
+                places.extend((slices.len() as u32).to_be_bytes());
+                slices.extend(bits.bytes);
+                // FFmpeg wants more data than there are blocks.
+                slices.push(0);
+            }
+            slices.resize(slices.len() + 2 * rows * columns, 0);
+            [head, places, slices].concat()
+        });
+        Video::new(size, packets.collect(), "yuv420p")
+    });
+}
+
+fn write_tdsc_cursor(random: &mut Random, size: Size) -> Vec<u8> {
+    let place = [random.below(size.0 as u32), random.below(size.1 as u32)];
+    let is_new = random.one_in(2);
+    let mut data = [2 + u32::from(is_new), 0, place[0], place[1]]
+        .map(u32::to_le_bytes)
+        .concat();
+    if is_new {
+        let kind = one_of(random, &[[4, 0, 1, 1], [4, 0, 1, 32], [8, 0, 1, 32]]);
+        let mut width = some(random, 40);
+        if kind[3] == 1 {
+            // FFmpeg draws the rows of others in wrong places.
+            width = width.next_multiple_of(32);
+        }
+        let height = some(random, 15);
+        let center = [width, height].map(|side| random.below(side as u32 + 3) as usize);
+        data.extend([center[0], center[1], width, height].map(word).concat());
+        data.extend(kind);
+        let mask = width.div_ceil(32) * 4 * height;
+        let count = if kind[3] == 1 {
+            mask
+        } else {
+            4 * width * height
+        };
+        data.extend(bytes(random, mask + count));
+    }
+    [&b"DTSM"[..], &long(data.len()), &data].concat()
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_tdsc_matches_ffmpeg() {
+    compare(Codec::Tdsc, "tdsc", |random| {
+        let size = (
+            60 + random.below(40) as usize,
+            60 + random.below(40) as usize,
+        );
+        let packets = (0..some(random, 5)).map(|number| {
+            let mut data = Vec::new();
+            if number == 0 || !random.one_in(4) {
+                let count = some(random, 4);
+                data = [&b"TDSF"[..], &long(count), &[0; 4], &long(0x30), &long(40)].concat();
+                data.extend(long(size.0));
+                data.extend((-(size.1 as i32)).to_le_bytes());
+                data.extend([1, 0, 24, 0]);
+                data.extend([0; 24]);
+                // FFmpeg does not have room for more.
+                let most = 4 * size.0 * size.1 - 3500;
+                for tile in 0..count {
+                    let ((x, y), part) = rectangle(random, size, number + tile == 0);
+                    let (kind, pixels) = match random.one_in(2) {
+                        true => (b" WAR", contents(random, 3 * part.0 * part.1)),
+                        false => (b"GEPJ", write_image(random, part)),
+                    };
+                    let (kind, pixels) = match data.len() + pixels.len() > most {
+                        true if tile == 0 => (b" WAR", contents(random, 3 * part.0 * part.1)),
+                        true => (b"GEPJ", Vec::new()),
+                        false => (kind, pixels),
+                    };
+                    if pixels.is_empty() {
+                        data[4..8].copy_from_slice(&long(tile));
+                        break;
+                    }
+                    data.extend(b"TDSB");
+                    data.extend(long(pixels.len()));
+                    data.extend(kind);
+                    data.extend([0; 4]);
+                    data.extend([x, y, x + part.0, y + part.1].map(long).concat());
+                    data.extend(pixels);
+                }
+            }
+            if data.is_empty() || random.one_in(2) {
+                data.extend(write_tdsc_cursor(random, size));
+            }
+            zlib(random, &data)
+        });
+        Video::new(size, packets.collect(), "bgr24")
     });
 }

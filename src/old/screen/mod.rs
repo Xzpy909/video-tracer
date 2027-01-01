@@ -1,15 +1,20 @@
 //! Programs that record the screen and keep every pixel as it was. Most of them pack rectangles
 //! with zlib, and nearly all start at the bottom left.
 
+mod cursor;
 mod fm;
+mod go2meeting;
 mod lead;
 mod mandsoft;
 mod matchware;
+mod mirillis;
+mod pressor;
 #[cfg(test)]
 mod random;
 mod remotely;
 mod rsupport;
 mod screenpresso;
+mod tdsc;
 mod vmware;
 mod wincam;
 
@@ -18,12 +23,16 @@ use std::ops::Range;
 use super::*;
 
 pub(crate) use fm::Fm;
+pub(crate) use go2meeting::Go2Meeting;
 pub(crate) use lead::Lead;
 pub(crate) use mandsoft::{Gold, Mandsoft};
 pub(crate) use matchware::MatchWare;
+pub(crate) use mirillis::Mirillis;
+pub(crate) use pressor::Pressor;
 pub(crate) use remotely::RemotelyAnywhere;
 pub(crate) use rsupport::Rsupport;
 pub(crate) use screenpresso::Screenpresso;
+pub(crate) use tdsc::Tdsc;
 pub(crate) use vmware::VMware;
 pub(crate) use wincam::WinCam;
 

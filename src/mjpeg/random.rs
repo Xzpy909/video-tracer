@@ -513,7 +513,7 @@ fn weights(random: &mut Random) -> [[u16; 64]; 2] {
 }
 
 /// Writes blocks with the codes that are in every decoder. `planes` has what belongs together.
-fn write_blocks(
+pub(crate) fn write_blocks(
     random: &mut Random,
     weights: &[[u16; 64]; 2],
     count: usize,
@@ -601,7 +601,7 @@ fn random_media100_matches_ffmpeg() {
 }
 
 /// Fills the last byte with ones, and adds a 0 after every byte with 255 if markers can follow.
-fn finish(mut bits: BitWriter, has_markers: bool) -> Vec<u8> {
+pub(crate) fn finish(mut bits: BitWriter, has_markers: bool) -> Vec<u8> {
     while !bits.is_aligned() {
         bits.flag(true);
     }
@@ -684,6 +684,29 @@ fn weight_tables(weights: &[[u16; 64]; 2]) -> Vec<u8> {
             .chain(weights[index].map(|w| w as u8))
     };
     (0..2).flat_map(table).collect()
+}
+
+/// A whole image with 4:2:0, without codes.
+pub(crate) fn write_image(random: &mut Random, size: (usize, usize)) -> Vec<u8> {
+    let weights = weights(random);
+    let count = size.0.div_ceil(16) * size.1.div_ceil(16);
+    let mut image = vec![0xff, 0xd8];
+    let segments = [
+        (0xdb, weight_tables(&weights)),
+        (0xc0, image_header(size, 0x22)),
+        (0xda, SCAN.to_vec()),
+    ];
+    for (marker, segment) in segments {
+        image.extend([0xff, marker]);
+        image.extend(number(segment.len() + 2));
+        image.extend(segment);
+    }
+    image.extend(finish(
+        write_blocks(random, &weights, count, PLANES[0]),
+        true,
+    ));
+    image.extend([0xff, 0xd9]);
+    image
 }
 
 /// A field or a frame of format B.
