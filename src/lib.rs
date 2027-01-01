@@ -43,6 +43,8 @@ mod frame;
 mod h263;
 mod huffyuv;
 mod idct;
+mod indeo2;
+mod indeo3;
 mod lagarith;
 mod magicyuv;
 mod mjpeg;
