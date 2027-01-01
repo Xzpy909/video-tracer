@@ -79,6 +79,10 @@ code for them. There are no encoders.
 | MSA1 (ATC Screen) and MTS2 (Expression Encoder Screen) | Everything that is known of them | |
 | ZMBV (Zip Motion Blocks Video, from DOSBox) | 8, 15, 16, 24 and 32 bits, packed or not | 1, 2 and 4 bits, which no file is known to have |
 | Fraps | Versions 0 to 5 | |
+| THP (GameCube, Wii) | Everything that FFmpeg knows | |
+| PlayStation MDEC, PlayStation 2 IPU | Everything that FFmpeg knows: versions 1, 2 and 3 of `.str` data, both codes of IPU | The other kinds of data that single games have in `.str` files |
+| MobiClip (Nintendo DS, 3DS) | Everything that FFmpeg knows: prediction from 5 pictures and from the sides, both sets of codes | |
+| Digital Pictures SGA (Sega CD) | Everything that FFmpeg knows: eight kinds of data, maps of tiles | |
 | Dxtory | Everything that FFmpeg knows | Sizes that do not fit the chroma |
 | Bink 1 | Everything that FFmpeg knows: versions b, f, g, h, i and k, transparency | Sound, Bink 2, and version b with transparency |
 | Smacker | Everything that FFmpeg knows of versions 2 and 4 | Sound, and rows that a player doubles |
@@ -388,6 +392,14 @@ samples; and a picture without coefficients gets old ones. The random test of th
 leaves these cases out. FFmpeg also makes up a coefficient when a slice of VC-2 ends early,
 where the standard has zeros.
 
+The formats of consoles were compared with FFmpeg on real files where the sample sites have
+some, and all frames are the same: five THP files with 591 frames, five `.str` files of
+PlayStation with 521 frames, and two MobiClip videos with 402 frames. No real files were found
+for IPU and SGA, so these were only tested with random videos, at least 4,000 for each of the
+five formats. In SGA, FFmpeg takes the start of the tiles for the map of palettes when the
+palettes come first. This library expects the map at the end, as in all other cases, and the
+random test leaves this out.
+
 The formats of old television cards and webcams were compared with FFmpeg on all frames of one
 to three real files each: ASUS V1 and V2, ATI VCR1, Aura 1 and 2, ProSumer, AccuPak, Creative
 YUV, VideoXL, WNV1, Mimic and NuppelVideo, about 3,500 frames in all. They are the same. No real
@@ -541,22 +553,23 @@ the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
 MagicYUV, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Canopus HQ, HQA and
-HQX, DXV, NotchLC, SpeedHQ, vMix Video, Media 100, Motion JPEG B, SP5X, AMV, Sigmatel Motion
-Video, MxPEG, ASUS V1 and V2, ATI VCR1, Aura 1 and 2, ProSumer, AccuPak, CPiA, Creative YUV,
-Mimic, VideoXL, NuppelVideo, WNV1, Autodesk RLE, ARBC, ClearVideo, Deluxe Paint ANM, Escape 124
-and 130, UltiMotion, KMVC, LEAD, MidiVid, Motion Pixels, QPEG, RivaTuner Video, ViewQuest VQC,
-FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport Screen Capture, Screen Recorder
-Gold, Screenpresso, VMware, WinCAM, Go2Meeting, Mirillis FIC, ScreenPressor, TDSC, Apple
-Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to 5,
-RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, CMV, TGV, TGQ, TQI and MAD of Electronic Arts,
-Interplay MVE and C93, LucasArts SMUSH, 4X Movie, Westwood VQA, Xan, Sierra VMD, HNM 4,
-Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory
-and the old formats of Microsoft and QuickTime. How they work was learned from FFmpeg's source
-code, and all of their own tables have its values. The same is true of version 2 of FFV1, which
-was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924, but it
-was written with FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T
-H.261, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T T.800 and T.814, for Dirac and its
-specification, and for Flash Screen Video, which Adobe's specification of SWF files describes.
+HQX, DXV, NotchLC, SpeedHQ, vMix Video, Media 100, Motion JPEG B, SP5X, AMV, THP, MDEC, IPU,
+MobiClip, SGA, Sigmatel Motion Video, MxPEG, ASUS V1 and V2, ATI VCR1, Aura 1 and 2, ProSumer,
+AccuPak, CPiA, Creative YUV, Mimic, VideoXL, NuppelVideo, WNV1, Autodesk RLE, ARBC, ClearVideo,
+Deluxe Paint ANM, Escape 124 and 130, UltiMotion, KMVC, LEAD, MidiVid, Motion Pixels, QPEG,
+RivaTuner Video, ViewQuest VQC, FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport
+Screen Capture, Screen Recorder Gold, Screenpresso, VMware, WinCAM, Go2Meeting, Mirillis FIC,
+ScreenPressor, TDSC, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson
+Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, CMV, TGV, TGQ, TQI
+and MAD of Electronic Arts, Interplay MVE and C93, LucasArts SMUSH, 4X Movie, Westwood VQA,
+Xan, Sierra VMD, HNM 4, Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1,
+MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and QuickTime. How they work was
+learned from FFmpeg's source code, and all of their own tables have its values. The same is
+true of version 2 of FFV1, which was an experiment that RFC 9043 does not describe. APV has a
+public standard, RFC 9924, but it was written with FFmpeg's source code as the guide too. The
+same goes for H.261 and ITU-T H.261, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T T.800
+and T.814, for Dirac and its specification, and for Flash Screen Video, which Adobe's
+specification of SWF files describes.
 
 ## License
 

@@ -12,7 +12,7 @@ use crate::picture::{ChromaFormat, Lines, Picture, View};
 use crate::scan::{VERTICAL, ZIGZAG};
 use crate::vlc::Vlc;
 
-struct Codes {
+pub(crate) struct Codes {
     increments: Vlc,
     /// For I, P and B pictures.
     types: [Vlc; 3],
@@ -20,10 +20,11 @@ struct Codes {
     vectors: Vlc,
     /// For luma and chroma.
     dc_sizes: [Vlc; 2],
-    coefficients: [Vlc; 2],
+    /// The usual ones, and others for intra blocks.
+    pub coefficients: [Vlc; 2],
 }
 
-static CODES: LazyLock<Codes> = LazyLock::new(|| Codes {
+pub(crate) static CODES: LazyLock<Codes> = LazyLock::new(|| Codes {
     increments: Vlc::new(ADDRESS_INCREMENTS),
     types: [Vlc::new(TYPES_I), Vlc::new(TYPES_P), Vlc::new(TYPES_B)],
     patterns: Vlc::new(PATTERNS),
@@ -559,12 +560,7 @@ impl SliceDecoder<'_, '_> {
 
     fn read_intra_block(&mut self, plane: usize, block: &mut Block) -> Result<()> {
         let header = self.context.header;
-        let size = self.codes.dc_sizes[plane.min(1)].read(&mut self.bits)?;
-        if size > 0 {
-            let value = self.bits.take(size.into()) as i32;
-            let is_negative = value >> (size - 1) == 0;
-            self.dc[plane] += value - if is_negative { (1 << size) - 1 } else { 0 };
-        }
+        self.dc[plane] += read_dc(&mut self.bits, plane)?;
         // Damaged data can leave the range.
         let dc = (self.dc[plane] << (3 - header.dc_precision)).clamp(-2048, 2047);
         block[0] = dc as i16;
@@ -664,6 +660,18 @@ impl SliceDecoder<'_, '_> {
         }
         Ok(())
     }
+}
+
+/// Reads how much the first coefficient of an intra block changes.
+#[inline(always)]
+pub(crate) fn read_dc(bits: &mut BitReader, plane: usize) -> Result<i32> {
+    let size = CODES.dc_sizes[plane.min(1)].read(bits)?;
+    if size == 0 {
+        return Ok(0);
+    }
+    let value = bits.take(size.into()) as i32;
+    let is_negative = value >> (size - 1) == 0;
+    Ok(value - if is_negative { (1 << size) - 1 } else { 0 })
 }
 
 /// The numbers of the directions in `directions`.

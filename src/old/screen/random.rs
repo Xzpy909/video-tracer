@@ -811,7 +811,7 @@ fn random_tdsc_matches_ffmpeg() {
                     let ((x, y), part) = rectangle(random, size, number + tile == 0);
                     let (kind, pixels) = match random.one_in(2) {
                         true => (b" WAR", contents(random, 3 * part.0 * part.1)),
-                        false => (b"GEPJ", write_image(random, part)),
+                        false => (b"GEPJ", write_image(random, part, false)),
                     };
                     let (kind, pixels) = match data.len() + pixels.len() > most {
                         true if tile == 0 => (b" WAR", contents(random, 3 * part.0 * part.1)),

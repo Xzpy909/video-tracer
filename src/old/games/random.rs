@@ -969,3 +969,127 @@ fn random_hnm4video_matches_ffmpeg() {
         }
     });
 }
+
+/// Packs data as SGA does. `bits` tells how many bits the distance of a copy has, and `more` is
+/// added to the number of pairs of bytes.
+fn pack_sga(random: &mut Random, data: &[u8], bits: u32, more: usize) -> Vec<u8> {
+    let most = (1 << bits) - 1;
+    let mut items = Vec::new();
+    let end = data.len() - data.len() % 2;
+    // Some of the data can follow without packing.
+    let end = match random.one_in(4) {
+        true => 2 * random.below(end as u32 / 2 + 1) as usize,
+        false => end,
+    };
+    let mut at = 0;
+    while at < end {
+        let (distance, length) = find(random, &data[..end], at, most);
+        let pairs = (length / 2).min((0xffff >> bits) + more);
+        if pairs > more {
+            let distance = match distance {
+                1 => random.below(2) as usize,
+                _ => distance,
+            };
+            let word = (pairs - more) << bits | distance;
+            if word != 0 {
+                items.push((true, (word as u16).to_be_bytes()));
+                at += 2 * pairs;
+                continue;
+            }
+        }
+        items.push((false, [data[at], data[at + 1]]));
+        at += 2;
+    }
+    items.push((true, [0; 2]));
+    let mut packed = Vec::new();
+    for items in items.chunks(16) {
+        let flags = (items.iter().enumerate()).fold(0u16, |flags, (at, item)| {
+            flags | u16::from(item.0) << (15 - at)
+        });
+        packed.extend(flags.to_be_bytes());
+        packed.extend(items.iter().flat_map(|item| item.1));
+    }
+    packed.extend(&data[end..]);
+    packed
+}
+
+fn write_sga(random: &mut Random, size: (usize, usize)) -> Vec<u8> {
+    let palettes = random.below(5) as usize;
+    let has_map = random.one_in(2);
+    // With the palettes first, FFmpeg takes the start of the tiles for the map.
+    let has_palette_last = has_map || palettes > 1 || random.one_in(2);
+    let cells = size.0 * size.1;
+    let count = match has_map {
+        true => 1 + random.below(cells.min(511) as u32) as usize,
+        false => cells,
+    };
+    let tiles = simple(random, 32 * count, 256);
+    let colors = bytes(random, 18 * palettes);
+    let map = match has_map {
+        true => bytes(random, 2 * cells),
+        false if palettes < 2 => Vec::new(),
+        false => bytes(random, (cells * palettes.div_ceil(2)).div_ceil(8)),
+    };
+    let data = match has_palette_last {
+        true => [tiles, colors, map],
+        false => [colors, tiles, map],
+    }
+    .concat();
+    let kinds = [
+        (0xc1, 0, 0),
+        (0xe7, 12, 1),
+        (0xcb, 12, 1),
+        (0xcd, 12, 1),
+        (0xc9, 13, 1),
+        (0xc8, 13, 0),
+        (0xc7, 13, 1),
+        (0xc6, 13, 0),
+    ];
+    let (kind, bits, more) = kinds[random.below(8) as usize];
+    let mut packet = vec![0; 8];
+    packet[0] = kind;
+    let flags = u8::from(has_palette_last) << 2 | u8::from(has_map) << 7;
+    packet.extend([flags, palettes as u8, size.0 as u8, size.1 as u8]);
+    if has_map {
+        packet.extend((count as u16).to_be_bytes());
+    }
+    match kind {
+        0xc1 => packet.extend(data),
+        0xe7 => {
+            let mut rest = &data[..];
+            let parts = [(); 3].map(|()| {
+                let part = rest.split_at(random.below(rest.len().min(20_000) as u32 + 1) as usize);
+                rest = part.1;
+                match random.one_in(2) {
+                    true => (0x8000 | part.0.len(), part.0.to_vec()),
+                    false => {
+                        let packed = pack_sga(random, part.0, bits, more);
+                        (packed.len(), packed)
+                    }
+                }
+            });
+            packet.extend(parts.iter().flat_map(|part| (part.0 as u16).to_be_bytes()));
+            packet.extend(parts.into_iter().flat_map(|part| part.1));
+            packet.extend(rest);
+        }
+        _ => packet.extend(pack_sga(random, &data, bits, more)),
+    }
+    packet
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_sga_matches_ffmpeg() {
+    compare(Codec::Sga, "sga", |random| {
+        let size = (1 + random.below(40), 1 + random.below(28));
+        let size = (size.0 as usize, size.1 as usize);
+        Video {
+            size: (8 * size.0, 8 * size.1),
+            config: Vec::new(),
+            packets: (0..1 + random.below(5))
+                .map(|_| write_sga(random, size))
+                .collect(),
+            kind: "pal8",
+        }
+    });
+}

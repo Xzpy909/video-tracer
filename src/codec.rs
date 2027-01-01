@@ -109,6 +109,18 @@ pub enum Codec {
     /// JPEG images without headers, in the AMV files of small media players. The size goes to
     /// [`set_size`](crate::Decoder::set_size).
     Amv,
+    /// THP of games for GameCube and Wii: Motion JPEG without extra bytes in its data.
+    Thp,
+    /// The chip MDEC of PlayStation, in files `.str` and some games of Electronic Arts. The size
+    /// goes to [`set_size`](crate::Decoder::set_size).
+    Mdec,
+    /// The chip IPU of PlayStation 2. The size goes to [`set_size`](crate::Decoder::set_size).
+    Ipu,
+    /// MobiClip of games for Nintendo DS, and of Nintendo 3DS. The size goes to
+    /// [`set_size`](crate::Decoder::set_size).
+    MobiClip,
+    /// SGA by Digital Pictures, from games for Sega CD.
+    Sga,
     /// MxPEG of cameras by Mobotix, JPEG images where only a part is new. A packet can have sound
     /// too, and nothing is shown until all parts of the picture were there.
     MxPeg,
@@ -624,6 +636,11 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Sp5x
         | Codec::Amv
         | Codec::MxPeg
+        | Codec::Thp
+        | Codec::Mdec
+        | Codec::Ipu
+        | Codec::MobiClip
+        | Codec::Sga
         | Codec::AsusV1
         | Codec::AsusV2
         | Codec::AtiVcr1

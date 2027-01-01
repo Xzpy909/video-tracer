@@ -8,6 +8,7 @@ use crate::capture;
 use crate::cineform;
 use crate::cinepak;
 use crate::codec::Codec;
+use crate::console;
 use crate::dirac;
 use crate::dnxhd;
 use crate::dv;
@@ -183,6 +184,11 @@ impl Decoder {
             Codec::Lagarith => Box::new(lagarith::Decoder::new(threads)),
             Codec::MagicYuv => Box::new(magicyuv::Decoder::new(threads)),
             Codec::MotionJpeg => Box::new(mjpeg::Decoder::new()),
+            Codec::Thp => Box::new(mjpeg::Decoder::thp()),
+            Codec::Mdec => Box::new(console::Mdec::default()),
+            Codec::Ipu => Box::new(console::Ipu::default()),
+            Codec::MobiClip => Box::new(console::MobiClip::default()),
+            Codec::Sga => Box::new(old::sga::Sga::new()),
             Codec::AsusV1 => Box::new(capture::Asus::v1()),
             Codec::AsusV2 => Box::new(capture::Asus::v2()),
             Codec::AtiVcr1 => Box::new(capture::Decoder::vcr1()),
