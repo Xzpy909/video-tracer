@@ -1,6 +1,6 @@
 //! How macroblocks are predicted.
 
-use super::models::{ModeProbabilities, Models};
+use super::models::{ModeCounts, ModeProbabilities, Models};
 use super::range::{RangeReader, Tree};
 use super::tables::NEIGHBORS;
 
@@ -105,10 +105,10 @@ pub struct ModeReader {
 }
 
 impl ModeReader {
-    pub fn new(models: &Models, columns: usize, rows: usize) -> ModeReader {
+    pub fn new(counts: &ModeCounts, columns: usize, rows: usize) -> ModeReader {
         ModeReader {
             columns,
-            probabilities: models.modes(),
+            probabilities: counts.probabilities(),
             last_mode: 0,
             before: Vec::with_capacity(columns * rows),
         }
@@ -141,8 +141,12 @@ impl ModeReader {
         nearby
     }
 
-    /// Reads the next macroblock.
-    pub fn read(&mut self, range: &mut RangeReader, models: &Models) -> Prediction {
+    /// Reads the next macroblock. `read_vector` is for vectors of its own.
+    pub fn read(
+        &mut self,
+        range: &mut RangeReader,
+        read_vector: impl Fn(&mut RangeReader, &Nearby) -> Vector,
+    ) -> Prediction {
         let mut nearby = self.nearby(Reference::Last);
         // The order is two, none and one.
         let probabilities = &self.probabilities[(nearby.count + 1) % 3][self.last_mode];
@@ -155,14 +159,14 @@ impl ModeReader {
         }
         let vectors = match kind {
             Kind::Intra | Kind::Still => [[0; 2]; 6],
-            Kind::New => [read_vector(range, models, &nearby); 6],
+            Kind::New => [read_vector(range, &nearby); 6],
             Kind::Nearest => [nearby.vectors[0]; 6],
             Kind::Near => [nearby.vectors[1]; 6],
             Kind::Four => {
                 let kinds = [0; 4].map(|_| range.number(2));
                 let vectors = kinds.map(|kind| match kind {
                     0 => [0; 2],
-                    1 => read_vector(range, models, &nearby),
+                    1 => read_vector(range, &nearby),
                     kind => nearby.vectors[kind as usize - 2],
                 });
                 let mean = [0, 1].map(|part| {
@@ -180,7 +184,7 @@ impl ModeReader {
 }
 
 /// Reads a vector as the difference to the one next to it.
-fn read_vector(range: &mut RangeReader, models: &Models, nearby: &Nearby) -> Vector {
+pub fn read_vector(range: &mut RangeReader, models: &Models, nearby: &Nearby) -> Vector {
     let mut vector = match nearby.is_next {
         true => nearby.vectors[0],
         false => [0; 2],
