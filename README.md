@@ -37,6 +37,9 @@ code for them. There are no encoders.
 | Hap, Hap Alpha, Hap Q, Hap Q Alpha and Hap Alpha-Only | Everything, also data in several parts | Hap R and Hap HDR |
 | DXV (Resolume) | Versions 1 to 3, in normal and high quality, with and without transparency | |
 | NotchLC | LZF, LZ4 and data that is not packed, 12 bits, transparency | |
+| NewTek SpeedHQ | All variants: 4:2:0, 4:2:2 and 4:4:4, both kinds of transparency, interlaced video | |
+| vMix Video | Progressive video | Interlaced video, which FFmpeg cannot decode either |
+| Media 100 | Everything that is known of it | |
 | Apple Intermediate Codec | Everything that is known of it, interlaced video too | |
 | Apple Pixlet | Everything that is known of it. It gives 16 bits with the full range | |
 | Theora | Version 3.2, which nearly all files have, with 4:2:0, 4:2:2 and 4:4:4 | Older test versions |
@@ -307,6 +310,14 @@ packed, FFmpeg looks for it 16 bytes too early. Here such a file gives the same 
 packed one of the same video. And FFmpeg refuses some files without transparency, because it
 reads a size that has no meaning there.
 
+SpeedHQ was compared with FFmpeg 6.1 on ten files, with 12 frames from each of the larger ones,
+and Media 100 on three files with 145 frames. They are the same, and so are about 2,500 random
+videos with SpeedHQ and 2,000 with Media 100. FFmpeg says that Media 100 uses all values from 0
+to 255, but in a real file black is 16, and so this crate says that it does not. No real file
+with vMix Video was at hand. About 2,500 random videos are the same as with FFmpeg on a usual
+x86 processor. Without the special instructions of these processors, FFmpeg swaps the rows and
+columns of a table and gives other pictures.
+
 Apple Intermediate Codec was compared with FFmpeg 6.1 on two files with 72 frames, and Pixlet on
 three files with 60 packets from each. All are the same. About 2,500 random videos for each of
 the two formats are also the same, but these leave out very narrow pictures, where FFmpeg uses
@@ -435,14 +446,14 @@ the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
 MagicYUV, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Canopus HQ, HQA and
-HQX, DXV, NotchLC, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video
-1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, Smacker, Bink, TrueMotion,
-CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of
-Microsoft and QuickTime. How they work was learned from FFmpeg's source code, and all of their
-own tables have its values. The same is true of version 2 of FFV1, which was an experiment that
-RFC 9043 does not describe. APV has a public standard, RFC 9924, but it was written with
-FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T H.261, and for Flash
-Screen Video, which Adobe's specification of SWF files describes.
+HQX, DXV, NotchLC, SpeedHQ, vMix Video, Media 100, Apple Intermediate Codec, Pixlet, Cinepak,
+VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ,
+id CIN, Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps,
+Dxtory and the old formats of Microsoft and QuickTime. How they work was learned from FFmpeg's
+source code, and all of their own tables have its values. The same is true of version 2 of FFV1,
+which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924,
+but it was written with FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T
+H.261, and for Flash Screen Video, which Adobe's specification of SWF files describes.
 
 ## License
 

@@ -1,6 +1,6 @@
 //! Writes JPEG images with random contents.
 
-use super::huffman::Codes;
+use super::{huffman::Codes, tables};
 use crate::Codec;
 use crate::random::{BitWriter, Random, avi, compare, compare_with_ffmpeg, decode_avi};
 
@@ -504,4 +504,78 @@ fn random_fields_match_ffmpeg() {
     // A first look at the file could fail, because it leaves out most of the work.
     let options = ["-idct", "simple", "-nofind_stream_info"];
     compare("mjpeg.avi", &options, write_fields, decode);
+}
+
+/// Writes a field as Media 100 does, with codes that are always the same.
+fn write_media100(random: &mut Random, (width, height): (usize, usize)) -> Vec<u8> {
+    let most = [4, 30, 120][random.below(3) as usize];
+    let weights = [(); 2].map(|()| [(); 64].map(|()| 1 + random.below(most) as u16));
+    let codes = [
+        (tables::DC_LUMA, tables::AC_LUMA),
+        (tables::DC_CHROMA, tables::AC_CHROMA),
+    ]
+    .map(|(dc, ac)| (dc.list().unwrap(), ac.list().unwrap()));
+    let mut bits = BitWriter::default();
+    let mut before = [0; 3];
+    for _ in 0..width.div_ceil(16) * (height / 2).div_ceil(8) {
+        for plane in [0, 0, 1, 2] {
+            let kind = plane.min(1);
+            let (dc, ac) = &codes[kind];
+            let block = Writer::block(random, &weights[kind]);
+            let mut put = |codes: &[_], zeros: u16, value: i32| {
+                let size = size(value);
+                bits.code(codes, zeros << 4 | size as u16);
+                let value = if value < 0 { value - 1 } else { value };
+                bits.put(value as u32 & ((1 << size) - 1), size);
+            };
+            put(dc, 0, block[0] - before[plane]);
+            before[plane] = block[0];
+            let last = block.iter().rposition(|&value| value != 0).unwrap_or(0);
+            let mut zeros = 0;
+            for &value in block.get(1..=last).unwrap_or_default() {
+                if value == 0 && zeros < 15 {
+                    zeros += 1;
+                    continue;
+                }
+                put(ac, zeros, value);
+                zeros = 0;
+            }
+            if last < 63 {
+                put(ac, 0, 0);
+            }
+        }
+    }
+    bits.align();
+    let size = bits.bytes.len().next_multiple_of(4) + 4;
+    bits.bytes.resize(size, 0xff);
+    // FFmpeg looks for this at the start of the second field.
+    let mut field = vec![0, 0, 0, 1];
+    let weights = weights.iter().flatten();
+    field.extend(weights.flat_map(|&weight| u32::from(weight).to_be_bytes()));
+    field.extend([0, 0, 0, 1, 5, random.below(256) as u8]);
+    field.extend(number(size / 4));
+    field.extend(bits.bytes);
+    field
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_media100_matches_ffmpeg() {
+    let write = |seed: u64| {
+        let random = &mut Random::new(seed);
+        let size = (
+            1 + random.below(100) as usize,
+            2 * (4 + random.below(50) as usize),
+        );
+        let packets: Vec<_> = (0..1 + random.below(3))
+            .map(|_| {
+                let first = write_media100(random, size);
+                [first, write_media100(random, size)].concat()
+            })
+            .collect();
+        avi(*b"dtPA", size, &[], &packets)
+    };
+    let options = ["-c:v", "media100", "-idct", "simple"];
+    let decode = |file: &[u8]| decode_avi(Codec::Media100, file);
+    compare("dtpa.avi", &options, write, decode);
 }

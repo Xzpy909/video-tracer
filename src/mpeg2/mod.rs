@@ -7,7 +7,7 @@ mod headers;
 #[cfg(test)]
 mod random;
 mod slice;
-mod tables;
+pub(crate) mod tables;
 
 use std::sync::Arc;
 

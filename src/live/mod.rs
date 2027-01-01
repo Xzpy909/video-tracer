@@ -7,8 +7,13 @@ pub(crate) mod hap;
 pub(crate) mod notchlc;
 #[cfg(test)]
 mod random;
+#[cfg(test)]
+mod random_blocks;
+pub(crate) mod speedhq;
+mod speedhq_tables;
 mod texture;
 mod unpack;
+pub(crate) mod vmix;
 
 use crate::error::{Error, Result};
 
