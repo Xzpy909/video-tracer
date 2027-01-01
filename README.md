@@ -24,7 +24,7 @@ code for them. There are no encoders.
 | Mimic | Everything that is known of it | |
 | NuppelVideo | RTJPEG, LZO and plain pictures, with and without a second header | |
 | Autodesk RLE, ARBC, ClearVideo, Deluxe Paint ANM, Escape 124 and 130, IBM UltiMotion, KMVC, LEAD MCMP, MidiVid VQ, 3.0 and Archive, Motion Pixels, QPEG, RivaTuner Video, ViewQuest VQC | Everything that is known of them | |
-| FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport Screen Capture, Screen Recorder Gold, Screenpresso, VMware, WinCAM | Everything that is known of them | |
+| FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport Screen Capture, Go2Meeting, Mirillis FIC, Screen Recorder Gold, ScreenPressor, Screenpresso, TDSC, VMware, WinCAM | Everything that is known of them | |
 | JPEG-LS | 2 to 16 bits, gray, RGB and palettes, lossless and nearly lossless, every order of the colors | Two or four components, color planes with less samples |
 | DNxHD and DNxHR (VC-3) | All kinds from the 2016 edition of the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:2:0; kinds 1300 and 1301, and version 4 of the header, for transparency in the older kinds, which came later; 4:4:4 that switches between RGB and YCbCr within a frame, as both real files with 4:4:4 that were found do; 4:4:4 with 8 bits; transparency is ignored |
 | DV | DV, DVCAM, DVCPRO, DVCPRO50 and DVCPRO HD | Sound, which is ignored |
@@ -384,6 +384,12 @@ FFmpeg draws the wrong part of it. No real file with Mandsoft, RemotelyAnywhere,
 Recorder Gold or WinCAM was at hand. 3,000 random videos with each of these formats are the
 same too, without the cases where FFmpeg writes over its own data (RemotelyAnywhere).
 
+Go2Meeting, Mirillis FIC, ScreenPressor and TDSC were compared with FFmpeg on 16 real files,
+about 2,800 frames, and 3,000 random videos with each. All are the same. The random videos
+leave out a few cases where FFmpeg is wrong, such as black and white cursors of TDSC whose
+width is not a multiple of 32. The only real file with ScreenPressor has version 2, so versions
+1 and 3 were only tested with random ones.
+
 Apple Intermediate Codec was compared with FFmpeg 6.1 on two files with 72 frames, and Pixlet on
 three files with 60 packets from each. All are the same. About 2,500 random videos for each of
 the two formats are also the same, but these leave out very narrow pictures, where FFmpeg uses
@@ -517,16 +523,17 @@ Video, MxPEG, ASUS V1 and V2, ATI VCR1, Aura 1 and 2, ProSumer, AccuPak, CPiA, C
 Mimic, VideoXL, NuppelVideo, WNV1, Autodesk RLE, ARBC, ClearVideo, Deluxe Paint ANM, Escape 124
 and 130, UltiMotion, KMVC, LEAD, MidiVid, Motion Pixels, QPEG, RivaTuner Video, ViewQuest VQC,
 FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport Screen Capture, Screen Recorder
-Gold, Screenpresso, VMware, WinCAM, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6,
-VP7, Sorenson Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, CMV,
-TGV, TGQ, TQI and MAD of Electronic Arts, Interplay MVE and C93, LucasArts SMUSH, 4X Movie,
-Westwood VQA, Xan, Sierra VMD, HNM 4, Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1,
-MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and QuickTime. How they
-work was learned from FFmpeg's source code, and all of their own tables have its values. The
-same is true of version 2 of FFV1, which was an experiment that RFC 9043 does not describe. APV
-has a public standard, RFC 9924, but it was written with FFmpeg's source code as the guide too.
-The same goes for H.261 and ITU-T H.261, for JPEG-LS and ITU-T T.87, and for Flash Screen
-Video, which Adobe's specification of SWF files describes.
+Gold, Screenpresso, VMware, WinCAM, Go2Meeting, Mirillis FIC, ScreenPressor, TDSC, Apple
+Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to 5,
+RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, CMV, TGV, TGQ, TQI and MAD of Electronic Arts,
+Interplay MVE and C93, LucasArts SMUSH, 4X Movie, Westwood VQA, Xan, Sierra VMD, HNM 4,
+Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory
+and the old formats of Microsoft and QuickTime. How they work was learned from FFmpeg's source
+code, and all of their own tables have its values. The same is true of version 2 of FFV1, which
+was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924, but it
+was written with FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T
+H.261, for JPEG-LS and ITU-T T.87, and for Flash Screen Video, which Adobe's specification of
+SWF files describes.
 
 ## License
 

@@ -211,12 +211,16 @@ impl Decoder {
             Codec::MotionPixels => Box::<old::rare::MotionPixels>::default(),
             Codec::Vqc => Box::new(old::rare::vqc()),
             Codec::FmScreen => Box::<old::screen::Decoder<old::screen::Fm>>::default(),
+            Codec::Go2Meeting => Box::<old::screen::Go2Meeting>::default(),
             Codec::LeadScreen => Box::<old::screen::Decoder<old::screen::Lead>>::default(),
             Codec::Mandsoft => Box::<old::screen::Decoder<old::screen::Mandsoft>>::default(),
             Codec::MatchWare => Box::<old::screen::Decoder<old::screen::MatchWare>>::default(),
+            Codec::Mirillis => Box::<old::screen::Mirillis>::default(),
             Codec::RemotelyAnywhere => Box::<old::screen::RemotelyAnywhere>::default(),
             Codec::Rsupport => Box::<old::screen::Decoder<old::screen::Rsupport>>::default(),
             Codec::ScreenRecorderGold => Box::<old::screen::Decoder<old::screen::Gold>>::default(),
+            Codec::ScreenPressor => Box::<old::screen::Decoder<old::screen::Pressor>>::default(),
+            Codec::Tdsc => Box::<old::screen::Tdsc>::default(),
             Codec::Screenpresso => {
                 Box::<old::screen::Decoder<old::screen::Screenpresso>>::default()
             }

@@ -9,7 +9,7 @@ mod huffman;
 pub(crate) mod media100;
 pub(crate) mod mxpeg;
 #[cfg(test)]
-mod random;
+pub(crate) mod random;
 mod scan;
 pub(crate) mod stacked;
 mod tables;
@@ -28,6 +28,7 @@ use crate::picture::{ChromaFormat, Picture, check_size};
 use crate::scan::ZIGZAG;
 
 use huffman::Codes;
+pub(crate) use scan::BlockReader;
 use scan::{Scan, ScanComponent, Tables};
 
 /// The codes for all coefficients after the first one that images have without their own: for luma,
@@ -45,6 +46,13 @@ pub(crate) fn usual_first_codes(is_chroma: bool) -> Result<Vec<(u32, u8, u16)>> 
         true => tables::DC_CHROMA.list(),
         false => tables::DC_LUMA.list(),
     }
+}
+
+/// Turns a pixel into red, green and blue, for formats that always did it this way.
+pub(crate) fn color([y, cb, cr]: [i32; 3]) -> [u8; 3] {
+    let (cb, cr) = (cb - 128, cr - 128);
+    let sums = [91881 * cr, -22554 * cb - 46802 * cr, 116130 * cb];
+    sums.map(|sum| (y + ((sum + 32768) >> 16)).clamp(0, 255) as u8)
 }
 
 /// Where each image of a raw stream starts.
@@ -474,7 +482,11 @@ impl Decoder {
         self.height.is_none_or(|frame| height < 3 * frame / 4)
     }
 
-    fn decode_frame(&mut self, data: &[u8], timestamp: Option<i64>) -> Result<(Frame, Result<()>)> {
+    pub fn decode_frame(
+        &mut self,
+        data: &[u8],
+        timestamp: Option<i64>,
+    ) -> Result<(Frame, Result<()>)> {
         let mut facts = Facts::new();
         let is_interlaced = match image_sizes(data) {
             [Some(first), Some(second)] => {

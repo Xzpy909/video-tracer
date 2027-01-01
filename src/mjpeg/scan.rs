@@ -1,8 +1,10 @@
 //! The coefficients of an image. They come in one or more scans, and each scan can
 //! have parts that are independent of each other.
 
-use super::Image;
+use std::sync::LazyLock;
+
 use super::huffman::take_number;
+use super::{Image, tables};
 use crate::bits::BitReader;
 use crate::error::{Error, Result};
 use crate::idct;
@@ -251,6 +253,49 @@ impl Image {
             component.lost[number] = false;
         }
         Ok(())
+    }
+}
+
+/// The codes that images have without their own, for luma, and for Cb and Cr: those of the first
+/// coefficient, and the others.
+type UsualTables = [(Vlc, Vlc); 2];
+
+static USUAL_TABLES: LazyLock<Result<UsualTables>> = LazyLock::new(|| {
+    Ok([
+        (tables::DC_LUMA.table()?, tables::AC_LUMA.table()?),
+        (tables::DC_CHROMA.table()?, tables::AC_CHROMA.table()?),
+    ])
+});
+
+/// Reads the blocks of an image without headers, for formats that have them in an order of their
+/// own.
+pub(crate) struct BlockReader<'a> {
+    bits: BitReader<'a>,
+    tables: &'static UsualTables,
+    dc: [i32; 3],
+}
+
+impl<'a> BlockReader<'a> {
+    pub fn new(data: &'a [u8]) -> Result<BlockReader<'a>> {
+        Ok(BlockReader {
+            bits: BitReader::new(data),
+            tables: USUAL_TABLES.as_ref().map_err(|&error| error)?,
+            dc: [0; 3],
+        })
+    }
+
+    pub fn read(
+        &mut self,
+        plane: usize,
+        weights: &[u16; 64],
+        block: &mut idct::Block,
+    ) -> Result<()> {
+        let (dc, ac) = &self.tables[plane.min(1)];
+        read_dc(dc, &mut self.bits, &mut self.dc[plane])?;
+        let first = self.dc[plane].wrapping_mul(weights[0].into());
+        block[0] = first.wrapping_add(1024) as i16;
+        read_all_ac(ac, &mut self.bits, weights, block)?;
+        self.bits.check()
     }
 }
 
