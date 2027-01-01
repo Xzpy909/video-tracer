@@ -126,7 +126,9 @@ impl Slice<'_> {
             }
         }
         decoder.finish_smoothing();
+        let end = decoder.bits.position();
         self.macroblocks = decoder.grid.macroblocks;
+        self.bits.back_to(end);
         if context.sequence.loop_filter {
             let planes = self.planes.each_mut().map(|plane| Lines {
                 samples: &mut *plane.samples,

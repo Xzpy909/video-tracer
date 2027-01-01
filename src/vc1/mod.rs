@@ -5,6 +5,7 @@
 
 mod bitplane;
 pub(crate) mod coefficients;
+mod effects;
 mod filter;
 mod headers;
 mod macroblocks;
@@ -147,6 +148,17 @@ impl Decoder {
         }
 
         let mut bits = BitReader::new(&parts[0].1);
+        let mut has_two = false;
+        if self.is_image {
+            // The same pictures can be shown in another way.
+            let is_old = bits.flag();
+            has_two = bits.flag();
+            if is_old {
+                let mut info = FrameInfo::new(width, height, timestamp);
+                info.color = sequence.color;
+                return self.show_effect(&sequence, bits, has_two, info, output);
+            }
+        }
         let frame = match sequence.is_advanced {
             true => FrameHeader::parse_advanced(&mut bits, &sequence, &mut self.memory)?,
             false => FrameHeader::parse_main(&mut bits, &sequence, &mut self.memory)?,
@@ -185,6 +197,9 @@ impl Decoder {
         if first.size != 0 {
             return Err(Error::Unsupported("pictures of another size"));
         }
+        if self.is_image && (frame.kinds[0] != Kind::I || frame.structure == Structure::Fields) {
+            return Err(Error::Invalid("a picture for effects needs another one"));
+        }
         let mut error = None;
         let fields = self.split_frame(&sequence, first, bits, parts, &mut error);
         // For B pictures these are the ones before and after, for others the last one.
@@ -196,6 +211,7 @@ impl Decoder {
         let mut picture = Picture::new(width, height, ChromaFormat::Yuv420, 3, 128)?;
         let mut macroblocks = [Vec::new(), Vec::new()];
         let mut faded = None;
+        let mut end = 0;
         for (index, pieces) in fields.into_iter().enumerate() {
             let Some(header) = pieces.first().map(|piece| piece.header.clone()) else {
                 continue;
@@ -230,6 +246,7 @@ impl Decoder {
             macroblocks[index] = result.0;
             info.missing_macroblocks += result.1;
             error = error.or(result.2);
+            end = result.3;
         }
         if frame.structure == Structure::Fields && macroblocks[1].is_empty() {
             error = error.or(Some(Error::Missing("the second field")));
@@ -253,8 +270,52 @@ impl Decoder {
             macroblocks: Arc::new(macroblocks),
             is_damaged: info.is_damaged,
         };
+        if self.is_image {
+            self.references.swap(0, 1);
+            self.references[1] = Some(reference);
+            let mut rest = BitReader::new(&parts[parts.len() - 1].1);
+            rest.back_to(end);
+            // After an error nobody knows where the effect is.
+            return match error {
+                Some(error) => Err(error),
+                None => self.show_effect(&sequence, rest, has_two, info, output),
+            };
+        }
         self.finish_frame(&sequence, reference, info, is_reference, output);
         error.map_or(Ok(()), Err)
+    }
+
+    /// Reads how to move and mix the last pictures, and shows the result.
+    fn show_effect(
+        &self,
+        sequence: &Sequence,
+        mut bits: BitReader,
+        has_two: bool,
+        mut info: FrameInfo,
+        output: &mut Output,
+    ) -> Result<()> {
+        // For the older version, FFmpeg allows that a few bits are missing.
+        let spare = if sequence.is_advanced { 0 } else { 64 };
+        let sprites = effects::read(&mut bits, has_two, spare)?;
+        let [before, last] = &self.references;
+        let last = last.as_ref().ok_or(Error::Missing("a picture to show"))?;
+        let before = before.as_ref().filter(|_| has_two);
+        info.is_damaged = last.is_damaged || before.is_some_and(|before| before.is_damaged);
+        (info.width, info.height) = self.size.ok_or(Error::Missing("the size of the video"))?;
+        let whole = |reference: &Reference| match reference.is_reduced {
+            true => Arc::new(change_range(&reference.shown, false)),
+            false => reference.shown.clone(),
+        };
+        let pictures = [Some(whole(last)), before.map(whole)];
+        let picture = effects::draw(
+            pictures.each_ref().map(Option::as_deref),
+            (sequence.width, sequence.height),
+            &sprites,
+            (info.width, info.height),
+        )?;
+        let samples = Samples::Bytes(Arc::new(picture));
+        output.show(Frame { samples, info });
+        Ok(())
     }
 
     /// Finds where the slices of a frame start, or those of its fields.
@@ -315,7 +376,8 @@ impl Decoder {
     }
 
     /// Decodes a frame that has no fields of its own, or one field. Returns its
-    /// macroblocks, how many are missing, and the first error.
+    /// macroblocks, how many are missing, the first error, and where the bits of the last slice
+    /// end.
     fn decode_field(
         &self,
         sequence: &Sequence,
@@ -323,7 +385,7 @@ impl Decoder {
         own: Option<&Picture<u8>>,
         picture: &mut Picture<u8>,
         pieces: Vec<Piece>,
-    ) -> (Vec<Macroblock>, usize, Option<Error>) {
+    ) -> (Vec<Macroblock>, usize, Option<Error>, usize) {
         if pieces[0].header.is_x8 {
             return decode_x8(sequence, picture, &pieces[0]);
         }
@@ -420,8 +482,9 @@ impl Decoder {
         });
         let missing = slices.iter().map(|slice| slice.missing).sum();
         let error = slices.iter().find_map(|slice| slice.error);
+        let end = slices.last().map_or(0, |slice| slice.bits.position());
         let macroblocks = slices.into_iter().map(|slice| slice.macroblocks);
-        (macroblocks.flatten().collect(), missing, error)
+        (macroblocks.flatten().collect(), missing, error, end)
     }
 
     fn finish_frame(
@@ -501,7 +564,8 @@ pub(crate) fn decode_for_screen(
     };
     let references = [None, None];
     let decoder = Decoder::new(1);
-    let (.., error) = decoder.decode_field(&sequence, &references, None, &mut picture, vec![piece]);
+    let (_, _, error, _) =
+        decoder.decode_field(&sequence, &references, None, &mut picture, vec![piece]);
     if frame.is_reduced {
         picture = change_range(&picture, false);
     }
@@ -513,7 +577,7 @@ fn decode_x8(
     sequence: &Sequence,
     picture: &mut Picture<u8>,
     piece: &Piece,
-) -> (Vec<Macroblock>, usize, Option<Error>) {
+) -> (Vec<Macroblock>, usize, Option<Error>, usize) {
     let header = &piece.header;
     let mut bits = piece.bits.clone();
     #[cfg(test)]
@@ -530,7 +594,8 @@ fn decode_x8(
     }
     let all = sequence.columns() * sequence.rows(Structure::Progressive);
     // B pictures find no vectors in it.
-    (vec![Macroblock::default(); all], all - count, result.err())
+    let macroblocks = vec![Macroblock::default(); all];
+    (macroblocks, all - count, result.err(), bits.position())
 }
 
 /// Replaces each sample with one that depends only on it.
@@ -596,7 +661,11 @@ fn show_twice(picture: &mut Picture<u8>, parity: usize) {
 impl Format for Decoder {
     fn set_size(&mut self, width: usize, height: usize) {
         self.size = Some((width, height));
-        if let Some(sequence) = self.sequence.as_mut().filter(|s| !s.is_advanced) {
+        if let Some(sequence) = self
+            .sequence
+            .as_mut()
+            .filter(|s| !s.is_advanced && !s.is_image)
+        {
             (sequence.width, sequence.height) = (width, height);
         }
     }
@@ -607,9 +676,6 @@ impl Format for Decoder {
     }
 
     fn configure(&mut self, config: &[u8]) -> Result<()> {
-        if self.is_image {
-            return Err(Error::Unsupported("pictures for effects (WMVP, WVP2)"));
-        }
         if sections(config).any(|section| section.code == SEQUENCE) {
             for section in sections(config) {
                 self.read_header(section.code, section.data)?;
@@ -618,7 +684,9 @@ impl Format for Decoder {
         }
         let mut bits = BitReader::new(config);
         let (width, height) = self.size.unwrap_or_default();
-        self.sequence = Some(Sequence::parse_main(&mut bits, width, height)?);
+        let sequence = Sequence::parse_main(&mut bits, width, height)?;
+        self.is_image = sequence.is_image;
+        self.sequence = Some(sequence);
         Ok(())
     }
 

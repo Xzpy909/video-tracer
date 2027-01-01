@@ -65,6 +65,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::TrueMotion1`, `Codec::TrueMotion2`, `Codec::TrueMotion2RealTime`).
 - Motion JPEG can have 12 bits, arithmetic coding, four components, or no losses with 2 to 16
   bits.
+- WMV3 and VC-1 can be Windows Media Image (`WMVP` and `WVP2`).
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 
