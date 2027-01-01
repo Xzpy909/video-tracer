@@ -608,9 +608,10 @@ fn facts_from_ut_video() {
 /// VP3 has no headers at all.
 #[test]
 fn facts_from_magicyuv_and_lagarith() {
-    let (frames, _) = decode_all("random-14.magicyuv.avi");
+    let (frames, _) = decode_all("random-7.magicyuv.avi");
     assert!(frames[0].interlaced().is_some());
-    assert_eq!((frames[0].bit_depth(0), frames[0].color().matrix), (10, 2));
+    let (frames, _) = decode_all("random-30.magicyuv.avi");
+    assert_eq!((frames[0].bit_depth(0), frames[0].color().matrix), (10, 1));
     let (frames, _) = decode_all("random-10.magicyuv.avi");
     assert_eq!((frames[0].plane_count(), frames[0].bit_depth(3)), (4, 8));
     assert_eq!(frames[0].color().matrix, 5);

@@ -129,9 +129,15 @@ fn write_slice(random: &mut Random, bit_depth: u8, codes: &[(u32, u8)], samples:
     bits.bytes
 }
 
-fn write_frame(random: &mut Random, number: u8, (width, height): (usize, usize)) -> Vec<u8> {
+/// `color` has the matrix and the flag for the range.
+fn write_frame(
+    random: &mut Random,
+    number: u8,
+    (width, height): (usize, usize),
+    color: [u8; 2],
+) -> Vec<u8> {
     let kind = Kind::new(number).unwrap();
-    let mut flags = 4 * random.below(2) as u8;
+    let mut flags = color[1];
     let slice_height = match random.below(3) {
         0 => height.next_multiple_of(4),
         _ => 4 * (1 + random.below(8) as usize),
@@ -160,8 +166,7 @@ fn write_frame(random: &mut Random, number: u8, (width, height): (usize, usize))
     let put = |data: &mut Vec<u8>, number: usize| data.extend((number as u32).to_le_bytes());
     // The codes count as a part of what comes after the header.
     put(&mut data, 32);
-    let matrix = random.below(3) as u8;
-    data.extend([7, number, 12, matrix, flags, 0, 0, 0]);
+    data.extend([7, number, 12, color[0], flags, 0, 0, 0]);
     for number in [width, height, width, slice_height, 0] {
         put(&mut data, number);
     }
@@ -187,8 +192,10 @@ fn random_codes_match_ffmpeg() {
         ];
         let number = numbers[random.below(numbers.len() as u32) as usize];
         let size = (1 + random.below(70) as usize, 1 + random.below(50) as usize);
+        // FFmpeg from version 8 converts frames to the colors of the first one.
+        let color = [random.below(3) as u8, 4 * random.below(2) as u8];
         let packets: Vec<_> = (0..1 + random.below(3))
-            .map(|_| write_frame(random, number, size))
+            .map(|_| write_frame(random, number, size, color))
             .collect();
         let file = avi(*b"MAGY", size, &[], &packets);
         fs::write(path, &file).unwrap();
