@@ -108,6 +108,12 @@ pub enum Codec {
     /// palette go to [`configure`](crate::Decoder::configure). The palette has 1,024 bytes, as AVI
     /// has it.
     IdCin,
+    /// Smacker, the videos of many games. Packets are as FFmpeg gives them: a byte that is 2 for
+    /// key frames and otherwise 0, where 1 more tells that there is a new palette, 768 bytes with
+    /// red, green and blue for each color, and what the file has for the picture. The headers
+    /// for [`configure`](crate::Decoder::configure) are the four sizes of the codes, with four
+    /// bytes each, and then the codes.
+    Smacker,
     /// CamStudio, which records the screen.
     CamStudio,
     /// Zip Motion Blocks Video, in which DOSBox records games.
@@ -162,6 +168,7 @@ impl Codec {
             b"WMV1" => Codec::Wmv1,
             b"WMV2" | b"GXVE" => Codec::Wmv2,
             b"AFLC" | b"FLIC" => Codec::Flic,
+            b"SMK2" | b"SMK4" => Codec::Smacker,
             b"CSCD" => Codec::CamStudio,
             b"ZMBV" => Codec::Zmbv,
             b"FSV1" => Codec::FlashScreen1,
@@ -262,6 +269,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Flic
         | Codec::IdCin
         | Codec::CamStudio
+        | Codec::Smacker
         | Codec::Zmbv
         | Codec::FlashScreen1
         | Codec::FlashScreen2

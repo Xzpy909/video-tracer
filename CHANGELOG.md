@@ -14,7 +14,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::RealVideo1`, `Codec::RealVideo2`, `Codec::RealVideo3`, `Codec::RealVideo4`), VP5
   (`Codec::Vp5`), VP7 (`Codec::Vp7`), H.261 (`Codec::H261`), FLIC (`Codec::Flic`), id RoQ
   (`Codec::Roq`), id CIN (`Codec::IdCin`), Flash Screen Video 1 and 2 (`Codec::FlashScreen1`,
-  `Codec::FlashScreen2`), CamStudio (`Codec::CamStudio`), and ZMBV (`Codec::Zmbv`).
+  `Codec::FlashScreen2`), CamStudio (`Codec::CamStudio`), ZMBV (`Codec::Zmbv`), and Smacker
+  (`Codec::Smacker`).
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 

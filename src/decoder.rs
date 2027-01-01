@@ -93,6 +93,7 @@ impl Decoder {
         let format: Box<dyn Format> = match codec {
             Codec::MicrosoftVideo1 => Box::new(old::Decoder::<MicrosoftVideo>::default()),
             Codec::Flic => Box::<old::flic::Decoder>::default(),
+            Codec::Smacker => Box::<old::smacker::Decoder>::default(),
             Codec::CamStudio => Box::<old::camstudio::Decoder>::default(),
             Codec::Zmbv => Box::<old::zmbv::Decoder>::default(),
             Codec::FlashScreen1 => Box::new(flash_screen::Decoder::new(flash_screen::Version::One)),
@@ -159,13 +160,13 @@ impl Decoder {
     }
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4, FFV1,
-    /// HuffYUV, Ut Video, Lagarith, VP3, Indeo 2, RealVideo 1 to 3, CamStudio, ZMBV and the old
-    /// formats of Microsoft and QuickTime need it. So do a few MPEG-4 files that lack headers or
-    /// have a wrong size in them, and Sorenson Video 3 without its own header. Motion JPEG uses it
-    /// to tell fields from frames, and to leave out rows that are not part of the picture. Cinepak
-    /// takes this one rather than its own. VP6 in Flash videos uses it to leave out hidden columns
-    /// and rows, unless [`configure`](Self::configure) tells how many there are. The other formats
-    /// have it in their own headers and ignore this.
+    /// HuffYUV, Ut Video, Lagarith, VP3, Indeo 2, RealVideo 1 to 3, CamStudio, ZMBV, Smacker and
+    /// the old formats of Microsoft and QuickTime need it. So do a few MPEG-4 files that lack
+    /// headers or have a wrong size in them, and Sorenson Video 3 without its own header. Motion
+    /// JPEG uses it to tell fields from frames, and to leave out rows that are not part of the
+    /// picture. Cinepak takes this one rather than its own. VP6 in Flash videos uses it to leave
+    /// out hidden columns and rows, unless [`configure`](Self::configure) tells how many there are.
+    /// The other formats have it in their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
@@ -174,7 +175,7 @@ impl Decoder {
     /// optional. For ProRes they tell whether samples have 10 or 12 bits. Some old
     /// MPEG-4 encoders do things in their own way, and at times this is the only
     /// sign of them. The same is true of Avid's Motion JPEG. Ut Video needs them, because
-    /// nothing else tells which variant it is.
+    /// nothing else tells which variant it is, and so does version 4 of Smacker.
     pub fn set_fourcc(&mut self, fourcc: [u8; 4]) {
         self.format.set_fourcc(fourcc);
     }
