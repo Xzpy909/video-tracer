@@ -8,14 +8,22 @@ const INVALID: Error = Error::Invalid("the packed data");
 const QUICK_BITS: u32 = 9;
 
 /// Reads bits, the least significant one of each byte first.
-struct Bits<'a> {
+pub struct Bits<'a> {
     /// What is not in `buffer` yet.
     data: &'a [u8],
     buffer: u64,
     count: u32,
 }
 
-impl Bits<'_> {
+impl<'a> Bits<'a> {
+    pub fn new(data: &'a [u8]) -> Bits<'a> {
+        Bits {
+            data,
+            buffer: 0,
+            count: 0,
+        }
+    }
+
     /// Makes sure that there are at least 56 bits if the data has so many.
     #[inline(always)]
     fn fill(&mut self) {
@@ -46,6 +54,21 @@ impl Bits<'_> {
         let value = self.buffer & ((1 << count) - 1);
         self.skip(count)?;
         Ok(value as usize)
+    }
+
+    /// Takes one bit, and can do so at any time.
+    #[inline(always)]
+    pub fn bit(&mut self) -> Result<bool> {
+        Ok(self.number(1)? == 1)
+    }
+
+    /// The same with up to 16 bits.
+    #[inline(always)]
+    pub fn number(&mut self, count: u32) -> Result<usize> {
+        if self.count < count {
+            self.fill();
+        }
+        self.take(count).map_err(|_| Error::UnexpectedEnd)
     }
 
     /// Takes whole bytes after the current one.
@@ -178,11 +201,7 @@ pub fn inflate(data: &[u8], most: usize) -> Result<Vec<u8>> {
 /// there already. `most` is the largest size that it can have then. Returns whether the last
 /// block was there, as the data can also end after another one.
 pub fn unpack(data: &[u8], output: &mut Vec<u8>, most: usize) -> Result<bool> {
-    let mut bits = Bits {
-        data,
-        buffer: 0,
-        count: 0,
-    };
+    let mut bits = Bits::new(data);
     loop {
         bits.fill();
         if bits.count == 0 {

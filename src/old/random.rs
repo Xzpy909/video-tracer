@@ -801,3 +801,247 @@ fn macintosh_palettes() {
     assert_eq!([0, 1, 3].map(|n| color(2, false, n)[1]), [255, 172, 0]);
     assert_eq!((color(1, true, 0), color(1, true, 1)), ([255; 3], [0; 3]));
 }
+
+/// Codes of Smacker as a tree, which a decoder changes while it reads.
+struct SmackerTree {
+    /// The values or, for the last three ones, which one it is.
+    leaves: Vec<Result<u16, usize>>,
+    /// The way to each of them.
+    codes: Vec<(u32, u32)>,
+    /// The newest one is the first.
+    last: [u16; 3],
+}
+
+impl SmackerTree {
+    fn codes(random: &mut Random, count: usize, longest: u32) -> Vec<(u32, u32)> {
+        let mut codes = vec![(0, 0)];
+        while codes.len() < count {
+            let place = random.below(codes.len() as u32) as usize;
+            let (code, length) = codes[place];
+            if length < longest {
+                codes[place] = (code, length + 1);
+                codes.insert(place + 1, (code | 1 << length, length + 1));
+            }
+        }
+        codes
+    }
+
+    /// Writes how a tree looks. Before each value comes a 1 for each way that opens there.
+    fn write(
+        codes: &[(u32, u32)],
+        bits: &mut SmallBits,
+        mut value: impl FnMut(&mut SmallBits, usize),
+    ) {
+        for (place, &(code, length)) in codes.iter().enumerate() {
+            let known = (32 - code.leading_zeros()).min(length);
+            (known..length).for_each(|_| bits.put(1, 1));
+            bits.put(0, 1);
+            value(bits, place);
+        }
+        bits.put(0, 1);
+    }
+
+    /// Makes a tree and writes it. Returns its size too.
+    fn new(random: &mut Random, bits: &mut SmallBits, can_miss: bool) -> (SmackerTree, u32) {
+        if can_miss && random.one_in(8) {
+            bits.put(0, 1);
+            let tree = SmackerTree {
+                leaves: vec![Ok(0)],
+                codes: vec![(0, 0)],
+                last: [0; 3],
+            };
+            return (tree, 0);
+        }
+        bits.put(1, 1);
+        let parts = [0; 2].map(|_| {
+            let count = [1, 2, 30, 256][random.below(4) as usize];
+            let mut all: Vec<u32> = (0..256).collect();
+            let values: Vec<_> = (0..count)
+                .map(|_| all.swap_remove(random.below(all.len() as u32) as usize))
+                .collect();
+            let codes = SmackerTree::codes(random, count, 20);
+            if count == 1 && random.one_in(2) {
+                bits.put(0, 1);
+                return (vec![0], codes);
+            }
+            bits.put(1, 1);
+            SmackerTree::write(&codes, bits, |bits, place| bits.put(values[place], 8));
+            (values, codes)
+        });
+        let pairs = parts[0].0.len() * parts[1].0.len();
+        let count = (1 + random.below(100) as usize).min(pairs);
+        let mut chosen = Vec::new();
+        while chosen.len() < count {
+            let pair = parts
+                .each_ref()
+                .map(|part| random.below(part.0.len() as u32) as usize);
+            if !chosen.contains(&pair) {
+                chosen.push(pair);
+            }
+        }
+        let value = |pair: [usize; 2]| (parts[0].0[pair[0]] | parts[1].0[pair[1]] << 8) as u16;
+        let mut leaves: Vec<_> = chosen.iter().map(|&pair| Ok(value(pair))).collect();
+        // Marks can also be values that have no code.
+        let mut marks = Vec::new();
+        while marks.len() < 3 {
+            let mark = match random.below(3) {
+                0 => random.below(1 << 16) as u16,
+                _ => value(chosen[random.below(count as u32) as usize]),
+            };
+            if !marks.contains(&mark) {
+                marks.push(mark);
+            } else if count < 3 {
+                marks.push((0..).find(|mark| !marks.contains(mark)).unwrap());
+            }
+        }
+        for leaf in &mut leaves {
+            let place = marks.iter().position(|&mark| Ok(mark) == *leaf);
+            *leaf = place.map_or(*leaf, Err);
+        }
+        marks.iter().for_each(|&mark| bits.put(mark.into(), 16));
+        let codes = SmackerTree::codes(random, count, 24);
+        SmackerTree::write(&codes, bits, |bits, place| {
+            for (part, at) in parts.iter().zip(chosen[place]) {
+                bits.put(part.1[at].0, part.1[at].1);
+            }
+        });
+        let size = 4 * (2 * count as u32 + 2) + random.below(4);
+        let tree = SmackerTree {
+            leaves,
+            codes,
+            last: [0; 3],
+        };
+        (tree, size)
+    }
+
+    /// Writes any code and returns its value.
+    fn put(&mut self, random: &mut Random, bits: &mut SmallBits) -> u16 {
+        let place = random.below(self.codes.len() as u32) as usize;
+        bits.put(self.codes[place].0, self.codes[place].1);
+        let value = self.leaves[place].unwrap_or_else(|number| self.last[number]);
+        if value != self.last[0] {
+            self.last = [value, self.last[0], self.last[1]];
+        }
+        value
+    }
+}
+
+/// Writes bits with the least significant one first.
+#[derive(Default)]
+struct SmallBits {
+    bytes: Vec<u8>,
+    count: usize,
+}
+
+impl SmallBits {
+    fn put(&mut self, value: u32, count: u32) {
+        for bit in 0..count {
+            if self.count.is_multiple_of(8) {
+                self.bytes.push(0);
+            }
+            self.bytes[self.count / 8] |= ((value >> bit & 1) << (self.count % 8)) as u8;
+            self.count += 1;
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_smacker_matches_ffmpeg() {
+    for_each_seed("smacker.avi", |seed, path| {
+        let mut random = Random::new(seed);
+        let random = &mut random;
+        let size = (4 + random.below(90) as usize, 4 + random.below(90) as usize);
+        let fourcc = [*b"SMK2", *b"SMK4"][random.below(2) as usize];
+        let mut bits = SmallBits::default();
+        // The masks, pairs of colors, pairs of pixels, and kinds of blocks.
+        let made =
+            [true, true, true, false].map(|can_miss| SmackerTree::new(random, &mut bits, can_miss));
+        let sizes: Vec<u8> = made
+            .iter()
+            .flat_map(|(_, size)| size.to_le_bytes())
+            .collect();
+        let mut trees = made.map(|(tree, _)| tree);
+        bits.bytes.push(0);
+        let codes = bits.bytes;
+
+        let (mut flags, mut chunks, mut packets) = (Vec::new(), Vec::new(), Vec::new());
+        let mut palette = [0; 768];
+        for number in 0..1 + random.below(5) {
+            let has_palette = number == 0 || random.one_in(3);
+            let mut chunk = Vec::new();
+            if has_palette {
+                let values: Vec<u8> = (0..768).map(|_| random.below(64) as u8).collect();
+                // The size comes in units of four bytes.
+                chunk.push(193);
+                chunk.extend(&values);
+                chunk.resize(4 * 193, 0);
+                let colors = palette.iter_mut().zip(values);
+                colors.for_each(|(color, value)| *color = value << 2 | value >> 4);
+            }
+            let mut bits = SmallBits::default();
+            trees.iter_mut().for_each(|tree| tree.last = [0; 3]);
+            let count = (size.0 / 4) * (size.1 / 4);
+            let mut done = 0;
+            while done < count {
+                let [masks, colors, pixels, kinds] = &mut trees;
+                let kind = kinds.put(random, &mut bits);
+                let run = match usize::from(kind >> 2 & 63) {
+                    run @ 0..59 => run + 1,
+                    run => 128 << (run - 59),
+                };
+                let run = run.min(count - done);
+                done += run;
+                match kind & 3 {
+                    0 => (0..run).for_each(|_| {
+                        colors.put(random, &mut bits);
+                        masks.put(random, &mut bits);
+                    }),
+                    1 => {
+                        let mut codes = 8;
+                        if &fourcc == b"SMK4" {
+                            let mode = random.below(3);
+                            bits.put([0, 1, 2][mode as usize], [2, 1, 2][mode as usize]);
+                            codes = [8, 2, 4][mode as usize];
+                        }
+                        (0..codes * run).for_each(|_| {
+                            pixels.put(random, &mut bits);
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            let mut data = bits.bytes;
+            data.resize((data.len() + 1).next_multiple_of(4), 0);
+            let is_key = number == 0 || random.one_in(4);
+            let start = [u8::from(is_key) << 1 | u8::from(has_palette)];
+            packets.push([&start, &palette[..], &data].concat());
+            chunk.extend(data);
+            flags.push((
+                chunk.len() as u32 | u32::from(is_key),
+                u8::from(has_palette),
+            ));
+            chunks.extend(chunk);
+        }
+        let number = |value: usize| (value as u32).to_le_bytes();
+        let mut file = fourcc.to_vec();
+        file.extend([size.0, size.1, packets.len(), 40, 0].map(number).concat());
+        file.extend([0; 28]);
+        file.extend(number(codes.len()));
+        file.extend(&sizes);
+        // There are no seven tracks with sound.
+        file.extend([0; 32]);
+        file.extend(flags.iter().flat_map(|(size, _)| size.to_le_bytes()));
+        file.extend(flags.iter().map(|(_, kind)| kind));
+        file.extend(&codes);
+        file.extend(chunks);
+        fs::write(path, &file).unwrap();
+        // It warns about codes that are missing.
+        let options = ["-v", "fatal", "-f", "smk"];
+        let expected = unpack(&ffmpeg(path, &options), size.0 * size.1, "pal8");
+        let config = [sizes, codes].concat();
+        let file = avi_with_depth(fourcc, 8, size, &config, &packets);
+        fs::write(path, &file).unwrap();
+        (decode_avi(Codec::Smacker, &file), expected)
+    });
+}

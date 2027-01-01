@@ -18,6 +18,7 @@ mod random;
 #[cfg(test)]
 mod random_screen;
 pub(crate) mod roq;
+pub(crate) mod smacker;
 pub(crate) mod zmbv;
 
 use std::sync::Arc;
