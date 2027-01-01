@@ -114,6 +114,19 @@ pub enum Codec {
     Fraps,
     /// Dxtory, which records games (`xtor`).
     Dxtory,
+    /// Canopus Lossless (`CLLC`).
+    CanopusLossless,
+    /// MSZH, one of the two formats of LCL, the LossLess Codec Library. Packets without data stand
+    /// for frames that do not change, and give no frame.
+    LclMszh,
+    /// ZLIB (`ZLIB`), the other format of LCL, where the same is true.
+    LclZlib,
+    /// LOCO.
+    Loco,
+    /// VBLE.
+    Vble,
+    /// YLC, the YUY2 Lossless Codec (`YLC0`).
+    Ylc,
     /// Smacker, the videos of many games. Packets are as FFmpeg gives them: a byte that is 2 for
     /// key frames and otherwise 0, where 1 more tells that there is a new palette, 768 bytes with
     /// red, green and blue for each color, and what the file has for the picture. The headers
@@ -186,6 +199,12 @@ impl Codec {
             b"AFLC" | b"FLIC" => Codec::Flic,
             b"FPS1" => Codec::Fraps,
             b"XTOR" => Codec::Dxtory,
+            b"CLLC" => Codec::CanopusLossless,
+            b"MSZH" => Codec::LclMszh,
+            b"ZLIB" => Codec::LclZlib,
+            b"LOCO" => Codec::Loco,
+            b"VBLE" => Codec::Vble,
+            b"YLC0" => Codec::Ylc,
             b"SMK2" | b"SMK4" => Codec::Smacker,
             b"CSCD" => Codec::CamStudio,
             b"ZMBV" => Codec::Zmbv,
@@ -297,6 +316,12 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Smacker
         | Codec::Fraps
         | Codec::Dxtory
+        | Codec::CanopusLossless
+        | Codec::LclMszh
+        | Codec::LclZlib
+        | Codec::Loco
+        | Codec::Vble
+        | Codec::Ylc
         | Codec::Zmbv
         | Codec::FlashScreen1
         | Codec::FlashScreen2

@@ -28,6 +28,8 @@ pub(crate) mod zmbv;
 
 #[cfg(test)]
 pub(crate) use random::{SmallBits, bytes, unpack};
+#[cfg(test)]
+pub(crate) use random_screen::{contents, zlib};
 
 use std::sync::Arc;
 

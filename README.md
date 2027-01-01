@@ -25,6 +25,11 @@ code for them. There are no encoders.
 | Ut Video | All 18 variants that FFmpeg knows: 8 and 10 bits, YCbCr and RGB, transparency, interlaced video, and the fast ones whose names start with UM | Gradient and median prediction with 10 bits |
 | MagicYUV | Version 7 of its frames, the only one that FFmpeg knows, in 17 variants: 8 to 14 bits, gray, YCbCr and RGB, transparency, interlaced video | Other versions of its frames |
 | Lagarith | RGB, 4:2:2 and 4:2:0, transparency, packets without data for frames that do not change | Frames without compression or with a reduced size, RGB from before version 1.1 |
+| Canopus Lossless | YUY2, RGB and RGBA | Another variant of YUY2 with blocks, which FFmpeg cannot decode either |
+| LCL | Both formats, MSZH and ZLIB, with all six kinds of samples | |
+| LOCO | RGB, RGBA, 4:2:2 and 4:2:0, also with loss | Sizes that do not fit the chroma |
+| VBLE | Version 1, the only one that is known | |
+| YLC | Everything that is known of it | |
 | APV (Advanced Professional Video) | 4:2:2, 4:4:4 and gray, 10 to 16 bits, transparency | Other pictures in the same packet, such as previews; metadata |
 | CineForm HD | 4:2:2 with 10 bits, RGB with 12 bits, transparency, interlaced video, pairs of frames that share a packet | Samples as a sensor sees them (RAW); VC-5, which is another format |
 | Theora | Version 3.2, which nearly all files have, with 4:2:0, 4:2:2 and 4:4:4 | Older test versions |
@@ -252,6 +257,13 @@ frames are the same. One of the files has empty packets for frames that do not c
 collections have no files with MagicYUV. There were also about 3,000 random videos for MagicYUV
 and 1,500 for Lagarith, and all of these are the same.
 
+Canopus Lossless, LCL, LOCO, VBLE and YLC were compared with FFmpeg 6.1 on 50 files, with up to
+60 packets from each. 41 of them have LCL, four LOCO, three Canopus Lossless, and the other two
+one file each. All are the same, apart from the last packets of four files that were cut off.
+About 1,500 random videos for each of them, and for both formats of LCL, are the same too. They
+leave out sizes where FFmpeg does not fill the last columns, and pictures with LOCO that have an
+odd width and are higher than that, where it does not straighten all rows.
+
 CineForm was compared with FFmpeg 6.1 on six files from these collections, and all 159 frames that
 were tried are the same. So are about 2,000 random videos.
 
@@ -377,13 +389,14 @@ This specification also has an appendix about VP3 with its tables. What it leave
 the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
-MagicYUV, Lagarith, CineForm HD, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to
-5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, Smacker, Bink, TrueMotion, CamStudio, ZMBV,
-Fraps, Dxtory and the old formats of Microsoft and QuickTime. How they work was learned from
-FFmpeg's source code, and all of their own tables have its values. The same is true of version 2
-of FFV1, which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC
-9924, but it was written with FFmpeg's source code as the guide too. The same goes for H.261 and
-ITU-T H.261, and for Flash Screen Video, which Adobe's specification of SWF files describes.
+MagicYUV, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Cinepak, VP4, VP5, VP6,
+VP7, Sorenson Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN,
+Smacker, Bink, TrueMotion, CamStudio, ZMBV, Fraps, Dxtory and the old formats of Microsoft and
+QuickTime. How they work was learned from FFmpeg's source code, and all of their own tables have
+its values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043 does
+not describe. APV has a public standard, RFC 9924, but it was written with FFmpeg's source code
+as the guide too. The same goes for H.261 and ITU-T H.261, and for Flash Screen Video, which
+Adobe's specification of SWF files describes.
 
 ## License
 

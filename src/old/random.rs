@@ -18,7 +18,7 @@ pub(crate) fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
     let size = match kind {
         "monob" => pixels / 8,
         "pal8" => pixels + 1024,
-        "rgb555" | "rgb565" => 2 * pixels,
+        "rgb555" | "rgb565" | "yuyv422" => 2 * pixels,
         "argb" | "gbrap" | "bgr0" => 4 * pixels,
         _ => 3 * pixels,
     };
@@ -27,6 +27,9 @@ pub(crate) fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
             |first: usize, step: usize| samples.extend(frame[first..].iter().step_by(step));
         match kind {
             "gbrp" | "gbrap" => samples.extend(frame),
+            "yuyv422" => [(0, 2), (1, 4), (3, 4)]
+                .into_iter()
+                .for_each(|(first, step)| part(first, step)),
             "rgb24" => [1, 2, 0].into_iter().for_each(|first| part(first, 3)),
             "bgr24" => [1, 0, 2].into_iter().for_each(|first| part(first, 3)),
             "bgr0" => [1, 0, 2].into_iter().for_each(|first| part(first, 4)),

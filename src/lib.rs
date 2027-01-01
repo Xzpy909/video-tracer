@@ -50,6 +50,7 @@ mod indeo3;
 mod indeo5;
 mod inflate;
 mod lagarith;
+mod lossless;
 mod magicyuv;
 mod mjpeg;
 mod motion;
