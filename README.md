@@ -12,6 +12,7 @@ code for them. There are no encoders.
 | MPEG-4 Part 2 (DivX, Xvid) | Simple and Advanced Simple profile: B frames, quarter samples, global motion compensation, interlaced frames, data partitioning, packed frames in AVI | Other profiles: shapes, static sprites, scalable video, more than 8 bits |
 | Microsoft MPEG-4 (v1 to v3, DivX 3) | All three versions | |
 | WMV1 and WMV2 (Windows Media Video 7 and 8) | All that FFmpeg can decode, with both kinds of I pictures in WMV2 | |
+| H.261 | Everything but still images | Still images, which are sent as four small pictures |
 | H.263 | The first version, and most of what later ones added: vectors of any size, overlapped blocks, predicted intra blocks, deblocking, slices, other codes and quantisers, B pictures, any size | Arithmetic coding, other reference pictures, layers, resampling, slices in any order; the second picture of PB frames is left out |
 | Sorenson Spark (FLV1, old Flash videos) | Both versions, any size, pictures that no other one is predicted from | The deblocking that a player may do before it shows a picture |
 | VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform, both kinds of I pictures | Windows Media Image, pictures that change their size |
@@ -182,6 +183,12 @@ VP5 was compared with FFmpeg 8.0 on eight files, with up to 700 packets from eac
 same, and one of them is interlaced. The other one is damaged, and both report the same 31
 packets, but they fill the gaps in another way. About 4,000 random videos are the same too.
 
+H.261 was compared with FFmpeg 6.1 on six files with about 2,500 pictures. All are the same,
+except the last one of files that were cut off. In a seventh file, some pictures are spread over
+several packets. Neither decodes those, but FFmpeg then shows random samples for what is
+missing. About 8,000 random videos are the same too. They have no coefficients that are too
+large for 16 bits together.
+
 VP7 was compared with FFmpeg 6.1 on eight files, with up to 700 packets from each. All 5,325
 frames are the same, and so are those of 6,000 random videos. These leave out what depends on
 luck in FFmpeg: it fades a picture that it has already given away, so a program can see it
@@ -322,7 +329,8 @@ MagicYUV, Lagarith, CineForm HD, Cinepak, VP5, VP6, VP7, Sorenson Video 1 and 3,
 RealVideo 1 to 4 and the old formats of Microsoft and QuickTime. How they work was learned from
 FFmpeg's source code, and all of their own tables have its values. The same is true of version 2
 of FFV1, which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC
-9924, but it was written with FFmpeg's source code as the guide too.
+9924, but it was written with FFmpeg's source code as the guide too. The same goes for H.261 and
+ITU-T H.261.
 
 ## License
 

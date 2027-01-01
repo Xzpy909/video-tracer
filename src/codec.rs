@@ -1,7 +1,7 @@
 //! The formats, and what containers call them.
 
 use crate::{
-    apv, cineform, cinepak, dnxhd, dv, ffv1, h263, huffyuv, indeo2, indeo3, indeo5, lagarith,
+    apv, cineform, cinepak, dnxhd, dv, ffv1, h261, h263, huffyuv, indeo2, indeo3, indeo5, lagarith,
     magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3, theora, utvideo, vc1, vp6,
     vp7,
 };
@@ -26,6 +26,8 @@ pub enum Codec {
     Wmv1,
     /// WMV2 (Windows Media Video 8).
     Wmv2,
+    /// H.261 (ITU-T H.261), which was for video calls before H.263.
+    H261,
     /// H.263 (ITU-T H.263), as phones and video calls used it.
     H263,
     /// Sorenson Spark, also known as Sorenson H.263 or FLV1, which is a variant of H.263.
@@ -136,6 +138,7 @@ impl Codec {
             | b"COL0" | b"COL1" | b"3IVD" => Codec::MsMpeg4V3,
             b"WMV1" => Codec::Wmv1,
             b"WMV2" | b"GXVE" => Codec::Wmv2,
+            b"H261" => Codec::H261,
             b"H263" | b"X263" | b"T263" | b"L263" | b"VX1K" | b"ZYGO" | b"M263" | b"LSVM"
             | b"U263" | b"VSM4" => Codec::H263,
             // In capitals it is another format.
@@ -241,6 +244,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Dnxhd => dnxhd::packet_starts(stream),
         Codec::Dv => dv::packet_starts(stream),
         Codec::Ffv1 => ffv1::packet_starts(stream),
+        Codec::H261 => h261::packet_starts(stream),
         Codec::H263 => h263::packet_starts(stream),
         Codec::MsMpeg4V1 | Codec::MsMpeg4V2 | Codec::MsMpeg4V3 | Codec::Wmv1 | Codec::Wmv2 => {
             msmpeg4::packet_starts(stream)
