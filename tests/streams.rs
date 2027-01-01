@@ -627,6 +627,26 @@ fn facts_from_magicyuv_and_lagarith() {
 }
 
 #[test]
+fn facts_from_cineform() {
+    // Two frames share a packet, and the next one only says that it is time for the second.
+    let (frames, _) = decode_all("random-14.cineform.avi");
+    assert_eq!(frames.len(), 2);
+    assert_eq!((frames[0].is_key(), frames[1].is_key()), (true, false));
+    let times = [frames[0].timestamp(), frames[1].timestamp()];
+    assert_eq!(times, [Some(0), Some(1)]);
+    let stream = stream("random-14.cineform.avi");
+    let (frames, errors) = decode(stream, stream.packets()[1..].iter().copied(), 1);
+    assert!(frames.is_empty() && matches!(errors[..], [Error::Missing(_)]));
+
+    let (frames, _) = decode_all("random-7.cineform.avi");
+    assert!(frames[0].interlaced().is_some());
+    let (frames, _) = decode_all("random-1.cineform.avi");
+    let frame = &frames[0];
+    assert_eq!((frame.plane_count(), frame.color().matrix), (4, 0));
+    assert_eq!((frame.bit_depth(0), frame.bit_depth(3)), (12, 12));
+}
+
+#[test]
 fn vp3_needs_the_size() {
     let stream = stream("random-154.vp3.avi");
     let packets = stream.packets();

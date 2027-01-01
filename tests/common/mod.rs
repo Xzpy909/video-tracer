@@ -206,6 +206,15 @@ pub const STREAMS: &[Stream] = streams! {
     Lagarith "random-27.lagarith.avi"
     Lagarith "random-39.lagarith.avi"
     Lagarith "random-51.lagarith.avi"
+    CineForm "frames.cineform.avi"
+    CineForm "random-1.cineform.avi"
+    CineForm "random-5.cineform.avi"
+    CineForm "random-7.cineform.avi"
+    CineForm "random-14.cineform.avi"
+    CineForm "random-21.cineform.avi"
+    CineForm "random-31.cineform.avi"
+    CineForm "random-42.cineform.avi"
+    CineForm "random-38.encoded.cineform.avi"
     Cinepak "frames.cinepak.avi"
     Cinepak "random-11.cinepak.avi"
     Cinepak "random-35.cinepak.avi"
@@ -277,7 +286,7 @@ impl Stream {
     }
 
     /// FFV1, HuffYUV, Ut Video, MagicYUV, Lagarith, Cinepak, Theora, VP3, VP6, WMV1, WMV2,
-    /// Microsoft MPEG-4 and Sorenson Spark have no raw streams either, and Motion JPEG needs
+    /// Microsoft MPEG-4, CineForm and Sorenson Spark have no raw streams either, and Motion JPEG needs
     /// the size of the frame if there are fields.
     fn is_avi(&self) -> bool {
         self.name.ends_with(".avi")
