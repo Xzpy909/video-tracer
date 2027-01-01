@@ -37,8 +37,16 @@ use crate::mpeg2;
 use crate::mpeg4;
 use crate::msmpeg4::{self, Version};
 use crate::old::{
-    self, animation::Animation, apple_video::AppleVideo, flash_screen, graphics::Graphics,
-    microsoft_rle::MicrosoftRle, microsoft_video::MicrosoftVideo, planar::Planar, tscc::Tscc,
+    self,
+    animation::Animation,
+    apple_video::AppleVideo,
+    flash_screen,
+    graphics::Graphics,
+    microsoft_rle::MicrosoftRle,
+    microsoft_video::MicrosoftVideo,
+    planar::Planar,
+    titles::{self, Player},
+    tscc::Tscc,
 };
 use crate::output::Output;
 use crate::prores;
@@ -189,6 +197,23 @@ impl Decoder {
             Codec::Ipu => Box::new(console::Ipu::default()),
             Codec::MobiClip => Box::new(console::MobiClip::default()),
             Codec::Sga => Box::new(old::sga::Sga::new()),
+            Codec::AlgMm => Box::new(Player::<titles::mm::Mm>::new()),
+            Codec::ArgonautVideo => Box::new(Player::<titles::argonaut::Argonaut>::new()),
+            Codec::GameAvs => Box::new(Player::<titles::avs::Avs>::new()),
+            Codec::BeamVb => Box::new(Player::<titles::beam::Vb>::new()),
+            Codec::BethesdaVid => Box::new(Player::<titles::bethesda::Vid>::new()),
+            Codec::Bfi => Box::new(Player::<titles::bfi::Bfi>::new()),
+            Codec::Jv => Box::new(Player::<titles::jv::Jv>::new()),
+            Codec::Dfa => Box::new(Player::<titles::dfa::Dfa>::new()),
+            Codec::DelphineCin => Box::new(Player::<titles::delphine::Cin>::new()),
+            Codec::Bmv => Box::new(Player::<titles::bmv::Bmv>::new()),
+            Codec::Dxa => Box::new(Player::<titles::dxa::Dxa>::new()),
+            Codec::GremlinGdv => Box::new(Player::<titles::gdv::Gdv>::new()),
+            Codec::AmazingStudioPaf => Box::new(Player::<titles::paf::Paf>::new()),
+            Codec::PsygnosisYop => Box::new(Player::<titles::yop::Yop>::new()),
+            Codec::Rl2 => Box::new(Player::<titles::rl2::Rl2>::new()),
+            Codec::SimbiosisImx => Box::new(Player::<titles::imx::Imx>::new()),
+            Codec::TiertexSeq => Box::new(Player::<titles::tiertex::Seq>::new()),
             Codec::AsusV1 => Box::new(capture::Asus::v1()),
             Codec::AsusV2 => Box::new(capture::Asus::v2()),
             Codec::AtiVcr1 => Box::new(capture::Decoder::vcr1()),
