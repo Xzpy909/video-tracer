@@ -48,7 +48,7 @@ fn repeat(data: &mut Vec<u8>, distance: usize, count: usize) -> Result<()> {
 }
 
 /// Gives out a picture, damaged or not. `result` says whether all of it is new.
-fn show(
+pub(super) fn show(
     canvas: &Canvas,
     (kind, palette): (Pixels, &Palette),
     result: Result<bool>,

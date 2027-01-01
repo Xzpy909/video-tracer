@@ -11,7 +11,7 @@ mod random;
 mod random_blocks;
 pub(crate) mod speedhq;
 mod speedhq_tables;
-mod texture;
+pub(crate) mod texture;
 mod unpack;
 pub(crate) mod vmix;
 

@@ -25,6 +25,7 @@ mod random;
 mod random_games;
 #[cfg(test)]
 mod random_screen;
+pub(crate) mod rare;
 pub(crate) mod roq;
 pub(crate) mod smacker;
 pub(crate) mod tscc;

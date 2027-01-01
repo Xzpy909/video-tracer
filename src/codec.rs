@@ -137,6 +137,41 @@ pub enum Codec {
     NuppelVideo,
     /// Winnov WNV1.
     Winnov,
+    /// Autodesk RLE. It needs [`set_fourcc`](crate::Decoder::set_fourcc) and
+    /// [`set_bits_per_pixel`](crate::Decoder::set_bits_per_pixel).
+    AutodeskRle,
+    /// Gryphon's Anim Compressor.
+    Arbc,
+    /// Deluxe Paint Animation (ANM). The 1,152 bytes of the file from the ranges of colors to the
+    /// palette go to [`configure`](crate::Decoder::configure).
+    DeluxePaint,
+    /// Escape 124, from games.
+    Escape124,
+    /// Escape 130, from games.
+    Escape130,
+    /// IBM UltiMotion.
+    UltiMotion,
+    /// Karl Morton's video codec.
+    Kmvc,
+    /// LEAD MCMP.
+    Lead,
+    /// MidiVid with vectors (MVDV).
+    MidiVid,
+    /// Q-team QPEG.
+    Qpeg,
+    /// The videos of RivaTuner (RTV1).
+    RivaTuner,
+    /// ClearVideo by Iterated Systems. It needs [`set_fourcc`](crate::Decoder::set_fourcc).
+    ClearVideo,
+    /// MidiVid 3.0 (MV30).
+    MidiVid3,
+    /// MidiVid Archive (MVHA), which keeps every sample as it was.
+    MidiVidArchive,
+    /// Motion Pixels, from games. The two bytes after the version in the header of an MVI file go
+    /// to [`configure`](crate::Decoder::configure).
+    MotionPixels,
+    /// ViewQuest VQC.
+    Vqc,
     /// VC-3 (SMPTE ST 2019-1), known as Avid DNxHD and DNxHR.
     Dnxhd,
     /// DV with 25, 50 or 100 Mbit/s: DV and DVCAM (IEC 61834), DVCPRO, DVCPRO50 (ITU-R
@@ -382,6 +417,20 @@ impl Codec {
             b"VIXL" => Codec::VideoXl,
             b"RJPG" => Codec::NuppelVideo,
             b"WNV1" | b"YUV8" => Codec::Winnov,
+            b"AASC" | b"AAS4" => Codec::AutodeskRle,
+            b"ARBC" => Codec::Arbc,
+            b"E124" => Codec::Escape124,
+            b"E130" => Codec::Escape130,
+            b"ULTI" => Codec::UltiMotion,
+            b"KMVC" => Codec::Kmvc,
+            b"LEAD" => Codec::Lead,
+            b"MVDV" => Codec::MidiVid,
+            b"QPEG" | b"Q1.0" | b"Q1.1" => Codec::Qpeg,
+            b"RTV1" => Codec::RivaTuner,
+            b"UCOD" | b"CLV1" => Codec::ClearVideo,
+            b"MV30" => Codec::MidiVid3,
+            b"MVHA" => Codec::MidiVidArchive,
+            b"VQC1" | b"VQC2" => Codec::Vqc,
             b"MJPB" => Codec::MotionJpegB,
             b"SP53" | b"SP54" | b"SP55" | b"SP56" | b"SP57" | b"SP58" => Codec::Sp5x,
             b"AMVF" => Codec::Amv,
@@ -533,6 +582,22 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::VideoXl
         | Codec::NuppelVideo
         | Codec::Winnov
+        | Codec::AutodeskRle
+        | Codec::Arbc
+        | Codec::DeluxePaint
+        | Codec::Escape124
+        | Codec::Escape130
+        | Codec::UltiMotion
+        | Codec::Kmvc
+        | Codec::Lead
+        | Codec::MidiVid
+        | Codec::Qpeg
+        | Codec::RivaTuner
+        | Codec::ClearVideo
+        | Codec::MidiVid3
+        | Codec::MidiVidArchive
+        | Codec::MotionPixels
+        | Codec::Vqc
         | Codec::CanopusLossless
         | Codec::LclMszh
         | Codec::LclZlib
