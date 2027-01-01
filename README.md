@@ -17,7 +17,9 @@ code for them. There are no encoders.
 | Sorenson Spark (FLV1, old Flash videos) | Both versions, any size, pictures that no other one is predicted from | The deblocking that a player may do before it shows a picture |
 | VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform, both kinds of I pictures | Windows Media Image, pictures that change their size |
 | ProRes | From Proxy to 4444 XQ, 10 and 12 bits, transparency, interlaced video | ProRes RAW, which is another format |
-| Motion JPEG | Baseline and progressive JPEG with 8 bits, every common arrangement of colors, two fields in a packet | Lossless and hierarchical JPEG, arithmetic coding, 12 bits, JPEG-LS |
+| Motion JPEG | Baseline and progressive JPEG with 8 bits, every common arrangement of colors, two fields in a packet | Lossless and hierarchical JPEG, arithmetic coding, 12 bits |
+| Motion JPEG B, SP5X, AMV, Sigmatel Motion Video, MxPEG | Everything that FFmpeg knows of them | The sound in MxPEG |
+| JPEG-LS | 2 to 16 bits, gray, RGB and palettes, lossless and nearly lossless, every order of the colors | Two or four components, color planes with less samples |
 | DNxHD and DNxHR (VC-3) | All kinds from the 2016 edition of the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:2:0; kinds 1300 and 1301, and version 4 of the header, for transparency in the older kinds, which came later; 4:4:4 that switches between RGB and YCbCr within a frame, as both real files with 4:4:4 that were found do; 4:4:4 with 8 bits; transparency is ignored |
 | DV | DV, DVCAM, DVCPRO, DVCPRO50 and DVCPRO HD | Sound, which is ignored |
 | FFV1 | Versions 0 to 3, both ways to store numbers, 8 to 16 bits, gray, YCbCr and RGB, transparency | Version 4, which is still new, less than 8 bits |
@@ -349,6 +351,14 @@ with vMix Video was at hand. About 2,500 random videos are the same as with FFmp
 x86 processor. Without the special instructions of these processors, FFmpeg swaps the rows and
 columns of a table and gives other pictures.
 
+The variants of Motion JPEG were compared with FFmpeg on real files: format B of QuickTime on
+three, SP5X on three, AMV on 29, Sigmatel Motion Video on nine and MxPEG on one, with up to
+3,000 frames of each. They are the same, and so are 3,000 random videos with each, except for
+Sigmatel's, which only puts several pictures into a usual image. JPEG-LS is the same as in
+FFmpeg on four real images and 3,000 random ones, and the same as in CharLS on 5,500 random
+images. FFmpeg loses images with restart intervals after their first row, and does not know
+images where the colors take turns after each sample. Here both give the same as CharLS.
+
 Apple Intermediate Codec was compared with FFmpeg 6.1 on two files with 72 frames, and Pixlet on
 three files with 60 packets from each. All are the same. About 2,500 random videos for each of
 the two formats are also the same, but these leave out very narrow pictures, where FFmpeg uses
@@ -477,16 +487,17 @@ the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
 MagicYUV, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Canopus HQ, HQA and
-HQX, DXV, NotchLC, SpeedHQ, vMix Video, Media 100, Apple Intermediate Codec, Pixlet, Cinepak,
-VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ,
-id CIN, CMV, TGV, TGQ, TQI and MAD of Electronic Arts, Interplay MVE and C93, LucasArts SMUSH,
-4X Movie, Westwood VQA, Xan, Sierra VMD, HNM 4, Smacker, Bink, TrueMotion, CamStudio, TSCC,
-TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and
-QuickTime. How they work was learned from FFmpeg's source code, and all of their own tables have
-its values. The same is true of version 2 of FFV1, which was an experiment that RFC 9043 does
-not describe. APV has a public standard, RFC 9924, but it was written with FFmpeg's source code
-as the guide too. The same goes for H.261 and ITU-T H.261, and for Flash Screen Video, which
-Adobe's specification of SWF files describes.
+HQX, DXV, NotchLC, SpeedHQ, vMix Video, Media 100, Motion JPEG B, SP5X, AMV, Sigmatel Motion
+Video, MxPEG, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video 1
+and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, CMV, TGV, TGQ, TQI and MAD
+of Electronic Arts, Interplay MVE and C93, LucasArts SMUSH, 4X Movie, Westwood VQA, Xan, Sierra
+VMD, HNM 4, Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV,
+Fraps, Dxtory and the old formats of Microsoft and QuickTime. How they work was learned from
+FFmpeg's source code, and all of their own tables have its values. The same is true of version
+2 of FFV1, which was an experiment that RFC 9043 does not describe. APV has a public standard,
+RFC 9924, but it was written with FFmpeg's source code as the guide too. The same goes for
+H.261 and ITU-T H.261, for JPEG-LS and ITU-T T.87, and for Flash Screen Video, which Adobe's
+specification of SWF files describes.
 
 ## License
 

@@ -88,6 +88,23 @@ pub enum Codec {
     /// Motion JPEG (ITU-T T.81), where every frame is a JPEG image, or two of them for
     /// the fields.
     MotionJpeg,
+    /// JPEG-LS (ITU-T T.87), which keeps every sample as it was, or nearly so.
+    JpegLs,
+    /// Motion JPEG format B of QuickTime, which has no markers.
+    MotionJpegB,
+    /// Motion JPEG of small media players, with several pictures in an image. Files `.smv` say how
+    /// many, and [`configure`](crate::Decoder::configure) takes this number (4 bytes, the least
+    /// significant first). Only the first picture of a packet has its timestamp.
+    SigmatelJpeg,
+    /// JPEG images without headers, from cameras with chips by Sunplus (`SP54` and others). The
+    /// size goes to [`set_size`](crate::Decoder::set_size).
+    Sp5x,
+    /// JPEG images without headers, in the AMV files of small media players. The size goes to
+    /// [`set_size`](crate::Decoder::set_size).
+    Amv,
+    /// MxPEG of cameras by Mobotix, JPEG images where only a part is new. A packet can have sound
+    /// too, and nothing is shown until all parts of the picture were there.
+    MxPeg,
     /// VC-3 (SMPTE ST 2019-1), known as Avid DNxHD and DNxHR.
     Dnxhd,
     /// DV with 25, 50 or 100 Mbit/s: DV and DVCAM (IEC 61834), DVCPRO, DVCPRO50 (ITU-R
@@ -317,8 +334,13 @@ impl Codec {
             b"APCO" | b"APCS" | b"APCN" | b"APCH" | b"AP4H" | b"AP4X" => Codec::ProRes,
             b"WMV3" | b"WVC1" | b"VC-1" | b"WMVA" | b"WMVP" | b"WVP2" => Codec::Vc1,
             b"MJPG" | b"JPEG" | b"AVRN" | b"AVDJ" | b"MJPA" | b"DMB1" | b"MJPX" | b"JPGL"
-            | b"MJLS" | b"LJPG" | b"SMJG" | b"JFIF" | b"CJPG" | b"ACDV" | b"QIVG"
-            | b"\x6c\0\0\0" => Codec::MotionJpeg,
+            | b"LJPG" | b"SMJG" | b"JFIF" | b"CJPG" | b"ACDV" | b"QIVG" | b"\x6c\0\0\0" => {
+                Codec::MotionJpeg
+            }
+            b"MJLS" => Codec::JpegLs,
+            b"MJPB" => Codec::MotionJpegB,
+            b"SP53" | b"SP54" | b"SP55" | b"SP56" | b"SP57" | b"SP58" => Codec::Sp5x,
+            b"AMVF" => Codec::Amv,
             b"AVDN" | b"AVDH" => Codec::Dnxhd,
             b"DVSD" | b"DVHD" | b"DVH1" | b"DVSL" | b"DV25" | b"DV50" | b"CDVC" | b"CDV5"
             | b"DVC " | b"DVCS" | b"DVIS" | b"PDVC" | b"SL25" | b"SLDV" | b"IPMA" => Codec::Dv,
@@ -448,6 +470,12 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::SpeedHq
         | Codec::Vmix
         | Codec::Media100
+        | Codec::MotionJpegB
+        | Codec::JpegLs
+        | Codec::SigmatelJpeg
+        | Codec::Sp5x
+        | Codec::Amv
+        | Codec::MxPeg
         | Codec::CanopusLossless
         | Codec::LclMszh
         | Codec::LclZlib

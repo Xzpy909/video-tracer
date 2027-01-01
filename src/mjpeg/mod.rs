@@ -3,11 +3,15 @@
 //!
 //! Interlaced video has two images in each packet, one for each field.
 
+pub(crate) mod bare;
+pub(crate) mod format_b;
 mod huffman;
 pub(crate) mod media100;
+pub(crate) mod mxpeg;
 #[cfg(test)]
 mod random;
 mod scan;
+pub(crate) mod stacked;
 mod tables;
 
 use std::sync::Arc;
@@ -16,6 +20,7 @@ use crate::decoder::Format;
 use crate::error::{Error, Result};
 use crate::frame::{Color, FieldOrder, Frame, FrameInfo, Samples, reduce};
 use crate::idct;
+use crate::jpegls;
 use crate::output::Output;
 use crate::picture::{ChromaFormat, Picture, check_size};
 use crate::scan::ZIGZAG;
@@ -112,6 +117,37 @@ struct Facts {
     is_upside_down: bool,
 }
 
+impl Facts {
+    fn new() -> Facts {
+        Facts {
+            color: Color {
+                // JFIF says that JPEG is like this.
+                matrix: 5,
+                full_range: Some(true),
+                ..Color::default()
+            },
+            ..Facts::default()
+        }
+    }
+
+    /// Describes a frame. `missing` is how many macroblocks were not decoded.
+    fn info(
+        &self,
+        (width, height): (usize, usize),
+        missing: usize,
+        is_damaged: bool,
+        timestamp: Option<i64>,
+    ) -> FrameInfo {
+        let mut info = FrameInfo::new(width, height, timestamp);
+        info.pixel_aspect = self.pixel_aspect;
+        info.color = self.color;
+        info.is_key = true;
+        info.missing_macroblocks = missing;
+        info.is_damaged = is_damaged;
+        info
+    }
+}
+
 /// Where an image goes.
 enum Target {
     /// It is the whole frame. It gets the picture of the last one if there is one.
@@ -153,6 +189,11 @@ impl Decoder {
             },
             last: None,
         }
+    }
+
+    /// Nobody else may have the last frame any more, and then it need not be copied.
+    fn take_last(&mut self) -> Option<Picture<u8>> {
+        self.last.take().map(Arc::unwrap_or_clone)
     }
 
     /// Reads the segments of an image up to its end, and takes them from the data. The
@@ -424,15 +465,7 @@ impl Decoder {
     }
 
     fn decode_frame(&mut self, data: &[u8], timestamp: Option<i64>) -> Result<(Frame, Result<()>)> {
-        let mut facts = Facts {
-            color: Color {
-                // JFIF says that JPEG is like this.
-                matrix: 5,
-                full_range: Some(true),
-                ..Color::default()
-            },
-            ..Facts::default()
-        };
+        let mut facts = Facts::new();
         let is_interlaced = match image_sizes(data) {
             [Some(first), Some(second)] => {
                 // With an odd number of rows, the second field has one row less.
@@ -442,8 +475,7 @@ impl Decoder {
             }
             _ => false,
         };
-        // Nobody else may have this frame any more, and then it need not be copied.
-        let last = self.last.take().map(Arc::unwrap_or_clone);
+        let last = self.take_last();
         let mut data = data;
         let target = match is_interlaced {
             true => Target::First(last),
@@ -471,19 +503,14 @@ impl Decoder {
         }
         let picture = Arc::new(image.picture);
         self.last = Some(picture.clone());
-        let mut info = FrameInfo::new(width, height, timestamp);
-        info.pixel_aspect = facts.pixel_aspect;
-        info.color = facts.color;
+        let mut info = facts.info((width, height), missing, result.is_err(), timestamp);
         info.interlaced = interlaced;
-        info.is_key = true;
-        info.missing_macroblocks = missing;
-        info.is_damaged = result.is_err();
         let shown = self.height.filter(|_| self.has_hidden_rows);
         if let Some(hidden) = shown.and_then(|shown| height.checked_sub(shown))
             && (1..=MOST_HIDDEN_ROWS).contains(&hidden)
         {
             info.height -= hidden;
-            let samples = Samples::Bytes(Arc::new(without_first(&picture, hidden)));
+            let samples = Samples::Bytes(Arc::new(part(&picture, hidden, info.height)));
             return Ok((Frame { samples, info }, result));
         }
         let samples = Samples::Bytes(match facts.is_upside_down {
@@ -494,13 +521,16 @@ impl Decoder {
     }
 }
 
-/// Leaves out some rows at the top.
-fn without_first(picture: &Picture<u8>, rows: usize) -> Picture<u8> {
+/// Takes some of the rows, and leaves out those before `first`.
+fn part(picture: &Picture<u8>, first: usize, rows: usize) -> Picture<u8> {
     let mut picture = picture.clone();
     for (index, plane) in picture.planes.iter_mut().enumerate() {
-        let rows = rows >> picture.chroma.shifts(index).1;
-        plane.samples.drain(..rows * plane.width);
-        plane.height -= rows;
+        let shift = picture.chroma.shifts(index).1;
+        let first = first >> shift;
+        let rows = rows.div_ceil(1 << shift).min(plane.height - first);
+        plane.samples.truncate((first + rows) * plane.width);
+        plane.samples.drain(..first * plane.width);
+        plane.height = rows;
     }
     picture
 }
@@ -584,6 +614,7 @@ impl Image {
             last: last.into(),
             shift: shift.into(),
             is_refinement: before > 0,
+            changed: Vec::new(),
         })
     }
 
@@ -654,6 +685,9 @@ impl Format for Decoder {
     }
 
     fn decode(&mut self, data: &[u8], timestamp: Option<i64>, output: &mut Output) -> Result<()> {
+        if jpegls::is_image(data) {
+            return jpegls::decode(data, timestamp, output);
+        }
         let (frame, result) = self.decode_frame(data, timestamp)?;
         output.show(frame);
         result

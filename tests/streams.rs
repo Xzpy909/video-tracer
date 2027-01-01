@@ -215,6 +215,26 @@ fn motion_jpeg_with_hidden_rows() {
     assert_eq!(decode(b"AVRN", 40).height(), 72);
 }
 
+/// An image with two pictures, one below the other.
+#[test]
+fn sigmatel_has_several_pictures_in_an_image() {
+    let (images, _) = decode_all("frames.mjpeg");
+    let mut decoder = Decoder::new(Codec::SigmatelJpeg);
+    let packet = stream("frames.mjpeg").packets()[0];
+    assert!(decoder.decode(packet, None).is_err());
+    decoder.configure(&2u32.to_le_bytes()).unwrap();
+    decoder.decode(packet, Some(7)).unwrap();
+    let (first, second) = (decoder.next_frame().unwrap(), decoder.next_frame().unwrap());
+    assert!(decoder.next_frame().is_none());
+    assert_eq!((first.timestamp(), second.timestamp()), (Some(7), None));
+    assert_eq!(first.height(), images[0].height() / 2);
+    for plane in 0..3 {
+        let rows =
+            |frame: &Frame| -> Vec<_> { frame.rows(plane).unwrap().map(<[u8]>::to_vec).collect() };
+        assert_eq!([rows(&first), rows(&second)].concat(), rows(&images[0]));
+    }
+}
+
 #[test]
 fn threads_change_nothing() {
     for stream in STREAMS {

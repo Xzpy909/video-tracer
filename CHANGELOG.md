@@ -8,7 +8,9 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::CineForm`), Canopus HQ and HQA (`Codec::CanopusHq`), Canopus HQX
   (`Codec::CanopusHqx`), Hap (`Codec::Hap`), DXV (`Codec::Dxv`), NotchLC (`Codec::NotchLc`),
   NewTek SpeedHQ (`Codec::SpeedHq`), vMix Video (`Codec::Vmix`), Media 100 (`Codec::Media100`),
-  Apple Intermediate Codec (`Codec::AppleIntermediate`), Apple Pixlet (`Codec::Pixlet`), APV
+  JPEG-LS (`Codec::JpegLs`), Motion JPEG B (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV
+  (`Codec::Amv`), Sigmatel Motion Video (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), Apple
+  Intermediate Codec (`Codec::AppleIntermediate`), Apple Pixlet (`Codec::Pixlet`), APV
   (`Codec::Apv`), Microsoft Video 1 (`Codec::MicrosoftVideo1`), Microsoft RLE
   (`Codec::MicrosoftRle`), and from QuickTime Animation (`Codec::QuickTimeAnimation`), Graphics
   (`Codec::QuickTimeGraphics`), Apple Video (`Codec::AppleVideo`), Planar RGB

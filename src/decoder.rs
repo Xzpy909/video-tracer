@@ -18,6 +18,7 @@ use crate::huffyuv;
 use crate::indeo2;
 use crate::indeo3;
 use crate::indeo5;
+use crate::jpegls;
 use crate::lagarith;
 use crate::live;
 use crate::lossless;
@@ -179,6 +180,12 @@ impl Decoder {
             Codec::Lagarith => Box::new(lagarith::Decoder::new(threads)),
             Codec::MagicYuv => Box::new(magicyuv::Decoder::new(threads)),
             Codec::MotionJpeg => Box::new(mjpeg::Decoder::new()),
+            Codec::JpegLs => Box::new(jpegls::Decoder),
+            Codec::MotionJpegB => Box::new(mjpeg::format_b::Decoder::new()),
+            Codec::SigmatelJpeg => Box::new(mjpeg::stacked::Decoder::new()),
+            Codec::Sp5x => Box::new(mjpeg::bare::Decoder::new(false)),
+            Codec::Amv => Box::new(mjpeg::bare::Decoder::new(true)),
+            Codec::MxPeg => Box::new(mjpeg::mxpeg::Decoder::new()),
             Codec::Mpeg2 => Box::new(mpeg2::Decoder::new(threads)),
             Codec::Mpeg4 => Box::new(mpeg4::Decoder::new(threads)),
             Codec::MsMpeg4V1 => Box::new(msmpeg4::Decoder::new(Version::V1)),
