@@ -31,6 +31,7 @@
 
 mod apple;
 mod apv;
+mod avs;
 mod bink;
 mod bits;
 mod canopus;
