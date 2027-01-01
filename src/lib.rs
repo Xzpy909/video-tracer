@@ -39,6 +39,7 @@ mod cineform;
 mod cinepak;
 mod codec;
 mod decoder;
+mod dirac;
 mod dnxhd;
 mod dv;
 mod error;

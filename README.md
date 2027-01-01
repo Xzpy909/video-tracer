@@ -27,6 +27,7 @@ code for them. There are no encoders.
 | FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport Screen Capture, Go2Meeting, Mirillis FIC, Screen Recorder Gold, ScreenPressor, Screenpresso, TDSC, VMware, WinCAM | Everything that is known of them | |
 | JPEG-LS | 2 to 16 bits, gray, RGB and palettes, lossless and nearly lossless, every order of the colors | Two or four components, color planes with less samples |
 | JPEG 2000 and HTJ2K | 1 to 16 bits, gray, RGB, YCbCr, XYZ and palettes, transparency, tiles, lossless and lossy, every order of the packets, files `.jp2` too | More than four components, and four of which only the last two are smaller |
+| Dirac and VC-2 | Both ways to store the coefficients, slices of both kinds, all seven filters, prediction from other pictures with overlapping blocks, weights and movement of the whole picture, 8, 10 and 12 bits, 4:2:0, 4:2:2 and 4:4:4, fields | Different filters or depths for rows and columns (version 3 of VC-2), prediction with more than 8 bits, blocks of more than 32 samples |
 | DNxHD and DNxHR (VC-3) | All kinds from the 2016 edition of the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:2:0; kinds 1300 and 1301, and version 4 of the header, for transparency in the older kinds, which came later; 4:4:4 that switches between RGB and YCbCr within a frame, as both real files with 4:4:4 that were found do; 4:4:4 with 8 bits; transparency is ignored |
 | DV | DV, DVCAM, DVCPRO, DVCPRO50 and DVCPRO HD | Sound, which is ignored |
 | FFV1 | Versions 0 to 3, both ways to store numbers, 8 to 16 bits, gray, YCbCr and RGB, transparency | Version 4, which is still new, less than 8 bits |
@@ -375,6 +376,18 @@ says: the order that goes by component first with small components or several ti
 that goes by level first when a level is empty, and important parts that are different in each
 component.
 
+Dirac was compared with FFmpeg 8.0.1 on four real files, with 260 frames, and VC-2 on twelve
+videos from FFmpeg's encoder, with 10 frames each and up to 12 bits. They are the same. FFmpeg
+cannot read videos with fields. One from its own encoder was compared with the pictures that
+went in. 36,000 random videos are the same too, but only after these mistakes in FFmpeg were
+corrected for the test: the Daubechies filter rounds down in the end, and its last column is
+wrong; vectors with eighths of a sample are wrong if the other direction is exactly in the
+middle between two samples; in small pictures, blocks at the edge overwrite each other; the
+third filter reads too far when a plane gets very small; weights are applied twice to most
+samples; and a picture without coefficients gets old ones. The random test of this library
+leaves these cases out. FFmpeg also makes up a coefficient when a slice of VC-2 ends early,
+where the standard has zeros.
+
 The formats of old television cards and webcams were compared with FFmpeg on all frames of one
 to three real files each: ASUS V1 and V2, ATI VCR1, Aura 1 and 2, ProSumer, AccuPak, Creative
 YUV, VideoXL, WNV1, Mimic and NuppelVideo, about 3,500 frames in all. They are the same. No real
@@ -542,8 +555,8 @@ and the old formats of Microsoft and QuickTime. How they work was learned from F
 code, and all of their own tables have its values. The same is true of version 2 of FFV1, which
 was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924, but it
 was written with FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T
-H.261, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T T.800 and T.814, and for Flash
-Screen Video, which Adobe's specification of SWF files describes.
+H.261, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T T.800 and T.814, for Dirac and its
+specification, and for Flash Screen Video, which Adobe's specification of SWF files describes.
 
 ## License
 
