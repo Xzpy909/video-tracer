@@ -1,6 +1,7 @@
 //! The decoder that programs use, which is the same for all formats.
 
 use crate::apv;
+use crate::bink;
 use crate::cineform;
 use crate::cinepak;
 use crate::codec::Codec;
@@ -143,6 +144,7 @@ impl Decoder {
             Codec::Theora => Box::new(theora::Decoder::new(threads)),
             Codec::UtVideo => Box::new(utvideo::Decoder::new(threads)),
             Codec::Vc1 => Box::new(vc1::Decoder::new(threads)),
+            Codec::Bink => Box::<bink::Decoder>::default(),
             Codec::TrueMotion1 => Box::<truemotion::one::Decoder>::default(),
             Codec::TrueMotion2 => Box::<truemotion::two::Decoder>::default(),
             Codec::TrueMotion2RealTime => Box::<truemotion::real_time::Decoder>::default(),
@@ -168,9 +170,9 @@ impl Decoder {
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4, FFV1,
     /// HuffYUV, Ut Video, Lagarith, VP3, VP4, Indeo 2, RealVideo 1 to 3, CamStudio, ZMBV, Fraps,
-    /// Dxtory, Smacker, TrueMotion 2 and the old formats of Microsoft and QuickTime need it. So do
-    /// a few MPEG-4 files that lack headers or have a wrong size in them, and Sorenson Video 3
-    /// without its own header. Motion JPEG uses it to tell fields from frames, and to leave out
+    /// Dxtory, Smacker, Bink, TrueMotion 2 and the old formats of Microsoft and QuickTime need it.
+    /// So do a few MPEG-4 files that lack headers or have a wrong size in them, and Sorenson Video
+    /// 3 without its own header. Motion JPEG uses it to tell fields from frames, and to leave out
     /// rows that are not part of the picture. Cinepak takes this one rather than its own. VP6 in
     /// Flash videos uses it to leave out hidden columns and rows, unless
     /// [`configure`](Self::configure) tells how many there are. The other formats have it in their
@@ -181,9 +183,10 @@ impl Decoder {
 
     /// Tells the four characters that the container has for the format. This is
     /// optional. For ProRes they tell whether samples have 10 or 12 bits. Some old
-    /// MPEG-4 encoders do things in their own way, and at times this is the only
-    /// sign of them. The same is true of Avid's Motion JPEG. Ut Video needs them, because
-    /// nothing else tells which variant it is, and so does version 4 of Smacker.
+    /// MPEG-4 encoders do things in their own way, and at times this is the only sign
+    /// of them. The same is true of Avid's Motion JPEG. Ut Video needs them, because
+    /// nothing else tells which variant it is, and so does version 4 of Smacker. Bink
+    /// needs them to know its version.
     pub fn set_fourcc(&mut self, fourcc: [u8; 4]) {
         self.format.set_fourcc(fourcc);
     }
@@ -210,17 +213,18 @@ impl Decoder {
     /// `CodecPrivate` in MKV, `DecoderSpecificInfo` in MP4, or what comes after
     /// the `BITMAPINFOHEADER` in AVI.
     ///
-    /// For Cinepak and older formats with a palette this is the palette, as AVI has it: four
-    /// bytes for each color, which are blue, green, red and one that is not used. If it
-    /// changes later, give the new one before the next packet. A MOV file can have none, and
-    /// then the formats of QuickTime use those of a Macintosh. For Theora these are the three
-    /// headers, either as in MKV or each one after its size in two bytes. They can also go to
-    /// [`decode`](Self::decode) one by one, as Ogg has them. For VP6 in Flash videos this is
-    /// the first byte after the `CodecID` in an FLV file, which tells how many columns and
-    /// rows are hidden. Every packet there starts with this byte, and [`decode`](Self::decode)
-    /// wants only what comes after it. RealVideo needs what RealMedia files have about the
-    /// video, either all of it from the size before `VIDO` on, as in MKV, or only the part
-    /// after the frame rate.
+    /// For Cinepak and older formats with a palette this is the palette, as AVI has it:
+    /// four bytes for each color, which are blue, green, red and one that is not used. If
+    /// it changes later, give the new one before the next packet. A MOV file can have
+    /// none, and then the formats of QuickTime use those of a Macintosh. For Theora these
+    /// are the three headers, either as in MKV or each one after its size in two bytes.
+    /// They can also go to [`decode`](Self::decode) one by one, as Ogg has them. For VP6
+    /// in Flash videos this is the first byte after the `CodecID` in an FLV file, which
+    /// tells how many columns and rows are hidden. Every packet there starts with this
+    /// byte, and [`decode`](Self::decode) wants only what comes after it. RealVideo needs
+    /// what RealMedia files have about the video, either all of it from the size before
+    /// `VIDO` on, as in MKV, or only the part after the frame rate. Bink needs the four
+    /// bytes with flags from the header of the file to know whether there is transparency.
     pub fn configure(&mut self, config: &[u8]) -> Result<()> {
         self.format.configure(config)
     }
