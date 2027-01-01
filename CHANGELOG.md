@@ -16,8 +16,10 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::H261`), FLIC (`Codec::Flic`), id RoQ (`Codec::Roq`), id CIN (`Codec::IdCin`), Flash
   Screen Video 1 and 2 (`Codec::FlashScreen1`, `Codec::FlashScreen2`), CamStudio
   (`Codec::CamStudio`), ZMBV (`Codec::Zmbv`), Smacker (`Codec::Smacker`), Bink 1
-  (`Codec::Bink`), Fraps (`Codec::Fraps`), Dxtory (`Codec::Dxtory`), and TrueMotion 1, 2 and 2
-  Real Time (`Codec::TrueMotion1`, `Codec::TrueMotion2`, `Codec::TrueMotion2RealTime`).
+  (`Codec::Bink`), Fraps (`Codec::Fraps`), Dxtory (`Codec::Dxtory`), Canopus Lossless
+  (`Codec::CanopusLossless`), LCL (`Codec::LclMszh`, `Codec::LclZlib`), LOCO (`Codec::Loco`),
+  VBLE (`Codec::Vble`), YLC (`Codec::Ylc`), and TrueMotion 1, 2 and 2 Real Time
+  (`Codec::TrueMotion1`, `Codec::TrueMotion2`, `Codec::TrueMotion2RealTime`).
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 

@@ -9,7 +9,7 @@ use crate::Codec;
 use crate::random::{Random, avi_with_depth, decode_avi, ffmpeg, for_each_seed};
 
 /// Bytes that can be packed well in some places.
-fn contents(random: &mut Random, count: usize) -> Vec<u8> {
+pub(crate) fn contents(random: &mut Random, count: usize) -> Vec<u8> {
     let mut data = Vec::new();
     while data.len() < count {
         let length = 1 + random.below(300) as usize;
@@ -280,7 +280,7 @@ impl Packer {
     }
 }
 
-fn zlib(random: &mut Random, data: &[u8]) -> Vec<u8> {
+pub(crate) fn zlib(random: &mut Random, data: &[u8]) -> Vec<u8> {
     let mut packer = Packer::default();
     packer.header();
     packer.pack(random, data, true);
