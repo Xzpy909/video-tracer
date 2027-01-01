@@ -75,6 +75,7 @@ mod random;
 mod rv40;
 mod rv60;
 mod scan;
+mod snow;
 mod startcode;
 mod svq1;
 mod svq3;
