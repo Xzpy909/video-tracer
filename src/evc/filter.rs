@@ -6,7 +6,7 @@ use crate::picture::{Plane, Sample};
 
 /// How strong it is next to intra blocks, by quantizer.
 #[rustfmt::skip]
-const STRENGTHS: [u8; 52] = [
+pub const STRENGTHS: [u8; 52] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 9, 10, 11, 12, 12, 12, 12, 12,
 ];
@@ -58,9 +58,6 @@ fn weakness(unit: &Unit, other: &Unit) -> Option<u8> {
     if unit.is_coded || other.is_coded {
         return Some(1);
     }
-    let far = |a: Vector, b: Vector| {
-        i32::from(a.x).abs_diff(b.x.into()) >= 4 || i32::from(a.y).abs_diff(b.y.into()) >= 4
-    };
     let (a, b) = (unit, other);
     debug_assert!(a.sources != [NOTHING; 2]);
     let is_far = if a.sources == b.sources {
@@ -73,10 +70,15 @@ fn weakness(unit: &Unit, other: &Unit) -> Option<u8> {
     is_far.then_some(2)
 }
 
+/// Whether two vectors differ by a whole sample or more.
+pub fn far(a: Vector, b: Vector) -> bool {
+    i32::from(a.x).abs_diff(b.x.into()) >= 4 || i32::from(a.y).abs_diff(b.y.into()) >= 4
+}
+
 /// Filters `size` rows or columns. Luma has blocks with four samples, where two samples change
 /// on each side, and chroma has one sample.
 #[inline]
-fn smooth<S: Sample>(
+pub fn smooth<S: Sample>(
     plane: &mut Plane<S>,
     (x, y): (usize, usize),
     size: usize,

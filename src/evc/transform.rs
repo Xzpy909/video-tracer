@@ -39,14 +39,25 @@ pub fn inverse(block: &mut Block, logs: (u32, u32), used: (usize, usize), scale:
     let (width, height) = (1usize << logs.0, 1usize << logs.1);
     let shift = bits + (logs.0 + logs.1) / 2 - 9;
     let half = (1i64 << shift) >> 1;
-    let mut sum = 0;
     for row in block.chunks_exact_mut(width).take(used.1) {
         for value in &mut row[..used.0] {
             let product = i64::from(*value) * i64::from(scale);
             *value = ((product + half) >> shift).clamp(-32768, 32767) as i16;
-            sum += u64::from(value.unsigned_abs());
         }
     }
+    transform(block, (width, height), used, bits);
+}
+
+/// The same for coefficients that are scaled already.
+pub fn transform(
+    block: &mut Block,
+    (width, height): (usize, usize),
+    used: (usize, usize),
+    bits: u32,
+) {
+    let rows = block.chunks_exact(width).take(used.1);
+    let values = rows.flat_map(|row| &row[..used.0]);
+    let sum: u64 = values.map(|value| u64::from(value.unsigned_abs())).sum();
     // With rows and columns swapped.
     let mut between = [0i32; 64 * 64];
     pass(&*block, &mut between, (width, height), used);
@@ -82,7 +93,7 @@ fn pass(source: &Block, target: &mut [i32], (width, height): (usize, usize), use
 }
 
 /// A number for sums.
-trait Number: Copy {
+pub trait Number: Copy {
     fn new(value: i32) -> Self;
     fn add_product(&mut self, value: i32, factor: i32);
     /// Adds or subtracts another one, and rounds.
@@ -125,7 +136,7 @@ impl Number for i64 {
 }
 
 /// Transforms the rows, which are columns here.
-fn pass_back<T: Number>(
+pub fn pass_back<T: Number>(
     source: &[i32],
     target: &mut Block,
     (width, height): (usize, usize),
