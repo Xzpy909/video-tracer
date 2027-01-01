@@ -13,6 +13,7 @@ pub(crate) mod flic;
 pub(crate) mod fraps;
 pub(crate) mod games;
 pub(crate) mod graphics;
+pub(crate) mod home;
 mod lzo;
 pub(crate) mod microsoft_rle;
 pub(crate) mod microsoft_video;

@@ -16,7 +16,7 @@ pub(crate) mod jv;
 pub(crate) mod mm;
 pub(crate) mod paf;
 #[cfg(test)]
-mod random;
+pub(super) mod random;
 #[cfg(test)]
 mod random_blocks;
 pub(crate) mod rl2;
@@ -29,18 +29,35 @@ use crate::error::{Error, Result};
 use crate::output::Output;
 use crate::picture::check_size;
 
-const OUTSIDE: Error = Error::Invalid("pixels outside of the picture");
-const BEFORE: Error = Error::Invalid("a copy from before the start");
+pub(super) const OUTSIDE: Error = Error::Invalid("pixels outside of the picture");
+pub(super) const BEFORE: Error = Error::Invalid("a copy from before the start");
 
 /// What is shown.
 pub(crate) struct Screen {
-    width: usize,
-    height: usize,
+    pub(super) width: usize,
+    pub(super) height: usize,
     /// Numbers of colors in the palette.
-    pixels: Vec<u8>,
-    palette: Box<Palette>,
+    pub(super) pixels: Vec<u8>,
+    pub(super) palette: Box<Palette>,
     /// The pixels if there is no palette.
-    colors: Option<Vec<u32>>,
+    pub(super) colors: Option<Vec<u32>>,
+}
+
+impl Screen {
+    /// Makes it black if its size or its kind is another one.
+    pub(super) fn set_size(
+        &mut self,
+        (width, height): (usize, usize),
+        has_palette: bool,
+    ) -> Result<()> {
+        check_size(width, height)?;
+        if (width, height, has_palette) != (self.width, self.height, self.colors.is_none()) {
+            (self.width, self.height) = (width, height);
+            self.pixels = vec![0; if has_palette { width * height } else { 0 }];
+            self.colors = (!has_palette).then(|| vec![0; width * height]);
+        }
+        Ok(())
+    }
 }
 
 /// What a packet has.
@@ -55,7 +72,7 @@ pub(crate) enum Shown {
 }
 
 impl Shown {
-    fn whole_if(is_whole: bool) -> Shown {
+    pub(super) fn whole_if(is_whole: bool) -> Shown {
         match is_whole {
             true => Shown::Whole,
             false => Shown::Change,
@@ -67,6 +84,8 @@ impl Shown {
 pub(crate) trait Game: Send + Sized {
     /// The size, if it is always the same.
     const SIZE: Option<(usize, usize)> = None;
+    /// Whether packets have the size, so that [`Screen::set_size`] is used.
+    const HAS_SIZE: bool = false;
     /// Both sides are a multiple of this.
     const MULTIPLE: usize = 1;
     /// Whether there are also videos without a palette.
@@ -102,20 +121,24 @@ impl<G> Player<G> {
 
 impl<G: Game> Player<G> {
     fn start(&self) -> Result<(G, Screen)> {
+        let mut screen = Screen {
+            width: 0,
+            height: 0,
+            pixels: Vec::new(),
+            palette: Box::new([[0; 3]; 256]),
+            colors: None,
+        };
+        if G::HAS_SIZE {
+            let game = G::new(&mut screen, &self.config)?;
+            return Ok((game, screen));
+        }
         let size = G::SIZE.or(self.size);
         let (width, height) = size.ok_or(Error::Missing("the size"))?;
-        check_size(width, height)?;
         if width % G::MULTIPLE != 0 || height % G::MULTIPLE != 0 {
             return Err(Error::Invalid("the size"));
         }
         let has_palette = !G::CAN_BE_DEEP || self.bits <= 8;
-        let mut screen = Screen {
-            width,
-            height,
-            pixels: vec![0; if has_palette { width * height } else { 0 }],
-            palette: Box::new([[0; 3]; 256]),
-            colors: (!has_palette).then(|| vec![0; width * height]),
-        };
+        screen.set_size((width, height), has_palette)?;
         let game = G::new(&mut screen, &self.config)?;
         Ok((game, screen))
     }
@@ -150,6 +173,10 @@ impl<G: Game> Format for Player<G> {
         if result == Ok(Shown::Nothing) {
             return Ok(());
         }
+        if screen.width == 0 {
+            // There was an error before the size.
+            return result.map(|_| ());
+        }
         let is_key = result == Ok(Shown::Whole);
         self.is_damaged = result.is_err() || self.is_damaged && !is_key;
         let size = (screen.width, screen.height);
@@ -177,40 +204,40 @@ impl<G: Game> Format for Player<G> {
 }
 
 /// Writes pixels one after the other.
-struct Pen<'a> {
+pub(super) struct Pen<'a> {
     pixels: &'a mut [u8],
-    at: usize,
+    pub(super) at: usize,
 }
 
 impl<'a> Pen<'a> {
-    fn new(pixels: &'a mut [u8]) -> Pen<'a> {
+    pub(super) fn new(pixels: &'a mut [u8]) -> Pen<'a> {
         Pen { pixels, at: 0 }
     }
 
-    fn left(&self) -> usize {
+    pub(super) fn left(&self) -> usize {
         self.pixels.len().saturating_sub(self.at)
     }
 
     /// The next pixels, which are then done.
-    fn next(&mut self, count: usize) -> Result<&mut [u8]> {
+    pub(super) fn next(&mut self, count: usize) -> Result<&mut [u8]> {
         let end = self.at + count;
         let pixels = self.pixels.get_mut(self.at..end).ok_or(OUTSIDE)?;
         self.at = end;
         Ok(pixels)
     }
 
-    fn put(&mut self, pixels: &[u8]) -> Result<()> {
+    pub(super) fn put(&mut self, pixels: &[u8]) -> Result<()> {
         self.next(pixels.len())?.copy_from_slice(pixels);
         Ok(())
     }
 
-    fn fill(&mut self, count: usize, pixel: u8) -> Result<()> {
+    pub(super) fn fill(&mut self, count: usize, pixel: u8) -> Result<()> {
         self.next(count)?.fill(pixel);
         Ok(())
     }
 
     /// Repeats what is `distance` before. The two may overlap.
-    fn repeat(&mut self, distance: usize, count: usize) -> Result<()> {
+    pub(super) fn repeat(&mut self, distance: usize, count: usize) -> Result<()> {
         let start = self.at.checked_sub(distance).ok_or(BEFORE)?;
         self.next(count)?;
         for step in 0..count {
@@ -231,7 +258,7 @@ fn vga(color: [u8; 3]) -> [u8; 3] {
 }
 
 /// Sets colors from `first` on. All of `data` are red, green and blue.
-fn set_colors(
+pub(super) fn set_colors(
     palette: &mut Palette,
     first: usize,
     data: &[u8],
