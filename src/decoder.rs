@@ -13,6 +13,7 @@ use crate::h263::{self, Variant};
 use crate::huffyuv;
 use crate::indeo2;
 use crate::indeo3;
+use crate::indeo5;
 use crate::lagarith;
 use crate::magicyuv;
 use crate::mjpeg;
@@ -96,6 +97,8 @@ impl Decoder {
             Codec::QuickDraw => Box::new(old::quickdraw::Decoder),
             Codec::Indeo2 => Box::new(indeo2::Decoder::default()),
             Codec::Indeo3 => Box::new(indeo3::Decoder::default()),
+            Codec::Indeo4 => Box::new(indeo5::Decoder::new(indeo5::Version::Four)),
+            Codec::Indeo5 => Box::new(indeo5::Decoder::new(indeo5::Version::Five)),
             Codec::SorensonVideo1 => Box::new(svq1::Decoder::default()),
             Codec::SorensonVideo3 => Box::new(svq3::Decoder::default()),
             Codec::Apv => Box::new(apv::Decoder::new(threads)),

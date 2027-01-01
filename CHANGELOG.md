@@ -9,8 +9,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   Microsoft RLE (`Codec::MicrosoftRle`), and from QuickTime Animation
   (`Codec::QuickTimeAnimation`), Graphics (`Codec::QuickTimeGraphics`), Apple Video
   (`Codec::AppleVideo`), Planar RGB (`Codec::PlanarRgb`), QuickDraw (`Codec::QuickDraw`),
-  Sorenson Video 1 and 3 (`Codec::SorensonVideo1`, `Codec::SorensonVideo3`), and Indeo 2 and 3
-  (`Codec::Indeo2`, `Codec::Indeo3`).
+  Sorenson Video 1 and 3 (`Codec::SorensonVideo1`, `Codec::SorensonVideo3`), and Indeo 2 to 5
+  (`Codec::Indeo2`, `Codec::Indeo3`, `Codec::Indeo4`, `Codec::Indeo5`).
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 

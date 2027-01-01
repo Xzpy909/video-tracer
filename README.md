@@ -35,6 +35,7 @@ code for them. There are no encoders.
 | Sorenson Video 1 | Everything that is known of it. It has one Cb and Cr sample for 4x4 pixels | |
 | Sorenson Video 3 | Everything that is known of it: B frames, vectors in thirds of a sample, files with a watermark | Encrypted files |
 | Indeo 2 and 3 | Everything that is known of them | Indeo 3 with 8 bits or vectors in half samples, which no file is known to have |
+| Indeo 4 and 5 | Key frames, P and B frames, tiles, and luma in four bands | Cosine transforms and bands for Cb and Cr, which no file is known to have, and videos with a password. Transparent parts are shown like the others |
 | Cinepak | Color, gray and palettes, partial frames, and the variant in games for the Sega Saturn | |
 
 What is not supported is reported as `Error::Unsupported`.
@@ -209,6 +210,11 @@ Of Indeo 2, 13 files are the same, and of Indeo 3 nine, where FFmpeg and this de
 same packets of two. Both refuse every packet of a tenth file with Indeo 3. About 2,800 random
 videos with Indeo 2 and 2,500 with Indeo 3 are the same too.
 
+Of Indeo 4 and 5, 20 files were compared. 19 are the same, apart from the last packet of one
+that is cut off. One with Indeo 5 splits luma into bands, and there FFmpeg counts a part of one
+band twice, which makes halos below edges. With the same mistake here, this file is the same
+too. So are about 2,800 random videos with each of the two that leave out this case.
+
 ### What is not verified
 
 No real file had any of these, and most of them were not compared with another decoder at all:
@@ -218,6 +224,7 @@ No real file had any of these, and most of them were not compared with another d
 - QuickDraw with anything but 256 colors, which was only compared on random streams
 - APV with 4:4:4, with more than 10 bits or with transparency, which was only compared on random
   streams
+- B frames of Indeo 4 with vectors in full samples, where FFmpeg ignores the next picture
 - CineForm with fields or transparency, which were only compared on random streams
 - Lagarith with runs of zeros but no other compression
 - MagicYUV from its own encoder. FFmpeg's encoder made the files that were tried, or they were
@@ -279,7 +286,7 @@ This specification also has an appendix about VP3 with its tables. What it leave
 the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
-MagicYUV, Lagarith, CineForm HD, Cinepak, VP6, Sorenson Video 1 and 3, Indeo 2 and 3 and the old
+MagicYUV, Lagarith, CineForm HD, Cinepak, VP6, Sorenson Video 1 and 3, Indeo 2 to 5 and the old
 formats of Microsoft and QuickTime. How they work was learned from FFmpeg's source code, and all
 of their own tables have its values. The same is true of version 2 of FFV1, which was an
 experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924, but it was
