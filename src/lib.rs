@@ -45,6 +45,7 @@ mod huffyuv;
 mod idct;
 mod indeo2;
 mod indeo3;
+mod indeo5;
 mod lagarith;
 mod magicyuv;
 mod mjpeg;
