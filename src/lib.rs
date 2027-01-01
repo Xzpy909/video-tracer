@@ -52,6 +52,7 @@ mod indeo2;
 mod indeo3;
 mod indeo5;
 mod inflate;
+mod jpeg2000;
 mod jpegls;
 mod lagarith;
 mod live;
