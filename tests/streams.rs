@@ -714,7 +714,7 @@ fn vp3_needs_the_size() {
     let without_key_frame = decoder.decode(packets[1], None);
     assert!(matches!(without_key_frame, Err(Error::Missing(_))));
 
-    // VP4 starts in the same way. The version is in the third byte.
+    // VP4 starts in the same way but is another format here. The version is in the third byte.
     let mut packet = packets[0].to_vec();
     packet[2] = 3 << 3;
     let another_version = decoder.decode(&packet, None);

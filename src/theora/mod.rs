@@ -1,7 +1,8 @@
-//! Theora, a free format that was made out of VP3, and VP3 itself.
+//! Theora, a free format that was made out of VP3, VP3 itself, and VP4, which came after it.
 //!
 //! VP3 has no headers and another start of each picture. Its tables are always the same, and
-//! everything else is as in Theora.
+//! everything else is as in Theora. VP4 has other codes for nearly everything, and makes the edges
+//! of blocks smoother in the last picture where a block is taken from, not in the new one.
 
 mod blocks;
 mod headers;
@@ -10,6 +11,7 @@ mod random;
 mod render;
 mod tokens;
 mod vp3;
+mod vp4;
 
 use std::sync::Arc;
 
@@ -44,7 +46,9 @@ struct Reference {
 
 pub(crate) struct Decoder {
     threads: usize,
+    /// VP4 is one kind of VP3 here.
     is_vp3: bool,
+    is_vp4: bool,
     /// The first header, and what follows from it.
     info: Option<(Info, Layout)>,
     tables: Option<Tables>,
@@ -103,19 +107,28 @@ fn read_start(bits: &mut BitReader) -> Result<(bool, Vec<usize>)> {
 }
 
 /// The same for VP3.
-fn read_vp3_start(bits: &mut BitReader) -> Result<(bool, Vec<usize>)> {
+fn read_vp3_start(bits: &mut BitReader, info: &Info) -> Result<(bool, Vec<usize>)> {
     let is_key = !bits.flag();
     bits.skip(1);
     let quality = bits.take(6) as usize;
     if is_key {
         bits.skip(8); // the size, which is usually 0
-        if bits.take(5) > 1 {
-            return Err(Error::Unsupported("VP4"));
+        match (bits.take(5), info.is_vp4) {
+            (0 | 1, false) | (3, true) => {}
+            _ => return Err(Error::Unsupported("this version of VP3 or VP4")),
         }
         if bits.flag() {
             return Err(Error::Unsupported("this kind of key frame"));
         }
         bits.skip(2);
+        if info.is_vp4 {
+            let size = [0; 2].map(|_| 16 * bits.take(8) as usize);
+            if size != [info.coded_height, info.coded_width] {
+                return Err(Error::Invalid("the size of the picture"));
+            }
+            // How much larger it is shown, and two bits that are always 0.
+            bits.skip(18);
+        }
     }
     Ok((is_key, vec![quality]))
 }
@@ -125,6 +138,7 @@ impl Decoder {
         Decoder {
             threads,
             is_vp3: false,
+            is_vp4: false,
             info: None,
             tables: None,
             references: None,
@@ -135,6 +149,15 @@ impl Decoder {
         Decoder {
             is_vp3: true,
             tables: Some(Tables::for_vp3()),
+            ..Decoder::new(threads)
+        }
+    }
+
+    pub fn vp4(threads: usize) -> Decoder {
+        Decoder {
+            is_vp3: true,
+            is_vp4: true,
+            tables: Some(Tables::for_vp4()),
             ..Decoder::new(threads)
         }
     }
@@ -171,7 +194,7 @@ impl Decoder {
         let mut bits = BitReader::new(data);
         let bits = &mut bits;
         let (is_key, qualities) = match self.is_vp3 {
-            true => read_vp3_start(bits)?,
+            true => read_vp3_start(bits, info)?,
             false => read_start(bits)?,
         };
         if !is_key && self.references.is_none() {
@@ -182,7 +205,10 @@ impl Decoder {
             blocks::read_predictions(bits, layout, &mut planes)?;
         }
         blocks::read_qualities(bits, layout, qualities.len(), &mut planes)?;
-        let (tokens, result) = tokens::read(bits, &tables.codes, &mut planes);
+        let (tokens, result) = match self.is_vp4 {
+            true => tokens::read_blocks(bits, &tables.codes, &mut planes),
+            false => tokens::read(bits, &tables.codes, &mut planes),
+        };
 
         let references = self.references.as_ref().filter(|_| !is_key);
         let mut picture = match references {
@@ -190,6 +216,12 @@ impl Decoder {
             Some([last, _]) => Picture::clone(&last.picture),
             None => Picture::new(info.coded_width, info.coded_height, info.chroma, 3, 0)?,
         };
+        if self.is_vp4 {
+            let mut last = [0; 4];
+            for (blocks, layout) in planes.iter_mut().zip(&layout.planes) {
+                blocks::predict_dc_nearby(blocks, layout, &mut last);
+            }
+        }
         let factors: Vec<_> = qualities.iter().map(|&q| &tables.factors[q]).collect();
         let jobs: Vec<(usize, &mut Plane<u8>, _)> = picture
             .planes
@@ -200,7 +232,9 @@ impl Decoder {
             .collect();
         parallel::for_each(self.threads, jobs, |(index, plane, blocks)| {
             let layout = &layout.planes[index];
-            blocks::predict_dc(&mut blocks.blocks, layout.width);
+            if !self.is_vp4 {
+                blocks::predict_dc(&mut blocks.blocks, layout.width);
+            }
             let job = Job {
                 layout,
                 blocks,
@@ -209,6 +243,7 @@ impl Decoder {
                 index,
                 references: references
                     .map(|both| both.each_ref().map(|other| &other.picture.planes[index])),
+                is_vp4: self.is_vp4,
                 limit: tables.limits[qualities[0]].into(),
             };
             render::render(&job, plane);
@@ -264,7 +299,7 @@ impl Format for Decoder {
         if !self.is_vp3 || self.info.as_ref().is_some_and(|(info, _)| is_same(info)) {
             return;
         }
-        self.info = Info::for_vp3(width, height).ok().map(|info| {
+        self.info = Info::for_vp3(width, height, self.is_vp4).ok().map(|info| {
             let layout = Layout::new(&info);
             (info, layout)
         });

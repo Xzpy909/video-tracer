@@ -31,6 +31,7 @@ use crate::rv40;
 use crate::svq1;
 use crate::svq3;
 use crate::theora;
+use crate::truemotion;
 use crate::utvideo;
 use crate::vc1;
 use crate::vp6::{self, Container};
@@ -93,6 +94,8 @@ impl Decoder {
         let format: Box<dyn Format> = match codec {
             Codec::MicrosoftVideo1 => Box::new(old::Decoder::<MicrosoftVideo>::default()),
             Codec::Flic => Box::<old::flic::Decoder>::default(),
+            Codec::Fraps => Box::new(old::fraps::Decoder::new(threads)),
+            Codec::Dxtory => Box::<old::dxtory::Decoder>::default(),
             Codec::Smacker => Box::<old::smacker::Decoder>::default(),
             Codec::CamStudio => Box::<old::camstudio::Decoder>::default(),
             Codec::Zmbv => Box::<old::zmbv::Decoder>::default(),
@@ -140,7 +143,11 @@ impl Decoder {
             Codec::Theora => Box::new(theora::Decoder::new(threads)),
             Codec::UtVideo => Box::new(utvideo::Decoder::new(threads)),
             Codec::Vc1 => Box::new(vc1::Decoder::new(threads)),
+            Codec::TrueMotion1 => Box::<truemotion::one::Decoder>::default(),
+            Codec::TrueMotion2 => Box::<truemotion::two::Decoder>::default(),
+            Codec::TrueMotion2RealTime => Box::<truemotion::real_time::Decoder>::default(),
             Codec::Vp3 => Box::new(theora::Decoder::vp3(threads)),
+            Codec::Vp4 => Box::new(theora::Decoder::vp4(threads)),
             Codec::Vp5 => Box::new(vp6::Decoder::new(Container::Vp5, threads)),
             Codec::Vp7 => Box::<vp7::Decoder>::default(),
             Codec::Vp6 => Box::new(vp6::Decoder::new(Container::Avi, threads)),
@@ -160,13 +167,14 @@ impl Decoder {
     }
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4, FFV1,
-    /// HuffYUV, Ut Video, Lagarith, VP3, Indeo 2, RealVideo 1 to 3, CamStudio, ZMBV, Smacker and
-    /// the old formats of Microsoft and QuickTime need it. So do a few MPEG-4 files that lack
-    /// headers or have a wrong size in them, and Sorenson Video 3 without its own header. Motion
-    /// JPEG uses it to tell fields from frames, and to leave out rows that are not part of the
-    /// picture. Cinepak takes this one rather than its own. VP6 in Flash videos uses it to leave
-    /// out hidden columns and rows, unless [`configure`](Self::configure) tells how many there are.
-    /// The other formats have it in their own headers and ignore this.
+    /// HuffYUV, Ut Video, Lagarith, VP3, VP4, Indeo 2, RealVideo 1 to 3, CamStudio, ZMBV, Fraps,
+    /// Dxtory, Smacker, TrueMotion 2 and the old formats of Microsoft and QuickTime need it. So do
+    /// a few MPEG-4 files that lack headers or have a wrong size in them, and Sorenson Video 3
+    /// without its own header. Motion JPEG uses it to tell fields from frames, and to leave out
+    /// rows that are not part of the picture. Cinepak takes this one rather than its own. VP6 in
+    /// Flash videos uses it to leave out hidden columns and rows, unless
+    /// [`configure`](Self::configure) tells how many there are. The other formats have it in their
+    /// own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }

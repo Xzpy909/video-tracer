@@ -2,8 +2,8 @@
 
 use crate::{
     apv, cineform, cinepak, dnxhd, dv, ffv1, h261, h263, huffyuv, indeo2, indeo3, indeo5, lagarith,
-    magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3, theora, utvideo, vc1, vp6,
-    vp7,
+    magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3, theora, truemotion, utvideo,
+    vc1, vp6, vp7,
 };
 
 /// A video format.
@@ -108,6 +108,10 @@ pub enum Codec {
     /// palette go to [`configure`](crate::Decoder::configure). The palette has 1,024 bytes, as AVI
     /// has it.
     IdCin,
+    /// Fraps, which records games (`FPS1`). Packets for which nothing changes give no frame.
+    Fraps,
+    /// Dxtory, which records games (`xtor`).
+    Dxtory,
     /// Smacker, the videos of many games. Packets are as FFmpeg gives them: a byte that is 2 for
     /// key frames and otherwise 0, where 1 more tells that there is a new palette, 768 bytes with
     /// red, green and blue for each color, and what the file has for the picture. The headers
@@ -129,10 +133,18 @@ pub enum Codec {
     /// RoQ, the videos of several games. A packet is a chunk with a picture, and the
     /// chunk with the lists before it if there is one.
     Roq,
+    /// TrueMotion 1 (`DUCK`), the videos of several games.
+    TrueMotion1,
+    /// TrueMotion 2 (`TM20`).
+    TrueMotion2,
+    /// TrueMotion 2 Real Time (`TR20`), which is for recording.
+    TrueMotion2RealTime,
     /// Theora, from Ogg and MKV files.
     Theora,
     /// VP3 (On2 VP3.1, `VP31`; the older VP3.0 is another format), which Theora was made out of.
     Vp3,
+    /// VP4 (On2 VP4, `VP40`).
+    Vp4,
     /// VP5 (On2 VP5), which a few AVI and NSV files have. The last row is first.
     Vp5,
     /// VP6 (On2 VP6.0 to VP6.2) as AVI files have it, with the last row first.
@@ -168,6 +180,8 @@ impl Codec {
             b"WMV1" => Codec::Wmv1,
             b"WMV2" | b"GXVE" => Codec::Wmv2,
             b"AFLC" | b"FLIC" => Codec::Flic,
+            b"FPS1" => Codec::Fraps,
+            b"XTOR" => Codec::Dxtory,
             b"SMK2" | b"SMK4" => Codec::Smacker,
             b"CSCD" => Codec::CamStudio,
             b"ZMBV" => Codec::Zmbv,
@@ -218,8 +232,12 @@ impl Codec {
             | b"M2RA" | b"M4RG" | b"M4RA" => Codec::MagicYuv,
             b"LAGS" => Codec::Lagarith,
             b"CVID" => Codec::Cinepak,
+            b"DUCK" | b"PVEZ" => Codec::TrueMotion1,
+            b"TM20" => Codec::TrueMotion2,
+            b"TR20" => Codec::TrueMotion2RealTime,
             b"THEO" => Codec::Theora,
             b"VP31" | b"VP3 " => Codec::Vp3,
+            b"VP40" => Codec::Vp4,
             b"VP50" => Codec::Vp5,
             b"VP60" | b"VP61" | b"VP62" | b"VP6 " => Codec::Vp6,
             b"VP70" | b"VP71" => Codec::Vp7,
@@ -270,6 +288,8 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::IdCin
         | Codec::CamStudio
         | Codec::Smacker
+        | Codec::Fraps
+        | Codec::Dxtory
         | Codec::Zmbv
         | Codec::FlashScreen1
         | Codec::FlashScreen2
@@ -297,7 +317,10 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Lagarith => lagarith::packet_starts(stream),
         Codec::CineForm => cineform::packet_starts(stream),
         Codec::Cinepak => cinepak::packet_starts(stream),
-        Codec::Theora | Codec::Vp3 => theora::packet_starts(stream),
+        Codec::TrueMotion1 | Codec::TrueMotion2 | Codec::TrueMotion2RealTime => {
+            truemotion::packet_starts(stream)
+        }
+        Codec::Theora | Codec::Vp3 | Codec::Vp4 => theora::packet_starts(stream),
         Codec::Vp7 => vp7::packet_starts(stream),
         Codec::Vp5 | Codec::Vp6 | Codec::Vp6Flash | Codec::Vp6FlashAlpha => {
             vp6::packet_starts(stream)

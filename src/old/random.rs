@@ -8,12 +8,12 @@ use crate::random::{Random, avi_with_depth, decode_avi, ffmpeg, for_each_seed};
 /// Writes a packet for a picture of this size. The number says which one it is.
 type Write = fn(&mut Random, (usize, usize), u16, u32) -> Vec<u8>;
 
-pub(super) fn bytes(random: &mut Random, count: usize) -> Vec<u8> {
+pub(crate) fn bytes(random: &mut Random, count: usize) -> Vec<u8> {
     (0..count).map(|_| random.below(256) as u8).collect()
 }
 
 /// Puts the samples of FFmpeg's frames in our order.
-pub(super) fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
+pub(crate) fn unpack(packed: &[u8], pixels: usize, kind: &str) -> Vec<u8> {
     let mut samples = Vec::new();
     let size = match kind {
         "monob" => pixels / 8,
@@ -928,13 +928,13 @@ impl SmackerTree {
 
 /// Writes bits with the least significant one first.
 #[derive(Default)]
-struct SmallBits {
-    bytes: Vec<u8>,
+pub(crate) struct SmallBits {
+    pub bytes: Vec<u8>,
     count: usize,
 }
 
 impl SmallBits {
-    fn put(&mut self, value: u32, count: u32) {
+    pub fn put(&mut self, value: u32, count: u32) {
         for bit in 0..count {
             if self.count.is_multiple_of(8) {
                 self.bytes.push(0);
