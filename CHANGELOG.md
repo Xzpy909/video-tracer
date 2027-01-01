@@ -19,7 +19,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   ANIM and ILBM (`Codec::AmigaIff`), 8088flex TMV (`Codec::Tmv`), CD Graphics
   (`Codec::CdGraphics`), CDToons (`Codec::CdToons`), Kega Game Video (`Codec::KegaGameVideo`),
   SGI RLE (`Codec::SgiRle`) and SGI Motion Video Compressor 1 and 2 (`Codec::SgiMvc1`,
-  `Codec::SgiMvc2`), Motion JPEG B (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV
+  `Codec::SgiMvc2`), Infinity IMM4 (`Codec::Imm4`), Intel H.263 (`Codec::IntelH263`), HuffYUV MT
+  (`Codec::HuffYuvMt`), Motion JPEG B (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV
   (`Codec::Amv`), Sigmatel Motion Video (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), ASUS V1
   and V2 (`Codec::AsusV1`, `Codec::AsusV2`), ATI VCR1 (`Codec::AtiVcr1`), Auravision Aura 1 and
   2 (`Codec::Aura1`, `Codec::Aura2`), Brooktree ProSumer (`Codec::ProSumer`), Cirrus Logic
@@ -79,4 +80,6 @@ For programs that used the repository before:
 - ProRes from MKV files works. They leave out the first eight bytes of each frame.
 - WMV2 with a huge size, as from a damaged file, gives an error. It used to end the program,
   because there was not enough memory.
+- H.263 with long vectors reads some of them in another way if they do not change, as FFmpeg does.
+  This matters only for vectors of more than 31.5 samples.
 - DNxHR with 4:2:0 gives an error, as it is not supported. It used to be read as 4:2:2.

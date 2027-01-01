@@ -21,6 +21,8 @@ pub enum Pair {
     Simple,
     /// As in Annex M.
     Improved,
+    /// The one of Intel, which can have blocks without vectors.
+    Intel,
 }
 
 /// How differences between vectors are stored.
@@ -281,6 +283,88 @@ impl PictureHeader {
             clock.last = clock.now;
         }
         Ok(header)
+    }
+
+    /// Reads the header of a picture of Intel H.263. Only the start is as usual. `size` is what
+    /// the container has.
+    pub fn read_intel(
+        bits: &mut BitReader,
+        options: &mut Option<Options>,
+        size: Option<(usize, usize)>,
+    ) -> Result<PictureHeader> {
+        if bits.take(START.1) != START.0 {
+            return Err(Error::Invalid("the picture does not start with its code"));
+        }
+        // The time, which the container knows better.
+        bits.skip(8);
+        bits.marker()?;
+        if bits.flag() {
+            return Err(Error::Invalid("this is not H.263"));
+        }
+        // How the picture should be shown.
+        bits.skip(3);
+        let mut own = Options::default();
+        let mut format = bits.take(3);
+        let kind = if bits.flag() { Kind::P } else { Kind::I };
+        if bits.flag() {
+            own.vector_codes = VectorCodes::Long;
+        }
+        refuse(bits.flag(), "arithmetic coding")?;
+        own.overlaps = bits.flag();
+        let mut pair = if bits.flag() {
+            Pair::Simple
+        } else {
+            Pair::None
+        };
+        let is_extended = format == 7;
+        if is_extended {
+            format = bits.take(3);
+            bits.skip(2);
+            own.has_filter = bits.flag();
+            bits.skip(1);
+            if bits.flag() {
+                pair = Pair::Intel;
+            }
+            bits.skip(10);
+        } else if format == 6 {
+            return Err(Error::Invalid("the size of the picture"));
+        }
+        match format {
+            6 => own.read_size(bits)?,
+            _ => own.set_size(format)?,
+        }
+        if let (true, Some((width, height))) = (is_extended, size) {
+            // The header only has the size for showing the picture.
+            (own.width, own.height) = (width, height);
+            if own.macroblocks() == 0 {
+                return Err(Error::Invalid("the picture has no size"));
+            }
+        }
+        *options = Some(own);
+        let quant = bits.take(5);
+        bits.skip(1);
+        if pair != Pair::None {
+            // The time and the quantiser of the B picture.
+            bits.skip(5);
+        }
+        while bits.flag() {
+            // Something that need not be known.
+            bits.skip(8);
+            bits.check()?;
+        }
+        bits.check()?;
+        if quant == 0 {
+            return Err(Error::Invalid("the quantiser is 0"));
+        }
+        Ok(PictureHeader {
+            kind,
+            quant,
+            rounds_down: false,
+            pair,
+            is_disposable: false,
+            distances: (1, 2),
+            first: 0,
+        })
     }
 
     /// Reads the header of a picture of Sorenson Spark. `options` change even if there is an

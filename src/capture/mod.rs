@@ -3,6 +3,7 @@
 
 mod asus;
 mod cpia;
+mod imm4;
 mod mimic;
 mod nuppel;
 mod prosumer;
@@ -21,6 +22,7 @@ use crate::picture::{Picture, Plane, check_size};
 
 pub(crate) use asus::Asus;
 pub(crate) use cpia::Cpia;
+pub(crate) use imm4::Imm4;
 pub(crate) use mimic::Mimic;
 pub(crate) use nuppel::NuppelVideo;
 
@@ -116,6 +118,25 @@ pub(crate) fn show(
     let mut info = FrameInfo::new(width, height, timestamp);
     info.is_key = is_key;
     info.is_damaged = is_damaged;
+    show_info(picture, info, output);
+}
+
+/// The same for samples that use all values from 0 to 255.
+fn show_full_range(
+    picture: Arc<Picture<u8>>,
+    (width, height): (usize, usize),
+    timestamp: Option<i64>,
+    (is_key, is_damaged): (bool, bool),
+    output: &mut Output,
+) {
+    let mut info = FrameInfo::new(width, height, timestamp);
+    info.is_key = is_key;
+    info.is_damaged = is_damaged;
+    info.color.full_range = Some(true);
+    show_info(picture, info, output);
+}
+
+fn show_info(picture: Arc<Picture<u8>>, info: FrameInfo, output: &mut Output) {
     let samples = Samples::Bytes(picture);
     output.show(Frame { samples, info });
 }

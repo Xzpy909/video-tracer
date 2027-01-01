@@ -42,6 +42,7 @@ struct Writer {
     width: usize,
     height: usize,
     is_extended: bool,
+    is_intel: bool,
     has_b_pictures: bool,
     features: Features,
     kind: u32,
@@ -72,6 +73,7 @@ fn write(seed: u64) -> Vec<u8> {
         width,
         height,
         is_extended,
+        is_intel: false,
         has_b_pictures: is_extended && random.one_in(3),
         features: Features::default(),
         kind: I,
@@ -237,6 +239,64 @@ impl Writer {
         self.bits.put(self.quant, 5);
         for _ in 0..self.random.below(3) {
             let byte = self.random.below(256);
+            self.bits.put(0x100 | byte, 9);
+        }
+        self.bits.flag(false);
+        self.contents();
+    }
+
+    /// Writes a picture of Intel H.263.
+    fn intel_picture(&mut self, kind: u32) {
+        self.kind = kind;
+        self.quant = 1 + self.random.below(31);
+        let mut flag = |n| self.random.one_in(n);
+        let features = Features {
+            long_vectors: flag(2),
+            overlaps: flag(3) && kind != PAIR,
+            has_filter: flag(2) && self.is_extended,
+            ..Features::default()
+        };
+        self.features = features;
+        self.bits.put(0x20, 22);
+        let time = self.random.below(256);
+        self.bits.put(time, 8);
+        self.bits.put(0b10000, 5);
+        self.bits
+            .put(if self.is_extended { 7 } else { self.format }, 3);
+        self.bits.flag(kind != I);
+        self.bits.flag(features.long_vectors);
+        self.bits.flag(false);
+        self.bits.flag(features.overlaps);
+        // The other flag for it comes later.
+        let is_first = kind == PAIR && (!self.is_extended || self.random.one_in(2));
+        self.bits.flag(is_first);
+        if self.is_extended {
+            let format = [1, 2, 6, 6][self.random.below(4) as usize];
+            self.bits.put(format, 3);
+            self.bits.put(0, 2);
+            self.bits.flag(features.has_filter);
+            self.bits.flag(false);
+            self.bits.flag(kind == PAIR);
+            self.bits.put(1, 10);
+            if format == 6 {
+                let aspect = [1, 2, 3, 4, 5, 15][self.random.below(6) as usize];
+                self.bits.put(aspect, 4);
+                let size = [self.width, self.height].map(|size| size as u32 / 4);
+                self.bits.put(size[0], 9);
+                self.bits.flag(true);
+                self.bits.put(1 + size[1], 9);
+                if aspect == 15 {
+                    self.bits.put(0x0c0b, 16);
+                }
+            }
+        }
+        self.bits.put(self.quant, 5);
+        self.bits.flag(false);
+        if kind == PAIR {
+            self.bits.put(self.random.below(32), 5);
+        }
+        for _ in 0..self.random.below(3) {
+            let byte = self.random.below(255) + 1;
             self.bits.put(0x100 | byte, 9);
         }
         self.bits.flag(false);
@@ -441,6 +501,10 @@ impl Writer {
             if has_vectors {
                 has_blocks = self.random.one_in(2);
                 self.bits.flag(has_blocks);
+            }
+            if has_blocks && self.is_intel && self.is_extended {
+                has_vectors = self.random.one_in(2);
+                self.bits.flag(!has_vectors);
             }
         } else {
             let ones = self.random.below(6);
@@ -680,7 +744,7 @@ fn decode(stream: &[u8]) -> Vec<Frame> {
 #[test]
 #[ignore = "needs FFmpeg"]
 fn random_h263_matches_ffmpeg() {
-    let options = ["-f", "h263", "-idct", "simple"];
+    let options = ["-cpuflags", "0", "-f", "h263", "-idct", "simple"];
     compare("h263", &options, write, decode);
 }
 
@@ -698,6 +762,7 @@ fn write_spark(seed: u64) -> ((usize, usize), Vec<Vec<u8>>) {
         width: size.0,
         height: size.1,
         is_extended: false,
+        is_intel: false,
         has_b_pictures: false,
         features: Features::default(),
         kind: I,
@@ -730,6 +795,61 @@ fn random_spark_matches_ffmpeg() {
         let file = avi(*b"FLV1", size, &[], &packets);
         std::fs::write(path, &file).unwrap();
         let frames = decode_avi(Codec::SorensonSpark, &file);
+        // With vector instructions, FFmpeg's transform can overflow.
+        let options = ["-cpuflags", "0", "-idct", "simple"];
+        (frames, ffmpeg(path, &options))
+    });
+}
+
+/// The size and the packets of a video in Intel H.263.
+fn write_intel(seed: u64) -> ((usize, usize), Vec<Vec<u8>>) {
+    let mut random = Random::new(seed);
+    let is_extended = random.one_in(2);
+    let format = 1 + random.below(2);
+    let size = match is_extended {
+        true => [(); 2].map(|()| 1 + random.below(130) as usize).into(),
+        false => [(128, 96), (176, 144)][format as usize - 1],
+    };
+    let mut writer = Writer {
+        bits: BitWriter::default(),
+        format,
+        width: size.0,
+        height: size.1,
+        is_extended,
+        is_intel: true,
+        has_b_pictures: false,
+        features: Features::default(),
+        kind: I,
+        has_simple_pair: true,
+        quant: 1,
+        means: None,
+        random,
+    };
+    let mut packets = Vec::new();
+    for number in 0..6 {
+        if number > 0 && writer.random.one_in(6) {
+            packets.push(vec![0; 8]);
+        }
+        let kind = match writer.random.below(8) {
+            _ if number == 0 => I,
+            0 => I,
+            1..4 => PAIR,
+            _ => P,
+        };
+        writer.intel_picture(kind);
+        packets.push(std::mem::take(&mut writer.bits).bytes);
+    }
+    (size, packets)
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_intel_matches_ffmpeg() {
+    for_each_seed("intel.avi", |seed, path| {
+        let (size, packets) = write_intel(seed);
+        let file = avi(*b"I263", size, &[], &packets);
+        std::fs::write(path, &file).unwrap();
+        let frames = decode_avi(Codec::IntelH263, &file);
         // With vector instructions, FFmpeg's transform can overflow.
         let options = ["-cpuflags", "0", "-idct", "simple"];
         (frames, ffmpeg(path, &options))
@@ -889,6 +1009,7 @@ fn write_real(seed: u64, is_first_version: bool) -> (Vec<u8>, bool) {
         width: size[0] as usize,
         height: size[1] as usize,
         is_extended: false,
+        is_intel: false,
         has_b_pictures: has_late_pictures && random.one_in(2),
         features: Features::default(),
         kind: I,

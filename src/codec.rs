@@ -34,6 +34,9 @@ pub enum Codec {
     /// Videos in FLV files have it if their `CodecID` is 2. Sorenson Video in MOV files is
     /// another format.
     SorensonSpark,
+    /// Intel H.263 (`I263`), which has another header for pictures. The size goes to
+    /// [`set_size`](crate::Decoder::set_size).
+    IntelH263,
     /// Apple ProRes (SMPTE RDD 36), from Proxy to 4444 XQ. ProRes RAW is another
     /// format.
     ProRes,
@@ -229,6 +232,9 @@ pub enum Codec {
     /// them without its header.
     /// MythTV writes a second header (`RJPG`), see [`set_fourcc`](crate::Decoder::set_fourcc).
     NuppelVideo,
+    /// Infinity IMM4, from video surveillance. The size goes to
+    /// [`set_size`](crate::Decoder::set_size), but many packets have their own.
+    Imm4,
     /// Winnov WNV1.
     Winnov,
     /// Autodesk RLE. It needs [`set_fourcc`](crate::Decoder::set_fourcc) and
@@ -305,6 +311,9 @@ pub enum Codec {
     /// HuffYUV, and FFVHUFF, which FFmpeg made out of it for more kinds of samples. Both
     /// keep every sample as it was.
     HuffYuv,
+    /// HuffYUV MT, whose pictures have parts that can be decoded at the same time. It takes the
+    /// same as [`HuffYuv`](Self::HuffYuv).
+    HuffYuvMt,
     /// Ut Video in all variants, which keeps every sample as it was.
     UtVideo,
     /// MagicYUV, which keeps every sample as it was.
@@ -521,6 +530,7 @@ impl Codec {
             // In capitals it is another format.
             _ if &code == b"s263" => Codec::H263,
             b"FLV1" | b"S263" => Codec::SorensonSpark,
+            b"I263" => Codec::IntelH263,
             b"APCO" | b"APCS" | b"APCN" | b"APCH" | b"AP4H" | b"AP4X" => Codec::ProRes,
             b"WMV3" | b"WVC1" | b"VC-1" | b"WMVA" | b"WMVP" | b"WVP2" => Codec::Vc1,
             b"MJPG" | b"JPEG" | b"AVRN" | b"AVDJ" | b"MJPA" | b"DMB1" | b"MJPX" | b"JPGL"
@@ -541,6 +551,7 @@ impl Codec {
             b"ML20" | b"LM20" => Codec::Mimic,
             b"VIXL" => Codec::VideoXl,
             b"RJPG" => Codec::NuppelVideo,
+            b"IMM4" => Codec::Imm4,
             b"WNV1" | b"YUV8" => Codec::Winnov,
             b"AASC" | b"AAS4" => Codec::AutodeskRle,
             b"ARBC" => Codec::Arbc,
@@ -606,6 +617,7 @@ impl Codec {
             b"ICOD" => Codec::AppleIntermediate,
             b"PXLT" => Codec::Pixlet,
             b"FFV1" => Codec::Ffv1,
+            b"HYMT" => Codec::HuffYuvMt,
             b"HFYU" | b"FFVH" => Codec::HuffYuv,
             b"ULRG" | b"ULRA" | b"ULY0" | b"ULY2" | b"ULY4" | b"ULH0" | b"ULH2" | b"ULH4"
             | b"UQY0" | b"UQY2" | b"UQRG" | b"UQRA" | b"UMY2" | b"UMY4" | b"UMH2" | b"UMH4"
@@ -758,6 +770,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::VideoXl
         | Codec::NuppelVideo
         | Codec::Winnov
+        | Codec::Imm4
         | Codec::AutodeskRle
         | Codec::Arbc
         | Codec::DeluxePaint
@@ -812,11 +825,11 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Dv => dv::packet_starts(stream),
         Codec::Ffv1 => ffv1::packet_starts(stream),
         Codec::H261 => h261::packet_starts(stream),
-        Codec::H263 => h263::packet_starts(stream),
+        Codec::H263 | Codec::IntelH263 => h263::packet_starts(stream),
         Codec::MsMpeg4V1 | Codec::MsMpeg4V2 | Codec::MsMpeg4V3 | Codec::Wmv1 | Codec::Wmv2 => {
             msmpeg4::packet_starts(stream)
         }
-        Codec::HuffYuv => huffyuv::packet_starts(stream),
+        Codec::HuffYuv | Codec::HuffYuvMt => huffyuv::packet_starts(stream),
         Codec::UtVideo => utvideo::packet_starts(stream),
         Codec::MagicYuv => magicyuv::packet_starts(stream),
         Codec::Lagarith => lagarith::packet_starts(stream),

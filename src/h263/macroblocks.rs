@@ -357,6 +357,11 @@ impl Reader<'_> {
                 let has_vectors = self.bits.flag();
                 (has_vectors && self.bits.flag(), has_vectors)
             }
+            Pair::Intel if self.bits.flag() => {
+                let has_blocks = self.bits.flag();
+                (has_blocks, !has_blocks || !self.bits.flag())
+            }
+            Pair::Intel => (false, false),
             Pair::Improved => {
                 let ones = (0..5).take_while(|_| self.bits.flag()).count();
                 (ones % 2 > 0, matches!(ones, 2 | 3))
@@ -635,7 +640,10 @@ impl Reader<'_> {
 
     fn read_vector_part(&mut self, near: i16) -> Result<i16> {
         let value = self.codes.vectors.read(&mut self.bits)? as i16;
-        let value = match value > 0 && self.bits.flag() {
+        if value == 0 {
+            return Ok(near);
+        }
+        let value = match self.bits.flag() {
             true => near - value,
             false => near + value,
         };
