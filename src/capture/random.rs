@@ -32,7 +32,8 @@ fn compare_video(
         let (config, packets) = write(random, size);
         avi(fourcc, size, &config, &packets)
     };
-    let options = ["-c:v", name, "-idct", "simple"];
+    // With AVX, FFmpeg limits large values in the transform to 16 bits, which the C code does not.
+    let options = ["-cpuflags", "0", "-c:v", name, "-idct", "simple"];
     let decode = |file: &[u8]| decode_avi(codec, file);
     // Tests at the same time need different names.
     let name = if fourcc == *b"RJPG" { "rjpg" } else { name };
