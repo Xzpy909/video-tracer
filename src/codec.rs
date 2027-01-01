@@ -1,8 +1,8 @@
 //! The formats, and what containers call them.
 
 use crate::{
-    cinepak, dnxhd, dv, ffv1, h263, huffyuv, mjpeg, mpeg2, mpeg4, msmpeg4, prores, theora, utvideo,
-    vc1, vp6,
+    cinepak, dnxhd, dv, ffv1, h263, huffyuv, lagarith, magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4,
+    prores, theora, utvideo, vc1, vp6,
 };
 
 /// A video format.
@@ -52,6 +52,10 @@ pub enum Codec {
     HuffYuv,
     /// Ut Video in all variants, which keeps every sample as it was.
     UtVideo,
+    /// MagicYUV, which keeps every sample as it was.
+    MagicYuv,
+    /// Lagarith, which keeps every sample as it was.
+    Lagarith,
     /// Cinepak, which many AVI and MOV files of the 1990s have.
     Cinepak,
     /// Theora, from Ogg and MKV files.
@@ -109,6 +113,10 @@ impl Codec {
             b"ULRG" | b"ULRA" | b"ULY0" | b"ULY2" | b"ULY4" | b"ULH0" | b"ULH2" | b"ULH4"
             | b"UQY0" | b"UQY2" | b"UQRG" | b"UQRA" | b"UMY2" | b"UMY4" | b"UMH2" | b"UMH4"
             | b"UMRG" | b"UMRA" => Codec::UtVideo,
+            b"MAGY" | b"M8RG" | b"M8RA" | b"M8G0" | b"M8Y0" | b"M8Y2" | b"M8Y4" | b"M8YA"
+            | b"M0RG" | b"M0RA" | b"M0R0" | b"M0G0" | b"M0Y0" | b"M0Y2" | b"M0Y4" | b"M2RG"
+            | b"M2RA" | b"M4RG" | b"M4RA" => Codec::MagicYuv,
+            b"LAGS" => Codec::Lagarith,
             b"CVID" => Codec::Cinepak,
             b"THEO" => Codec::Theora,
             b"VP31" | b"VP3 " => Codec::Vp3,
@@ -136,8 +144,8 @@ impl Codec {
 
 /// Splits a raw stream, such as an `.m2v` file, into packets for
 /// [`Decoder::decode`](crate::Decoder::decode). Each has one frame, or one field.
-/// FFV1, HuffYUV, Ut Video, Cinepak, Theora, VP3, VP6, WMV1, WMV2, Microsoft MPEG-4 and
-/// Sorenson Spark have no raw streams, so everything is taken for one packet there.
+/// FFV1, HuffYUV, Ut Video, MagicYUV, Lagarith, Cinepak, Theora, VP3, VP6, WMV1, WMV2,
+/// Microsoft MPEG-4 and Sorenson Spark have no raw streams, so everything is taken for one packet there.
 ///
 /// A demuxer for MPEG transport or program streams can use this too, after it
 /// has put together the contents of the packets there.
@@ -157,6 +165,8 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         }
         Codec::HuffYuv => huffyuv::packet_starts(stream),
         Codec::UtVideo => utvideo::packet_starts(stream),
+        Codec::MagicYuv => magicyuv::packet_starts(stream),
+        Codec::Lagarith => lagarith::packet_starts(stream),
         Codec::Cinepak => cinepak::packet_starts(stream),
         Codec::Theora | Codec::Vp3 => theora::packet_starts(stream),
         Codec::Vp6 | Codec::Vp6Flash | Codec::Vp6FlashAlpha => vp6::packet_starts(stream),

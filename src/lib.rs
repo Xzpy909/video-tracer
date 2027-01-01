@@ -41,6 +41,8 @@ mod frame;
 mod h263;
 mod huffyuv;
 mod idct;
+mod lagarith;
+mod magicyuv;
 mod mjpeg;
 mod motion;
 mod mpeg2;

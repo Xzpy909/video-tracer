@@ -82,19 +82,46 @@ impl<S: Copy> Picture<S> {
         value: S,
     ) -> Result<Picture<S>> {
         check_size(width, height)?;
+        Ok(Picture::with_planes(chroma, planes, value, |x, y| {
+            (width >> x, height >> y)
+        }))
+    }
+
+    /// The same without anything that is not shown. If the size is odd, Cb and Cr have
+    /// samples for the last column and row too.
+    pub fn tight(
+        width: usize,
+        height: usize,
+        chroma: ChromaFormat,
+        planes: usize,
+        value: S,
+    ) -> Result<Picture<S>> {
+        check_size(width, height)?;
+        Ok(Picture::with_planes(chroma, planes, value, |x, y| {
+            (width.div_ceil(1 << x), height.div_ceil(1 << y))
+        }))
+    }
+
+    /// `size` gets the [`shifts`](ChromaFormat::shifts) of a plane.
+    fn with_planes(
+        chroma: ChromaFormat,
+        planes: usize,
+        value: S,
+        size: impl Fn(usize, usize) -> (usize, usize),
+    ) -> Picture<S> {
         let plane = |index| {
             let (x, y) = chroma.shifts(index);
-            let (width, height) = (width >> x, height >> y);
+            let (width, height) = size(x, y);
             Plane {
                 samples: vec![value; width * height],
                 width,
                 height,
             }
         };
-        Ok(Picture {
+        Picture {
             chroma,
             planes: (0..planes).map(plane).collect(),
-        })
+        }
     }
 }
 

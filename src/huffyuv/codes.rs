@@ -1,5 +1,5 @@
 //! Codes with different lengths. Unlike in other formats, the files bring their own. Ut Video
-//! uses this too.
+//! and MagicYUV use this too.
 
 use crate::bits::BitReader;
 use crate::error::{Error, Result};
@@ -31,15 +31,15 @@ pub struct Codes {
 }
 
 impl Codes {
-    /// Takes the length of the code of every value. The longest codes start with the most
-    /// zeros.
+    /// Takes the length of the code of every value, which is 32 at most. The longest codes
+    /// start with the most zeros.
     pub fn from_lengths(lengths: &[u8]) -> Result<Codes> {
-        let mut counts = [0u32; 32];
+        let mut counts = [0u32; 33];
         for &length in lengths {
             counts[usize::from(length)] += 1;
         }
-        let mut next = [0u32; 32];
-        for length in (1..32).rev() {
+        let mut next = [0u32; 33];
+        for length in (1..33).rev() {
             let end = next[length] + counts[length];
             if end % 2 > 0 {
                 return Err(Error::Invalid("the lengths of codes"));

@@ -183,6 +183,27 @@ pub const STREAMS: &[Stream] = streams! {
     UtVideo "random-13.encoded.utvideo.avi"
     UtVideo "random-23.encoded.utvideo.avi"
     UtVideo "random-50.encoded.utvideo.avi"
+    MagicYuv "frames.magicyuv.avi"
+    MagicYuv "random-4.magicyuv.avi"
+    MagicYuv "random-6.magicyuv.avi"
+    MagicYuv "random-10.magicyuv.avi"
+    MagicYuv "random-14.magicyuv.avi"
+    MagicYuv "random-15.magicyuv.avi"
+    MagicYuv "random-24.magicyuv.avi"
+    MagicYuv "random-28.magicyuv.avi"
+    MagicYuv "random-47.magicyuv.avi"
+    MagicYuv "random-51.magicyuv.avi"
+    MagicYuv "random-13.encoded.magicyuv.avi"
+    MagicYuv "random-18.encoded.magicyuv.avi"
+    Lagarith "random-2.lagarith.avi"
+    Lagarith "random-4.lagarith.avi"
+    Lagarith "random-7.lagarith.avi"
+    Lagarith "random-12.lagarith.avi"
+    Lagarith "random-14.lagarith.avi"
+    Lagarith "random-21.lagarith.avi"
+    Lagarith "random-27.lagarith.avi"
+    Lagarith "random-39.lagarith.avi"
+    Lagarith "random-51.lagarith.avi"
     Cinepak "frames.cinepak.avi"
     Cinepak "random-11.cinepak.avi"
     Cinepak "random-35.cinepak.avi"
@@ -253,9 +274,9 @@ impl Stream {
         self.name.ends_with(".rcv")
     }
 
-    /// FFV1, HuffYUV, Ut Video, Cinepak, Theora, VP3, VP6, WMV1, WMV2, Microsoft MPEG-4 and
-    /// Sorenson Spark have no raw streams either, and Motion JPEG needs the size of the frame
-    /// if there are fields.
+    /// FFV1, HuffYUV, Ut Video, MagicYUV, Lagarith, Cinepak, Theora, VP3, VP6, WMV1, WMV2,
+    /// Microsoft MPEG-4 and Sorenson Spark have no raw streams either, and Motion JPEG needs
+    /// the size of the frame if there are fields.
     fn is_avi(&self) -> bool {
         self.name.ends_with(".avi")
     }
