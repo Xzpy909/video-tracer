@@ -71,6 +71,7 @@ mod utvideo;
 mod vc1;
 mod vlc;
 mod vp6;
+mod vp7;
 
 pub use codec::{Codec, packets};
 pub use decoder::Decoder;

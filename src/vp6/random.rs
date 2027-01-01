@@ -26,18 +26,18 @@ use super::tables5;
 
 /// Bits for the arithmetic coder, each with the probability of a 0.
 #[derive(Default)]
-struct RangeWriter(Vec<(bool, u8)>);
+pub(crate) struct RangeWriter(Vec<(bool, u8)>);
 
 impl RangeWriter {
-    fn put(&mut self, bit: bool, probability: u8) {
+    pub fn put(&mut self, bit: bool, probability: u8) {
         self.0.push((bit, probability));
     }
 
-    fn flag(&mut self, bit: bool) {
+    pub fn flag(&mut self, bit: bool) {
         self.put(bit, 128);
     }
 
-    fn number(&mut self, value: u32, count: u32) {
+    pub fn number(&mut self, value: u32, count: u32) {
         for bit in (0..count).rev() {
             self.flag(value >> bit & 1 > 0);
         }
@@ -66,7 +66,7 @@ impl RangeWriter {
     }
 
     /// Codes everything.
-    fn bytes(&self) -> Vec<u8> {
+    pub fn bytes(&self) -> Vec<u8> {
         let mut bytes: Vec<u8> = Vec::new();
         let mut low = 0u32;
         let mut range = 255u32;

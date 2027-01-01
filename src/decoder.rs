@@ -33,6 +33,7 @@ use crate::theora;
 use crate::utvideo;
 use crate::vc1;
 use crate::vp6::{self, Container};
+use crate::vp7;
 
 /// What each format has to do.
 pub(crate) trait Format: Send {
@@ -131,6 +132,7 @@ impl Decoder {
             Codec::Vc1 => Box::new(vc1::Decoder::new(threads)),
             Codec::Vp3 => Box::new(theora::Decoder::vp3(threads)),
             Codec::Vp5 => Box::new(vp6::Decoder::new(Container::Vp5, threads)),
+            Codec::Vp7 => Box::<vp7::Decoder>::default(),
             Codec::Vp6 => Box::new(vp6::Decoder::new(Container::Avi, threads)),
             Codec::Vp6Flash => Box::new(vp6::Decoder::new(Container::Flash, threads)),
             Codec::Vp6FlashAlpha => Box::new(vp6::Decoder::new(Container::FlashAlpha, threads)),
