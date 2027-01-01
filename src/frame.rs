@@ -3,6 +3,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use crate::error::{Error, Result};
 use crate::picture::{ChromaFormat, Picture};
 
 /// How to turn samples into colors, as code points of ITU-T H.273. 2 stands for
@@ -128,6 +129,53 @@ impl fmt::Debug for Frame {
 }
 
 impl Frame {
+    /// A frame that another library decoded, for [`Enhancer`](crate::Enhancer). The planes are
+    /// in the order Y, Cb, Cr, without gaps between the rows. If the size is odd, Cb and Cr
+    /// have samples for the last column and row too. Samples have 8 bits.
+    ///
+    /// # Errors
+    ///
+    /// If there are not as many planes and samples as the size and the format need.
+    pub fn from_planes(
+        (width, height): (usize, usize),
+        chroma: ChromaFormat,
+        planes: &[&[u8]],
+        timestamp: Option<i64>,
+    ) -> Result<Frame> {
+        let picture = Picture::from_planes((width, height), chroma, planes)?;
+        Ok(Frame {
+            samples: Samples::Bytes(Arc::new(picture)),
+            info: FrameInfo::new(width, height, timestamp),
+        })
+    }
+
+    /// The same for samples with 9 to 16 bits.
+    ///
+    /// # Errors
+    ///
+    /// If there are not as many planes and samples as the size and the format need, or if a
+    /// sample is too large.
+    pub fn from_planes_16(
+        (width, height): (usize, usize),
+        chroma: ChromaFormat,
+        bit_depth: u8,
+        planes: &[&[u16]],
+        timestamp: Option<i64>,
+    ) -> Result<Frame> {
+        let is_large = |sample: &u16| u32::from(*sample) >> bit_depth != 0;
+        if !matches!(bit_depth, 9..=16) || planes.iter().any(|plane| plane.iter().any(is_large)) {
+            return Err(Error::Invalid("the number of bits"));
+        }
+        let picture = Picture::from_planes((width, height), chroma, planes)?;
+        Ok(Frame {
+            samples: Samples::Words(Arc::new(picture)),
+            info: FrameInfo {
+                bit_depth,
+                ..FrameInfo::new(width, height, timestamp)
+            },
+        })
+    }
+
     /// Width of the picture in luma samples.
     pub fn width(&self) -> usize {
         self.info.width

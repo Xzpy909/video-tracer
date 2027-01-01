@@ -13,6 +13,7 @@ code for them. There are no encoders.
 | AVS2 (Chinese television, 4K) | Main and Main 10 profile with 4:2:0: I, P, F and B pictures, all shapes of blocks and transforms, skip modes, deblocking, sample adaptive offsets, adaptive loop filter, 8 and 10 bits | Separate fields, background pictures, matrices for the quantizer, more than 10 bits |
 | AVS3 (Chinese television, 8K) | Baseline profiles with 8 and 10 bits and 4:2:0: I, P and B pictures, all ways to split blocks, separate blocks for luma and chroma, affine motion, history of vectors, chroma from luma, samples without compression, matrices for the quantizer, patches, all three filters | The High profiles, separate fields, library pictures, more than 10 bits |
 | EVC (MPEG-5 Part 1) | Baseline and Main profiles with 8 to 10 bits, 4:2:0 and gray: I, P and B pictures, all tools of the Main profile with tiles, adaptive filters and a changed range of samples | Pictures with several slices, long-term references, the 4:4:4 profiles |
+| LCEVC (MPEG-5 Part 2) | Details for the video of another decoder, see [below](#details-from-lcevc): all chroma formats, 8 to 14 bits, one or two steps to a larger size, both sizes of blocks, tiles, sharpening | Noise, which the format leaves to decoders |
 | MPEG-4 Part 2 (DivX, Xvid) | Simple and Advanced Simple profile: B frames, quarter samples, global motion compensation, interlaced frames, data partitioning, packed frames in AVI; Simple Studio profile with 10 bits, 4:2:2, 4:4:4 and RGB | Other profiles: shapes, static sprites, scalable video; predicted pictures and 12 bits in the studio profiles |
 | Microsoft MPEG-4 (v1 to v3, DivX 3) | All three versions | |
 | WMV1 and WMV2 (Windows Media Video 7 and 8) | All that FFmpeg can decode, with both kinds of I pictures in WMV2 | |
@@ -177,6 +178,24 @@ command line, to a raw file with the planes of each frame:
 ```sh
 cargo run --release --example decode -- --threads 4 clip.m2v clip.yuv
 ```
+
+### Details from LCEVC
+
+LCEVC makes the video of another format larger and better. That format is mostly H.264 or HEVC,
+which this library does not decode, so `Enhancer` takes the frames of any decoder:
+
+```rust
+use video_tracer::{ChromaFormat, Enhancer, Frame};
+
+let mut enhancer = Enhancer::new();
+
+// Then each frame in the order in which they are shown, with its data. This is a unit of
+// LCEVC, or the content of user data (SEI with type 4) that starts with b4 00 50 00.
+let base = Frame::from_planes((960, 540), ChromaFormat::Yuv420, &[y, cb, cr], Some(time))?;
+let frame = enhancer.enhance(&base, &data)?;
+```
+
+`Frame::from_planes_16` is for more than 8 bits.
 
 ## Tests
 
@@ -513,6 +532,15 @@ them, and does not limit chroma when it changes the range. `TRACER_XEVDB` has to
 program for the Baseline profile, `xevdb_app`, and `TRACER_XEVD` the corrected one for the Main
 profile, `xevd_app`. `NOSIMD` has to be set for a copy that then uses only its C code.
 
+LCEVC was compared with lcevcdec, by the people behind the format: on its six test files with
+H.264 and HEVC, whose 157 frames are the same, and on more than 40,000 random streams. One of
+the files is from before the standard and does not tell its version, so it needs
+`Enhancer::with_version(0)`. lcevcdec had to be corrected in two places: its numbers overflow
+when it writes 14 bits, and it ignores a change of the sharpness or colors if no other settings
+come with it. Noise was switched off. `TRACER_LCEVC` has to name a program that uses lcevcdec.
+It gets a file such as those in `tests/data`, which `tests/lcevc.rs` reads, and the name of a
+file for the planes of all frames.
+
 Snow was compared with FFmpeg on 600 videos that its encoder made with random options, and on
 5,000 with random headers and data. They are the same. The only real file that was found was
 made by an early version of FFmpeg, and the later ones do not decode it any more.
@@ -704,8 +732,8 @@ BMP, DPX and their public specifications, and for Flash Screen Video, which Adob
 specification of SWF files describes. AVS2 was written with the source code of davs2 as the
 guide to how GB/T 33475.2 works. davs2 is under the GPL, so none of its code was taken, and
 only the tables of the standard have the same values. In the same way, uavs3d was
-the guide to how AVS3 (IEEE 1857.10) works, and xevd to how EVC (ISO/IEC 23094-1) works. No code
-was taken from them.
+the guide to how AVS3 (IEEE 1857.10) works, xevd to how EVC (ISO/IEC 23094-1) works, and
+lcevcdec to how LCEVC (ISO/IEC 23094-2) works. No code was taken from them.
 
 ## License
 

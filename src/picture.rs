@@ -102,6 +102,30 @@ impl<S: Copy> Picture<S> {
         }))
     }
 
+    /// The same with samples from somewhere else.
+    pub fn from_planes(
+        (width, height): (usize, usize),
+        chroma: ChromaFormat,
+        planes: &[&[S]],
+    ) -> Result<Picture<S>> {
+        check_size(width, height)?;
+        let count = if chroma == ChromaFormat::Gray { 1 } else { 3 };
+        let copy = |(number, samples): (usize, &&[S])| {
+            let (x, y) = chroma.shifts(number);
+            let (width, height) = (width.div_ceil(1 << x), height.div_ceil(1 << y));
+            (samples.len() == width * height).then(|| Plane {
+                samples: samples.to_vec(),
+                width,
+                height,
+            })
+        };
+        let planes: Option<Vec<_>> = planes.iter().enumerate().map(copy).collect();
+        match planes.filter(|planes| planes.len() == count) {
+            Some(planes) => Ok(Picture { chroma, planes }),
+            None => Err(Error::Invalid("the number of samples")),
+        }
+    }
+
     /// `size` gets the [`shifts`](ChromaFormat::shifts) of a plane.
     fn with_planes(
         chroma: ChromaFormat,
