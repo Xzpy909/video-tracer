@@ -4,7 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## Unreleased
 
-- MagicYUV and Lagarith are new: `Codec::MagicYuv` and `Codec::Lagarith`.
+- New formats: MagicYUV (`Codec::MagicYuv`), Lagarith (`Codec::Lagarith`) and CineForm HD
+  (`Codec::CineForm`).
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 

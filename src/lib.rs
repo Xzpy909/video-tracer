@@ -30,6 +30,7 @@
 //! ```
 
 mod bits;
+mod cineform;
 mod cinepak;
 mod codec;
 mod decoder;
