@@ -204,6 +204,11 @@ pub(crate) fn crc32(data: &[u8]) -> u32 {
 
 /// Decodes a file with FFmpeg.
 pub(crate) fn ffmpeg(path: &Path, options: &[&str]) -> Vec<u8> {
+    ffmpeg_as(path, options, &[])
+}
+
+/// The same with options for what comes out.
+pub(crate) fn ffmpeg_as(path: &Path, options: &[&str], output: &[&str]) -> Vec<u8> {
     let program = env::var_os("TRACER_FFMPEG").map_or_else(|| "ffmpeg".into(), PathBuf::from);
     let output = Command::new(program)
         .args([
@@ -212,6 +217,7 @@ pub(crate) fn ffmpeg(path: &Path, options: &[&str]) -> Vec<u8> {
         .args(options)
         .arg("-i")
         .arg(path)
+        .args(output)
         .args(["-fps_mode", "passthrough", "-f", "rawvideo", "-"])
         .output()
         .expect("FFmpeg should be installed");

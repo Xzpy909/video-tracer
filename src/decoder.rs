@@ -58,6 +58,7 @@ use crate::svq1;
 use crate::svq3;
 use crate::theora;
 use crate::truemotion;
+use crate::uncompressed;
 use crate::utvideo;
 use crate::vc1;
 use crate::vp6::{self, Container};
@@ -301,6 +302,9 @@ impl Decoder {
             Codec::Vp3 => Box::new(theora::Decoder::vp3(threads)),
             Codec::Vp4 => Box::new(theora::Decoder::vp4(threads)),
             Codec::Vp5 => Box::new(vp6::Decoder::new(Container::Vp5, threads)),
+            Codec::Uncompressed => Box::<uncompressed::Decoder>::default(),
+            Codec::CineWave => Box::new(uncompressed::Decoder::cine_wave()),
+            Codec::DnxUncompressed => Box::new(uncompressed::Decoder::dnx()),
             Codec::Vp7 => Box::<vp7::Decoder>::default(),
             Codec::Vp6 => Box::new(vp6::Decoder::new(Container::Avi, threads)),
             Codec::Vp6Flash => Box::new(vp6::Decoder::new(Container::Flash, threads)),
@@ -321,13 +325,13 @@ impl Decoder {
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4, FFV1,
     /// HuffYUV, Ut Video, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, VP3, VP4, Indeo 2,
     /// RealVideo 1 to 3, CamStudio, TSCC, TSCC2, MSA1, MTS2, ZMBV, Fraps, Dxtory, Hap, DXV,
-    /// SpeedHQ, vMix Video, Media 100, Smacker, Bink, TrueMotion 2 and the old formats of
-    /// Microsoft and QuickTime need it. So do a few MPEG-4 files that lack headers or have a wrong
-    /// size in them, and Sorenson Video 3 without its own header. Motion JPEG uses it to tell
-    /// fields from frames, and to leave out rows that are not part of the picture. Cinepak takes
-    /// this one rather than its own. VP6 in Flash videos uses it to leave out hidden columns and
-    /// rows, unless [`configure`](Self::configure) tells how many there are. The other formats
-    /// have it in their own headers and ignore this.
+    /// SpeedHQ, vMix Video, Media 100, Smacker, Bink, TrueMotion 2, video without compression and
+    /// the old formats of Microsoft and QuickTime need it. So do a few MPEG-4 files that lack
+    /// headers or have a wrong size in them, and Sorenson Video 3 without its own header. Motion
+    /// JPEG uses it to tell fields from frames, and to leave out rows that are not part of the
+    /// picture. Cinepak takes this one rather than its own. VP6 in Flash videos uses it to leave
+    /// out hidden columns and rows, unless [`configure`](Self::configure) tells how many there
+    /// are. The other formats have it in their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
@@ -335,9 +339,9 @@ impl Decoder {
     /// Tells the four characters that the container has for the format. This is
     /// optional. For ProRes they tell whether samples have 10 or 12 bits. Some old
     /// MPEG-4 encoders do things in their own way, and at times this is the only
-    /// sign of them. The same is true of Avid's Motion JPEG. Ut Video and SpeedHQ
-    /// need them, because nothing else tells which variant it is, and so does
-    /// version 4 of Smacker. Bink needs them to know its version.
+    /// sign of them. The same is true of Avid's Motion JPEG. Ut Video, SpeedHQ
+    /// and video without compression need them, because nothing else tells which
+    /// variant it is, and so does version 4 of Smacker. Bink needs them to know its version.
     pub fn set_fourcc(&mut self, fourcc: [u8; 4]) {
         self.format.set_fourcc(fourcc);
     }
@@ -346,8 +350,8 @@ impl Decoder {
     /// files need this, where it also tells how samples are predicted. So does Cinepak if the
     /// video has a palette: then it is 8. For Lagarith it tells whether frames of a single color
     /// have transparency: then it is 32. Microsoft Video 1, Microsoft RLE, CamStudio, TSCC and the
-    /// QuickTime formats need it too. In MOV files it is the depth in the sample description,
-    /// where 33 to 40 stand for 1 to 8 bits with shades of gray.
+    /// QuickTime formats need it too, and bitmaps without compression. In MOV files it is the
+    /// depth in the sample description, where 33 to 40 stand for 1 to 8 bits with shades of gray.
     pub fn set_bits_per_pixel(&mut self, bits: u16) {
         self.format.set_bits_per_pixel(bits);
     }
@@ -376,7 +380,9 @@ impl Decoder {
     /// what RealMedia files have about the video, either all of it from the size before
     /// `VIDO` on, as in MKV, or only the part after the frame rate. MSS1 and MSS2 need
     /// what ASF files have after the `BITMAPINFOHEADER`. Bink needs the four bytes with
-    /// flags from the header of the file to know whether there is transparency.
+    /// flags from the header of the file to know whether there is transparency. Some of the
+    /// formats of Avid, AJA and Pinnacle without compression need the boxes at the end of the
+    /// sample description in MOV files.
     pub fn configure(&mut self, config: &[u8]) -> Result<()> {
         self.format.configure(config)
     }

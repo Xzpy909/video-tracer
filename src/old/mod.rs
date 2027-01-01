@@ -104,7 +104,7 @@ pub(crate) enum Pixels {
 }
 
 /// The color of each number: red, green and blue.
-type Palette = [[u8; 3]; 256];
+pub(crate) type Palette = [[u8; 3]; 256];
 
 /// A picture with whole blocks, so it can be larger than what is shown.
 #[derive(Debug, Clone)]
@@ -202,7 +202,7 @@ impl Canvas {
 }
 
 /// The palettes of a Macintosh, which QuickTime uses if the file has none. `bits` is from 1 to 8.
-fn macintosh_palette(bits: u16, is_gray: bool) -> Palette {
+pub(crate) fn macintosh_palette(bits: u16, is_gray: bool) -> Palette {
     let mut palette = [[0; 3]; 256];
     match (bits, is_gray) {
         (1, _) => palette[0] = [255; 3],
@@ -288,7 +288,7 @@ pub(crate) struct Decoder<F> {
 }
 
 /// Reads a palette as AVI has it.
-fn read_palette(config: &[u8]) -> Option<Box<Palette>> {
+pub(crate) fn read_palette(config: &[u8]) -> Option<Box<Palette>> {
     let mut palette = Box::new([[0; 3]; 256]);
     for (color, &[blue, green, red, _]) in palette.iter_mut().zip(config.as_chunks().0) {
         *color = [red, green, blue];
