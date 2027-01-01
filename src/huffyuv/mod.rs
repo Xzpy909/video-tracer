@@ -10,6 +10,7 @@ mod random;
 mod rows;
 mod tables;
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use crate::bits::BitReader;
@@ -222,6 +223,8 @@ pub(crate) struct Decoder {
     size: Option<(usize, usize)>,
     bits_per_pixel: u16,
     config: Vec<u8>,
+    /// Whether packets can have slices (HuffYUV MT).
+    has_slices: bool,
     /// What comes from the three above, once a frame needs it.
     setup: Option<Setup>,
 }
@@ -229,6 +232,13 @@ pub(crate) struct Decoder {
 impl Decoder {
     pub fn new() -> Decoder {
         Decoder::default()
+    }
+
+    pub fn with_slices() -> Decoder {
+        Decoder {
+            has_slices: true,
+            ..Decoder::default()
+        }
     }
 
     fn setup(&mut self, height: usize) -> Result<&Setup> {
@@ -264,14 +274,18 @@ impl Format for Decoder {
         let size = self.size.ok_or(Error::Missing("the size of the video"))?;
         let (width, height) = size;
         check_size(width, height)?;
+        let slices = match self.has_slices {
+            true => find_slices(data, height)?,
+            false => None,
+        };
         let setup = self.setup(height)?;
         let (samples, result) = match setup.bit_depth {
             8 => {
-                let (picture, result) = decode_frame::<u8>(setup, data, size)?;
+                let (picture, result) = decode_frame::<u8>(setup, data, size, slices)?;
                 (Samples::Bytes(Arc::new(picture)), result)
             }
             _ => {
-                let (picture, result) = decode_frame::<u16>(setup, data, size)?;
+                let (picture, result) = decode_frame::<u16>(setup, data, size, slices)?;
                 (Samples::Words(Arc::new(picture)), result)
             }
         };
@@ -296,16 +310,91 @@ impl Format for Decoder {
     fn reset(&mut self) {}
 }
 
+/// The data of the slices of a picture, the lowest one first, and how many rows each has.
+type Slices<'a> = (Vec<&'a [u8]>, usize);
+
+/// Looks for a list of slices at the end of a packet.
+fn find_slices(data: &[u8], height: usize) -> Result<Option<Slices<'_>>> {
+    let Some((start, end)) = data.split_last_chunk::<16>().filter(|_| data.len() > 32) else {
+        return Ok(None);
+    };
+    let words = |bytes: &[u8]| -> Vec<usize> {
+        let words = bytes.as_chunks().0.iter();
+        words
+            .map(|&word| u32::from_le_bytes(word) as usize)
+            .collect()
+    };
+    let [0, count, rows, list] = words(end)[..] else {
+        return Ok(None);
+    };
+    if count == 1 {
+        return Ok(None);
+    }
+    if count == 0 || rows == 0 || count.checked_mul(rows).is_none_or(|all| all > height) {
+        return Err(Error::Invalid("the number of slices"));
+    }
+    let list = start.get(list..).and_then(|list| list.get(..8 * count));
+    let slices = words(list.ok_or(Error::UnexpectedEnd)?);
+    let slices = slices.as_chunks().0.iter().map(|&[at, size]| {
+        let slice = data.get(at..).and_then(|data| data.get(..size));
+        slice.ok_or(Error::UnexpectedEnd)
+    });
+    Ok(Some((slices.collect::<Result<_>>()?, rows)))
+}
+
 /// Decodes a frame. The result tells whether all of it was there.
 fn decode_frame<S: Sample + Default>(
     setup: &Setup,
     data: &[u8],
     (width, height): (usize, usize),
+    slices: Option<Slices>,
 ) -> Result<(Picture<S>, Result<()>)> {
     // Every sample of luma has at least one bit.
     if data.len() < (width * height).div_ceil(8) {
         return Err(Error::UnexpectedEnd);
     }
+    let chroma = setup.chroma();
+    if slices.is_some() && (setup.codes.is_none() || chroma.shifts(1).1 > 0) {
+        return Err(Error::Unsupported("slices of this kind"));
+    }
+    let mut picture = Picture::new(width, height, chroma, setup.planes(), S::default())?;
+    if matches!(setup.layout, Layout::Planes { .. }) {
+        for (index, plane) in picture.planes.iter_mut().enumerate() {
+            // FFmpeg stores less than there is if the size cannot be divided. The rest is
+            // filled in later.
+            let (x, y) = chroma.shifts(index);
+            plane.width = width.div_ceil(1 << x);
+            plane.height = height.div_ceil(1 << y);
+            let size = plane.width * plane.height;
+            plane.samples.resize(size, S::default());
+        }
+    }
+    let Some((slices, rows)) = slices else {
+        let result = decode_slice(setup, data, &mut picture, width, 0..height)?;
+        return Ok((picture, result));
+    };
+    let mut result = Ok(());
+    let mut end = height;
+    for slice in slices {
+        let read = decode_slice(setup, slice, &mut picture, width, end - rows..end);
+        result = result.and(read.and_then(|rows| rows));
+        end -= rows;
+    }
+    if end > 0 {
+        result = result.and(Err(Error::Invalid("there are too few slices")));
+    }
+    Ok((picture, result))
+}
+
+/// Decodes some rows, which depend on no others. The inner result tells whether all of them were
+/// there.
+fn decode_slice<S: Sample>(
+    setup: &Setup,
+    data: &[u8],
+    picture: &mut Picture<S>,
+    width: usize,
+    range: Range<usize>,
+) -> Result<Result<()>> {
     // Four bytes at a time are in the wrong order.
     let mut data = data.to_vec();
     data.resize(data.len().next_multiple_of(4), 0);
@@ -325,20 +414,14 @@ fn decode_frame<S: Sample + Default>(
     let codes = codes.ok_or(Error::Missing("the codes"))?;
 
     let chroma = setup.chroma();
-    let mut picture = Picture::new(width, height, chroma, setup.planes(), S::default())?;
+    let height = range.len();
     let mut planes = Vec::new();
     for (index, plane) in picture.planes.iter_mut().enumerate() {
         let (x, y) = chroma.shifts(index);
-        if matches!(setup.layout, Layout::Planes { .. }) {
-            // FFmpeg stores less than there is if the size cannot be divided. The rest is
-            // filled in later.
-            plane.width = width.div_ceil(1 << x);
-            plane.height = height.div_ceil(1 << y);
-            let size = plane.width * plane.height;
-            plane.samples.resize(size, S::default());
-        }
+        // There are no slices if some rows have no chroma.
+        let end = if y > 0 { plane.height } else { range.end };
         planes.push(Rows::new(
-            &mut plane.samples,
+            &mut plane.samples[(range.start >> y) * plane.width..end * plane.width],
             plane.width,
             (width >> x, height >> y),
             setup,
@@ -363,12 +446,12 @@ fn decode_frame<S: Sample + Default>(
                 (Layout::Yuv422, Prediction::Median) => 4,
                 _ => 2,
             };
-            if width % group > 0 || width < 4 && setup.prediction == Prediction::Median {
+            if !width.is_multiple_of(group) || width < 4 && setup.prediction == Prediction::Median {
                 return Err(Error::Invalid("the width"));
             }
             rows::read_yuv(setup, codes, &mut bits, [y, u, v], (width, height));
         }
         _ => return Err(Error::Invalid("the number of planes")),
     }
-    Ok((picture, bits.check()))
+    Ok(bits.check())
 }

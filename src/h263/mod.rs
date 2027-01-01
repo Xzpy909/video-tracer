@@ -4,7 +4,8 @@
 //! same as in MPEG-4, which has them from here.
 //!
 //! Sorenson Spark is the first version with another header for pictures, and another way to
-//! store large coefficients. Flash videos (`.flv`) have it. RealVideo 1 and 2 are like H.263
+//! store large coefficients. Flash videos (`.flv`) have it. Intel H.263 only has another header.
+//! RealVideo 1 and 2 are like H.263
 //! too, see [`real`].
 
 mod headers;
@@ -51,6 +52,7 @@ struct Reference {
 pub(crate) enum Variant {
     H263,
     SorensonSpark,
+    Intel,
     Real1,
     Real2,
 }
@@ -93,6 +95,7 @@ impl Decoder {
         let options = &mut self.options;
         let header = match self.variant {
             Variant::H263 => PictureHeader::read(&mut bits, options, &mut self.clock)?,
+            Variant::Intel => PictureHeader::read_intel(&mut bits, options, self.real.size)?,
             _ => PictureHeader::read_spark(&mut bits, options)?,
         };
         let options = self.options.ok_or(Error::Missing("the first header"))?;
@@ -227,6 +230,10 @@ impl Format for Decoder {
         if self.variant == Variant::SorensonSpark && !data.is_empty() {
             // Coefficients can look like the start of a picture.
             return self.decode_picture(data, timestamp, output);
+        }
+        if self.variant == Variant::Intel && data.len() == 8 {
+            // The last picture stays.
+            return Ok(());
         }
         let starts = packet_starts(data);
         if starts.is_empty() {

@@ -259,3 +259,49 @@ fn random_codes_match_ffmpeg() {
         (frames, expected)
     });
 }
+
+/// Pictures of HuffYUV MT with several slices.
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_slices_match_ffmpeg() {
+    for_each_seed("slices.huffyuv.avi", |seed, path| {
+        let random = &mut Random::new(seed);
+        let count = 1 + random.below(6) as usize;
+        let most = if random.one_in(3) { 100 } else { 20 };
+        let rows = 1 + random.below(most) as usize;
+        let size @ (width, _) = (4 * (1 + random.below(20) as usize), count * rows);
+        let depth = [16, 24, 32][random.below(3) as usize];
+        // FFmpeg puts all slices at the top of the picture if the prediction is a median.
+        let mut method = random.below(2);
+        if depth > 16 {
+            method |= random.below(2) << 6;
+        }
+        let mut config = vec![method as u8, depth as u8, (random.below(3) << 4) as u8, 0];
+        let mut bits = BitWriter::default();
+        (0..3).for_each(|_| write_lengths(random, &mut bits, 256));
+        config.extend(bits.bytes);
+        let mut packet = |_| {
+            let (mut data, mut list) = (Vec::new(), Vec::new());
+            for _ in 0..count {
+                // Even the longest codes fit in.
+                let size = (width * rows * 4 * 4 + 16) as u32;
+                list.extend([data.len() as u32, size]);
+                data.extend((0..size).map(|_| random.below(256) as u8));
+            }
+            list.extend([0, count as u32, rows as u32, data.len() as u32]);
+            data.extend(list.iter().flat_map(|word| word.to_le_bytes()));
+            data
+        };
+        let packets: Vec<_> = (0..2).map(&mut packet).collect();
+        let file = avi_with_depth(*b"HYMT", depth, size, &config, &packets);
+        fs::write(path, &file).unwrap();
+        let frames = decode_avi(Codec::HuffYuvMt, &file);
+        // With vector instructions, FFmpeg writes too much at the end of a row, which is in the
+        // next slice.
+        let mut expected = ffmpeg(path, &["-cpuflags", "0"]);
+        if depth > 16 {
+            expected = unpack(&expected, size, depth / 8);
+        }
+        (frames, expected)
+    });
+}

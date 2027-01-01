@@ -1,7 +1,11 @@
 //! Writes pictures with random contents.
 
-use super::{asus, mimic, prosumer};
+use super::{asus, imm4, mimic, prosumer};
 use crate::Codec;
+use crate::mpeg4::macroblocks::split;
+use crate::mpeg4::tables::{
+    COEFFICIENTS_INTER, ESCAPE, INTRA, PATTERNS_I, PATTERNS_LUMA, PATTERNS_P, QUANT, event,
+};
 use crate::old::{SmallBits, lzo};
 use crate::random::{BitWriter, Random, avi, compare, decode_avi};
 
@@ -493,5 +497,104 @@ fn random_nuppel_video_matches_ffmpeg() {
 fn random_nuppel_video_with_headers_matches_ffmpeg() {
     compare_video(Codec::NuppelVideo, "nuv", *b"RJPG", 1, |random, size| {
         write_nuppel_video(random, size, true)
+    });
+}
+
+/// Writes the coefficients of a block from `at` on.
+fn write_imm4_block(random: &mut Random, bits: &mut BitWriter, mut at: usize) {
+    loop {
+        let code = COEFFICIENTS_INTER[random.below(103) as usize].2;
+        let (is_last, run, _) = split(code);
+        if code == ESCAPE {
+            let is_last = random.one_in(3);
+            let run = random.below(10) as usize;
+            bits.code(&COEFFICIENTS_INTER, code);
+            bits.flag(is_last);
+            bits.put(run as u32, 6);
+            bits.put(random.signed(50) as u32 & 255, 8);
+            at += run + 1;
+            if is_last || at >= 64 {
+                return;
+            }
+            continue;
+        }
+        if at + run >= 64 && !random.one_in(10) {
+            bits.code(&COEFFICIENTS_INTER, event(true, 0, 1));
+            bits.flag(false);
+            return;
+        }
+        bits.code(&COEFFICIENTS_INTER, code);
+        bits.put(random.below(2), 1);
+        at += run + 1;
+        if is_last || at >= 64 {
+            return;
+        }
+    }
+}
+
+fn write_imm4_macroblock(random: &mut Random, bits: &mut BitWriter, is_key: bool) {
+    let chroma = random.below(4) as u16;
+    let luma = random.below(16) as u16;
+    let mut is_intra = is_key;
+    if is_key {
+        let quant = [0, QUANT][random.below(2) as usize];
+        bits.code(&PATTERNS_I, INTRA | quant | chroma);
+    } else {
+        let is_skipped = random.one_in(3);
+        bits.flag(is_skipped);
+        if is_skipped {
+            return;
+        }
+        is_intra = random.one_in(3);
+        bits.code(&PATTERNS_P, if is_intra { INTRA } else { 0 } | chroma);
+    }
+    if is_intra {
+        bits.put(random.below(2), 1);
+        bits.code(&PATTERNS_LUMA, luma);
+    } else {
+        bits.code(&PATTERNS_LUMA, luma ^ 15);
+        bits.put(random.below(4), 2);
+    }
+    for index in 0..6 {
+        if is_intra {
+            let mean = if random.one_in(10) {
+                255
+            } else {
+                random.below(256)
+            };
+            bits.put(mean, 8);
+        }
+        if (luma << 2 | chroma) >> (5 - index) & 1 != 0 {
+            write_imm4_block(random, bits, is_intra.into());
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_imm4_matches_ffmpeg() {
+    compare_video(Codec::Imm4, "imm4", *b"IMM4", 1, |random, size| {
+        let version = random.below(3);
+        // The packets can have a size, but FFmpeg would change the size of all frames.
+        let count = 1 + random.below(4);
+        let packets = (0..count).map(|number| {
+            let is_key = number == 0 || random.one_in(4);
+            let mut bits = BitWriter::default();
+            (0..8).for_each(|_| bits.put(random.below(256), 8));
+            bits.put(2 + random.below(254), 32);
+            (0..12).for_each(|_| bits.put(random.below(256), 8));
+            bits.put(if is_key { imm4::KEY } else { imm4::INTER }, 32);
+            bits.put(version, 16);
+            let most = if version == 0 { 3 } else { 20 };
+            bits.put(random.below(most), 16);
+            for _ in 0..blocks(size) / 6 {
+                write_imm4_macroblock(random, &mut bits, is_key);
+            }
+            bits.align();
+            let size = bits.bytes.len().next_multiple_of(4) + 8;
+            bits.bytes.resize(size, 0);
+            super::swap(&bits.bytes)
+        });
+        (Vec::new(), packets.collect())
     });
 }
