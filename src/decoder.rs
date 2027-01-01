@@ -1,5 +1,6 @@
 //! The decoder that programs use, which is the same for all formats.
 
+use crate::apple;
 use crate::apv;
 use crate::bink;
 use crate::cineform;
@@ -141,6 +142,8 @@ impl Decoder {
             Codec::SorensonVideo1 => Box::new(svq1::Decoder::default()),
             Codec::SorensonVideo3 => Box::new(svq3::Decoder::default()),
             Codec::Apv => Box::new(apv::Decoder::new(threads)),
+            Codec::AppleIntermediate => Box::new(apple::intermediate::Decoder::new(threads)),
+            Codec::Pixlet => Box::<apple::pixlet::Decoder>::default(),
             Codec::CineForm => Box::new(cineform::Decoder::new(threads)),
             Codec::Cinepak => Box::new(cinepak::Decoder::new()),
             Codec::Dnxhd => Box::new(dnxhd::Decoder::new(threads)),
