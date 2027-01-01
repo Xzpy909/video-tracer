@@ -46,6 +46,8 @@ code for them. There are no encoders.
 | CamStudio | 16, 24 and 32 bits, both kinds of compression | |
 | TSCC (TechSmith Screen Capture Codec) | 8, 16, 24 and 32 bits | |
 | TSCC2 (TechSmith Screen Codec 2) | Everything that is known of it | |
+| MSS1 and MSS2 (Windows Media Video 7 and 9 Screen) | Everything that FFmpeg knows of them, with parts that are WMV3 | |
+| MSA1 (ATC Screen) and MTS2 (Expression Encoder Screen) | Everything that is known of them | |
 | ZMBV (Zip Motion Blocks Video, from DOSBox) | 8, 15, 16, 24 and 32 bits, packed or not | 1, 2 and 4 bits, which no file is known to have |
 | Fraps | Versions 0 to 5 | |
 | Dxtory | Everything that FFmpeg knows | Sizes that do not fit the chroma |
@@ -221,6 +223,14 @@ TSCC was compared with FFmpeg 6.1 on four files, with up to 700 packets from eac
 two files. All are the same, except for 12 samples in one file with TSCC2. They are a little
 below 0, and FFmpeg makes 255 or so out of them instead of 0. About 2,500 random videos for each
 of the two that leave out this case are the same too.
+
+MSS1 was compared with FFmpeg 6.1 on three files, MSS2 on nine, MSA1 on one and MTS2 on two,
+with about 2,500 frames in all. They are the same, except for one file with MSS2 that has parts
+with a reduced contrast, as WMV3 can have it. FFmpeg filters the edges of blocks after it
+restores the contrast. Here the filter comes first, because WMV3 predicts later pictures from
+filtered samples with the reduced contrast. Without the filter this file is the same too. About
+2,500 random videos for each of the four formats are also the same, but these leave out parts
+that are WMV3.
 
 Fraps and Dxtory were compared with FFmpeg 8.0 on seven files. Six of them have Fraps, with 95
 whole frames in all, and one has Dxtory, with a single frame. All are the same, and so are 5,000
@@ -398,12 +408,12 @@ the start of each picture, was learned from FFmpeg's source code.
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
 MagicYUV, Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Cinepak, VP4, VP5, VP6,
 VP7, Sorenson Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN,
-Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, ZMBV, Fraps, Dxtory and the old formats of
-Microsoft and QuickTime. How they work was learned from FFmpeg's source code, and all of their
-own tables have its values. The same is true of version 2 of FFV1, which was an experiment that
-RFC 9043 does not describe. APV has a public standard, RFC 9924, but it was written with
-FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T H.261, and for Flash
-Screen Video, which Adobe's specification of SWF files describes.
+Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory
+and the old formats of Microsoft and QuickTime. How they work was learned from FFmpeg's source
+code, and all of their own tables have its values. The same is true of version 2 of FFV1, which
+was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924, but it
+was written with FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T H.261,
+and for Flash Screen Video, which Adobe's specification of SWF files describes.
 
 ## License
 

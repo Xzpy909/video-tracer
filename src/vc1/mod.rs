@@ -182,6 +182,9 @@ impl Decoder {
         }
 
         let first = PictureHeader::parse(&mut bits, &sequence, &frame, false)?;
+        if first.size != 0 {
+            return Err(Error::Unsupported("pictures of another size"));
+        }
         let mut error = None;
         let fields = self.split_frame(&sequence, first, bits, parts, &mut error);
         // For B pictures these are the ones before and after, for others the last one.
@@ -457,6 +460,52 @@ impl Decoder {
             false => output.show(frame),
         }
     }
+}
+
+/// Decodes a picture that is a part of one in MSS2. It can be larger than `width` and `height`.
+/// The other result is set if it has only half of the size.
+pub(crate) fn decode_for_screen(
+    data: &[u8],
+    width: usize,
+    height: usize,
+) -> Result<(Picture<u8>, bool)> {
+    let mut bits = BitReader::new(data);
+    let mut sequence = Sequence::for_screen(width, height, bits.peek(2) == 1)?;
+    let frame = FrameHeader::parse_main(&mut bits, &sequence, &mut Memory::default())?;
+    if frame.kinds[0] != Kind::I {
+        return Err(Error::Invalid("a part of the picture is not an I picture"));
+    }
+    let header = PictureHeader::parse(&mut bits, &sequence, &frame, false)?;
+    let is_small = match header.size {
+        0 => false,
+        3 => true,
+        _ => {
+            return Err(Error::Unsupported(
+                "pictures that are smaller in one direction",
+            ));
+        }
+    };
+    if is_small {
+        sequence.width = 16 * sequence.columns().div_ceil(2);
+        sequence.height = 16 * sequence.rows(Structure::Progressive).div_ceil(2);
+    }
+    let size = (
+        16 * sequence.columns(),
+        16 * sequence.rows(Structure::Progressive),
+    );
+    let mut picture = Picture::new(size.0, size.1, ChromaFormat::Yuv420, 3, 128)?;
+    let piece = Piece {
+        header,
+        bits,
+        row: 0,
+    };
+    let references = [None, None];
+    let decoder = Decoder::new(1);
+    let (.., error) = decoder.decode_field(&sequence, &references, None, &mut picture, vec![piece]);
+    if frame.is_reduced {
+        picture = change_range(&picture, false);
+    }
+    error.map_or(Ok((picture, is_small)), Err)
 }
 
 /// Decodes an I picture of the second kind. Returns the same as [`Decoder::decode_field`].

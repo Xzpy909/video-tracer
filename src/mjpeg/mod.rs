@@ -22,6 +22,15 @@ use crate::scan::ZIGZAG;
 use huffman::Codes;
 use scan::{Scan, ScanComponent, Tables};
 
+/// The codes for all coefficients after the first one that images have without their own: for luma,
+/// or for Cb and Cr.
+pub(crate) fn usual_codes(is_chroma: bool) -> Result<Vec<(u32, u8, u16)>> {
+    match is_chroma {
+        true => tables::AC_CHROMA.list(),
+        false => tables::AC_LUMA.list(),
+    }
+}
+
 /// Where each image of a raw stream starts.
 pub(crate) fn packet_starts(stream: &[u8]) -> Vec<usize> {
     let mut starts = Vec::new();
