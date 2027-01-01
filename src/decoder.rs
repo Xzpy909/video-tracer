@@ -11,6 +11,8 @@ use crate::ffv1;
 use crate::frame::Frame;
 use crate::h263::{self, Variant};
 use crate::huffyuv;
+use crate::indeo2;
+use crate::indeo3;
 use crate::lagarith;
 use crate::magicyuv;
 use crate::mjpeg;
@@ -92,6 +94,8 @@ impl Decoder {
             Codec::AppleVideo => Box::new(old::Decoder::<AppleVideo>::default()),
             Codec::PlanarRgb => Box::new(old::Decoder::<Planar>::default()),
             Codec::QuickDraw => Box::new(old::quickdraw::Decoder),
+            Codec::Indeo2 => Box::new(indeo2::Decoder::default()),
+            Codec::Indeo3 => Box::new(indeo3::Decoder::default()),
             Codec::SorensonVideo1 => Box::new(svq1::Decoder::default()),
             Codec::SorensonVideo3 => Box::new(svq3::Decoder::default()),
             Codec::Apv => Box::new(apv::Decoder::new(threads)),
@@ -135,8 +139,8 @@ impl Decoder {
     }
 
     /// Tells the size of the video in the container. WMV1, WMV2, WMV3, Microsoft MPEG-4,
-    /// FFV1, HuffYUV, Ut Video, Lagarith, VP3 and the old formats of Microsoft and QuickTime
-    /// need it. So do a few MPEG-4 files that lack headers or have a wrong size in them, and
+    /// FFV1, HuffYUV, Ut Video, Lagarith, VP3, Indeo 2 and the old formats of Microsoft and
+    /// QuickTime need it. So do a few MPEG-4 files that lack headers or have a wrong size in them, and
     /// Sorenson Video 3 without its own header. Motion JPEG uses it to tell fields from frames,
     /// and to leave out rows that are not part of the picture. Cinepak takes this one rather
     /// than its own. VP6 in Flash videos uses it to leave out hidden columns and rows, unless

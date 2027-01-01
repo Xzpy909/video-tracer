@@ -1,8 +1,8 @@
 //! The formats, and what containers call them.
 
 use crate::{
-    apv, cineform, cinepak, dnxhd, dv, ffv1, h263, huffyuv, lagarith, magicyuv, mjpeg, mpeg2,
-    mpeg4, msmpeg4, old, prores, svq1, svq3, theora, utvideo, vc1, vp6,
+    apv, cineform, cinepak, dnxhd, dv, ffv1, h263, huffyuv, indeo2, indeo3, lagarith, magicyuv,
+    mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3, theora, utvideo, vc1, vp6,
 };
 
 /// A video format.
@@ -51,6 +51,10 @@ pub enum Codec {
     PlanarRgb,
     /// QuickDraw pictures (PICT) in QuickTime files.
     QuickDraw,
+    /// Intel Indeo 2.
+    Indeo2,
+    /// Intel Indeo 3.
+    Indeo3,
     /// Sorenson Video 1 from QuickTime 3, which is also called SVQ1.
     SorensonVideo1,
     /// Sorenson Video 3 from QuickTime 5, which is also called SVQ3.
@@ -138,6 +142,8 @@ impl Codec {
             b"RPZA" | b"AZPR" => Codec::AppleVideo,
             b"8BPS" => Codec::PlanarRgb,
             b"QDRW" => Codec::QuickDraw,
+            b"RT21" => Codec::Indeo2,
+            b"IV31" | b"IV32" => Codec::Indeo3,
             b"SVQ1" | b"SVQI" => Codec::SorensonVideo1,
             b"SVQ3" => Codec::SorensonVideo3,
             b"APV1" => Codec::Apv,
@@ -194,6 +200,8 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::AppleVideo
         | Codec::PlanarRgb
         | Codec::QuickDraw => old::packet_starts(stream),
+        Codec::Indeo2 => indeo2::packet_starts(stream),
+        Codec::Indeo3 => indeo3::packet_starts(stream),
         Codec::SorensonVideo1 => svq1::packet_starts(stream),
         Codec::SorensonVideo3 => svq3::packet_starts(stream),
         Codec::Apv => apv::packet_starts(stream),
