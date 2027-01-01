@@ -94,6 +94,7 @@ FORMAT=avi mpeg frames.magicyuv.avi "$small" -frames:v 1 -c:v magicyuv -pred med
     -pix_fmt yuv420p
 FORMAT=avi mpeg frames.cineform.avi testsrc2=size=128x72:rate=25 -frames:v 1 -c:v cfhd -quality low \
     -pix_fmt yuv422p10le
+FORMAT=avi mpeg frames.svq1.avi "$small" -frames:v 4 -c:v svq1 -g 3
 # Here the planes are green, blue and red.
 FORMAT=avi PLANES=gbrp mpeg frames.cinepak.avi "$small" -frames:v 4 -c:v cinepak -g 3
 FORMAT=avi mpeg frames.theora.avi testsrc2=size=118x70:rate=25 -frames:v 7 -c:v libtheora -g 6 \

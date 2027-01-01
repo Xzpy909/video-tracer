@@ -8,7 +8,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::CineForm`), APV (`Codec::Apv`), Microsoft Video 1 (`Codec::MicrosoftVideo1`),
   Microsoft RLE (`Codec::MicrosoftRle`), and from QuickTime Animation
   (`Codec::QuickTimeAnimation`), Graphics (`Codec::QuickTimeGraphics`), Apple Video
-  (`Codec::AppleVideo`), Planar RGB (`Codec::PlanarRgb`) and QuickDraw (`Codec::QuickDraw`).
+  (`Codec::AppleVideo`), Planar RGB (`Codec::PlanarRgb`), QuickDraw (`Codec::QuickDraw`) and
+  Sorenson Video 1 (`Codec::SorensonVideo1`).
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 

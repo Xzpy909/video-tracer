@@ -59,6 +59,7 @@ mod prores;
 mod random;
 mod scan;
 mod startcode;
+mod svq1;
 mod theora;
 mod utvideo;
 #[allow(dead_code)]

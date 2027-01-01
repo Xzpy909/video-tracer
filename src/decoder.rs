@@ -23,6 +23,7 @@ use crate::old::{
 };
 use crate::output::Output;
 use crate::prores;
+use crate::svq1;
 use crate::theora;
 use crate::utvideo;
 use crate::vc1;
@@ -90,6 +91,7 @@ impl Decoder {
             Codec::AppleVideo => Box::new(old::Decoder::<AppleVideo>::default()),
             Codec::PlanarRgb => Box::new(old::Decoder::<Planar>::default()),
             Codec::QuickDraw => Box::new(old::quickdraw::Decoder),
+            Codec::SorensonVideo1 => Box::new(svq1::Decoder::default()),
             Codec::Apv => Box::new(apv::Decoder::new(threads)),
             Codec::CineForm => Box::new(cineform::Decoder::new(threads)),
             Codec::Cinepak => Box::new(cinepak::Decoder::new()),
