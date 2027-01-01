@@ -5,7 +5,7 @@ mod intra;
 mod motion;
 #[cfg(test)]
 mod random;
-mod residue;
+pub(crate) mod residue;
 mod tables;
 
 use std::borrow::Cow;
@@ -77,40 +77,52 @@ impl Sequence {
 
     /// Reads what follows the sequence header.
     fn extend(&mut self, bits: &mut BitReader) {
-        if bits.take(4) != 2 {
-            return;
-        }
-        bits.skip(3); // What kind of television it was made for.
-        let mut color = Color {
-            full_range: Some(bits.flag()),
-            ..Color::default()
-        };
-        if bits.flag() {
-            color.primaries = bits.take(8) as u8;
-            color.transfer = bits.take(8) as u8;
-            color.matrix = bits.take(8) as u8;
-        }
-        let width = bits.take(14);
-        bits.skip(1);
-        let height = bits.take(14);
-        if bits.check().is_ok() {
+        if let Some((color, size)) = read_display(bits) {
             self.color = color;
-            self.display_size = Some((width, height)).filter(|&(w, h)| w > 0 && h > 0);
+            self.display_size = size;
         }
     }
 
     fn pixel_aspect(&self) -> Option<(u32, u32)> {
-        let (x, y) = match self.aspect_code {
-            1 => return Some((1, 1)),
-            2 => (4, 3),
-            3 => (16, 9),
-            4 => (221, 100),
-            _ => return None,
-        };
         let whole = (self.width as u32, self.height as u32);
-        let (width, height) = self.display_size.unwrap_or(whole);
-        Some(reduce(x * height, y * width))
+        pixel_aspect(self.aspect_code, self.display_size.unwrap_or(whole))
     }
+}
+
+/// Reads the extension that tells how to show the video: the meaning of its colors, and the
+/// size of the part that should be shown.
+pub(crate) fn read_display(bits: &mut BitReader) -> Option<(Color, Option<(u32, u32)>)> {
+    if bits.take(4) != 2 {
+        return None;
+    }
+    bits.skip(3); // What kind of television it was made for.
+    let mut color = Color {
+        full_range: Some(bits.flag()),
+        ..Color::default()
+    };
+    if bits.flag() {
+        color.primaries = bits.take(8) as u8;
+        color.transfer = bits.take(8) as u8;
+        color.matrix = bits.take(8) as u8;
+    }
+    let width = bits.take(14);
+    bits.skip(1);
+    let height = bits.take(14);
+    bits.check().ok()?;
+    let size = Some((width, height)).filter(|&(w, h)| w > 0 && h > 0);
+    Some((color, size))
+}
+
+/// The shape of a pixel, from the code for the shape of the part that is shown.
+pub(crate) fn pixel_aspect(code: u32, (width, height): (u32, u32)) -> Option<(u32, u32)> {
+    let (x, y) = match code {
+        1 => return Some((1, 1)),
+        2 => (4, 3),
+        3 => (16, 9),
+        4 => (221, 100),
+        _ => return None,
+    };
+    Some(reduce(x * height, y * width))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -799,7 +811,7 @@ const MISSING: Macroblock = Macroblock {
 
 /// Removes two bits wherever they were put in so that the data does not look like a start code:
 /// they are at the end of a byte with the value 2 after two that are 0.
-fn unescape(data: &[u8]) -> Cow<'_, [u8]> {
+pub(crate) fn unescape(data: &[u8]) -> Cow<'_, [u8]> {
     let is_escape = |at: usize| at >= 2 && data[at - 2..=at] == [0, 0, 2];
     if !(2..data.len()).any(is_escape) {
         return Cow::Borrowed(data);

@@ -16,6 +16,8 @@ guides to how the formats behave, or as the source of values in the constant tab
 - libjpeg-turbo (https://libjpeg-turbo.org): the source of the table values of Motion JPEG
 - libtheora (https://www.theora.org), by the Xiph.Org Foundation: a guide for Theora where
   the specification was not clear
+- davs2 (https://github.com/pkuvcl/davs2): a guide for AVS2. It is under the GPL, so none of
+  its code is here
 - Intel Media SDK (https://github.com/Intel-Media-SDK/MediaSDK): a guide for VC-1
 
 The formats and their tables are defined by public standards and specifications from ITU,
