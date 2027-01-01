@@ -19,11 +19,15 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::Escape124`, `Codec::Escape130`), IBM UltiMotion (`Codec::UltiMotion`), KMVC
   (`Codec::Kmvc`), LEAD MCMP (`Codec::Lead`), MidiVid VQ, 3.0 and Archive (`Codec::MidiVid`,
   `Codec::MidiVid3`, `Codec::MidiVidArchive`), Motion Pixels (`Codec::MotionPixels`), QPEG
-  (`Codec::Qpeg`), RivaTuner Video (`Codec::RivaTuner`), ViewQuest VQC (`Codec::Vqc`), Apple
-  Intermediate Codec (`Codec::AppleIntermediate`), Apple Pixlet (`Codec::Pixlet`), APV
-  (`Codec::Apv`), Microsoft Video 1 (`Codec::MicrosoftVideo1`), Microsoft RLE
-  (`Codec::MicrosoftRle`), and from QuickTime Animation (`Codec::QuickTimeAnimation`), Graphics
-  (`Codec::QuickTimeGraphics`), Apple Video (`Codec::AppleVideo`), Planar RGB
+  (`Codec::Qpeg`), RivaTuner Video (`Codec::RivaTuner`), ViewQuest VQC (`Codec::Vqc`), FM Screen
+  Capture (`Codec::FmScreen`), LEAD Screen Capture (`Codec::LeadScreen`), Mandsoft
+  (`Codec::Mandsoft`), MatchWare (`Codec::MatchWare`), RemotelyAnywhere
+  (`Codec::RemotelyAnywhere`), Rsupport (`Codec::Rsupport`), Screen Recorder Gold
+  (`Codec::ScreenRecorderGold`), Screenpresso (`Codec::Screenpresso`), VMware (`Codec::VMware`),
+  WinCAM (`Codec::WinCam`), Apple Intermediate Codec (`Codec::AppleIntermediate`), Apple Pixlet
+  (`Codec::Pixlet`), APV (`Codec::Apv`), Microsoft Video 1 (`Codec::MicrosoftVideo1`), Microsoft
+  RLE (`Codec::MicrosoftRle`), and from QuickTime Animation (`Codec::QuickTimeAnimation`),
+  Graphics (`Codec::QuickTimeGraphics`), Apple Video (`Codec::AppleVideo`), Planar RGB
   (`Codec::PlanarRgb`), QuickDraw (`Codec::QuickDraw`), Sorenson Video 1 and 3
   (`Codec::SorensonVideo1`, `Codec::SorensonVideo3`), Indeo 2 to 5 (`Codec::Indeo2`,
   `Codec::Indeo3`, `Codec::Indeo4`, `Codec::Indeo5`), RealVideo 1 to 4 and 6

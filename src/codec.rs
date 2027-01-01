@@ -172,6 +172,27 @@ pub enum Codec {
     MotionPixels,
     /// ViewQuest VQC.
     Vqc,
+    /// FM Screen Capture (FMVC).
+    FmScreen,
+    /// LEAD Screen Capture (LSCR).
+    LeadScreen,
+    /// Mandsoft Screen Capture (MSCC).
+    Mandsoft,
+    /// MatchWare Screen Capture (MWSC).
+    MatchWare,
+    /// RemotelyAnywhere Screen Capture (RASC).
+    RemotelyAnywhere,
+    /// The screen capture formats of Rsupport (RSCC) and innoHeim (ISCC). They need
+    /// [`set_fourcc`](crate::Decoder::set_fourcc).
+    Rsupport,
+    /// Screen Recorder Gold (SRGC).
+    ScreenRecorderGold,
+    /// Screenpresso (SPV1).
+    Screenpresso,
+    /// The videos of VMware (VMnc).
+    VMware,
+    /// WinCAM Motion Video (WCMV).
+    WinCam,
     /// VC-3 (SMPTE ST 2019-1), known as Avid DNxHD and DNxHR.
     Dnxhd,
     /// DV with 25, 50 or 100 Mbit/s: DV and DVCAM (IEC 61834), DVCPRO, DVCPRO50 (ITU-R
@@ -431,6 +452,16 @@ impl Codec {
             b"MV30" => Codec::MidiVid3,
             b"MVHA" => Codec::MidiVidArchive,
             b"VQC1" | b"VQC2" => Codec::Vqc,
+            b"FMVC" => Codec::FmScreen,
+            b"LSCR" => Codec::LeadScreen,
+            b"MSCC" => Codec::Mandsoft,
+            b"MWSC" => Codec::MatchWare,
+            b"RASC" => Codec::RemotelyAnywhere,
+            b"RSCC" | b"ISCC" => Codec::Rsupport,
+            b"SRGC" => Codec::ScreenRecorderGold,
+            b"SPV1" => Codec::Screenpresso,
+            b"VMNC" => Codec::VMware,
+            b"WCMV" => Codec::WinCam,
             b"MJPB" => Codec::MotionJpegB,
             b"SP53" | b"SP54" | b"SP55" | b"SP56" | b"SP57" | b"SP58" => Codec::Sp5x,
             b"AMVF" => Codec::Amv,
@@ -598,6 +629,16 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::MidiVidArchive
         | Codec::MotionPixels
         | Codec::Vqc
+        | Codec::FmScreen
+        | Codec::LeadScreen
+        | Codec::Mandsoft
+        | Codec::MatchWare
+        | Codec::RemotelyAnywhere
+        | Codec::Rsupport
+        | Codec::ScreenRecorderGold
+        | Codec::Screenpresso
+        | Codec::VMware
+        | Codec::WinCam
         | Codec::CanopusLossless
         | Codec::LclMszh
         | Codec::LclZlib

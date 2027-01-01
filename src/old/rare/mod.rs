@@ -14,7 +14,7 @@ mod motion_pixels;
 mod paint;
 mod qpeg;
 #[cfg(test)]
-mod random;
+pub(super) mod random;
 mod rivatuner;
 mod ultimotion;
 mod vqc;

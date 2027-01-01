@@ -210,6 +210,18 @@ impl Decoder {
             Codec::MidiVidArchive => Box::new(old::rare::midivid_archive()),
             Codec::MotionPixels => Box::<old::rare::MotionPixels>::default(),
             Codec::Vqc => Box::new(old::rare::vqc()),
+            Codec::FmScreen => Box::<old::screen::Decoder<old::screen::Fm>>::default(),
+            Codec::LeadScreen => Box::<old::screen::Decoder<old::screen::Lead>>::default(),
+            Codec::Mandsoft => Box::<old::screen::Decoder<old::screen::Mandsoft>>::default(),
+            Codec::MatchWare => Box::<old::screen::Decoder<old::screen::MatchWare>>::default(),
+            Codec::RemotelyAnywhere => Box::<old::screen::RemotelyAnywhere>::default(),
+            Codec::Rsupport => Box::<old::screen::Decoder<old::screen::Rsupport>>::default(),
+            Codec::ScreenRecorderGold => Box::<old::screen::Decoder<old::screen::Gold>>::default(),
+            Codec::Screenpresso => {
+                Box::<old::screen::Decoder<old::screen::Screenpresso>>::default()
+            }
+            Codec::VMware => Box::<old::screen::Decoder<old::screen::VMware>>::default(),
+            Codec::WinCam => Box::<old::screen::Decoder<old::screen::WinCam>>::default(),
             Codec::JpegLs => Box::new(jpegls::Decoder),
             Codec::MotionJpegB => Box::new(mjpeg::format_b::Decoder::new()),
             Codec::SigmatelJpeg => Box::new(mjpeg::stacked::Decoder::new()),
