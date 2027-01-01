@@ -18,7 +18,7 @@ code for them. There are no encoders.
 | Sorenson Spark (FLV1, old Flash videos) | Both versions, any size, pictures that no other one is predicted from | The deblocking that a player may do before it shows a picture |
 | VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform, both kinds of I pictures | Windows Media Image, pictures that change their size |
 | ProRes | From Proxy to 4444 XQ, 10 and 12 bits, transparency, interlaced video | ProRes RAW, which is another format |
-| Motion JPEG | Baseline and progressive JPEG with 8 bits, every common arrangement of colors, two fields in a packet | Lossless and hierarchical JPEG, arithmetic coding, 12 bits |
+| Motion JPEG | Baseline and progressive JPEG with 8 or 12 bits, lossless JPEG with 2 to 16 bits, arithmetic coding, every common arrangement of colors, transparency, CMYK (turned into RGB), two fields in a packet | Hierarchical JPEG, lossless JPEG with arithmetic coding, two components |
 | Motion JPEG B, SP5X, AMV, Sigmatel Motion Video, MxPEG | Everything that FFmpeg knows of them | The sound in MxPEG |
 | ASUS V1 and V2, ATI VCR1, Auravision Aura 1 and 2, Brooktree ProSumer, Cirrus Logic AccuPak, Creative YUV, Miro VideoXL, Winnov WNV1 | Everything that is known of them | |
 | CPiA | 4:2:0 | 4:2:2, smaller pictures |
@@ -385,6 +385,16 @@ Sigmatel's, which only puts several pictures into a usual image. JPEG-LS is the 
 FFmpeg on four real images and 3,000 random ones, and the same as in CharLS on 5,500 random
 images. FFmpeg loses images with restart intervals after their first row, and does not know
 images where the colors take turns after each sample. Here both give the same as CharLS.
+
+The rarer kinds of JPEG were compared too. 3,000 random images each with 12 bits, without
+losses and with four components are the same as in FFmpeg, and so are a real image with 12 bits
+and a real video without losses with 20 frames. FFmpeg does not know arithmetic coding, so
+about 7,500 images were turned into it with libjpeg-turbo, and they give the same pictures as
+before. About 190 images that libjpeg-turbo stored without losses, with 2 to 16 bits, come out
+as they were. FFmpeg reads the largest difference in such images with 16 bits in another way
+than the standard. When it adds black to CMYK images it always rounds down, which makes white a
+bit darker, and so samples can differ by 1. RGB images without losses that have 9 bits are
+taken for those with 8 bits that FFmpeg writes, where two of the colors are differences.
 
 JPEG 2000 was compared with FFmpeg 8.0.1 on about 40 real files: the conformance files of the
 standard, files with the faster blocks of HTJ2K, digital cinema and videos in MXF, MOV and AVI,

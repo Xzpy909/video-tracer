@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::{Decoder as Images, Facts, Target};
+use super::{Decoder as Images, Facts, Process, Target};
 use crate::decoder::Format;
 use crate::error::{Error, Result};
 use crate::frame::{Color, FieldOrder, Frame, FrameInfo, Samples};
@@ -84,7 +84,9 @@ impl Format for Decoder {
                 (_, picture) => Target::First(picture),
             };
             let facts = &mut Facts::default();
-            let mut image = self.images.new_image(&image_header, false, target, facts)?;
+            let mut image =
+                self.images
+                    .new_image(&image_header, Process::BASELINE, target, facts)?;
             let read = field.and_then(|field| {
                 let [luma, chroma] = field.weights;
                 self.images.weights = [Some(luma), Some(chroma), None, None];

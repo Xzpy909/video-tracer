@@ -3,9 +3,12 @@
 //!
 //! Interlaced video has two images in each packet, one for each field.
 
+mod arithmetic;
 pub(crate) mod bare;
 pub(crate) mod format_b;
+mod four;
 mod huffman;
+mod lossless;
 pub(crate) mod media100;
 pub(crate) mod mxpeg;
 #[cfg(test)]
@@ -24,7 +27,7 @@ use crate::frame::{Color, FieldOrder, Frame, FrameInfo, Samples, reduce};
 use crate::idct;
 use crate::jpegls;
 use crate::output::Output;
-use crate::picture::{ChromaFormat, Picture, check_size};
+use crate::picture::{ChromaFormat, Picture, Sample, check_size};
 use crate::scan::ZIGZAG;
 use crate::uncompressed;
 
@@ -97,10 +100,10 @@ struct Component {
     plane: usize,
     /// The number of blocks in each row.
     columns: usize,
-    /// The number of blocks that can be seen in each direction.
+    /// The number of blocks that can be seen in each direction, or of samples in lossless images.
     visible_columns: usize,
     visible_rows: usize,
-    /// Which blocks have not been decoded.
+    /// Which blocks have not been decoded, or which rows of lossless images.
     lost: Vec<bool>,
     /// The coefficients, if they come in several scans.
     blocks: Vec<idct::Block>,
@@ -109,18 +112,61 @@ struct Component {
 /// Avid's files have 10 rows more in American television, and 16 in European.
 const MOST_HIDDEN_ROWS: usize = 16;
 
+/// How an image is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Each block comes as a whole.
+    Sequential,
+    /// The coefficients of a block come in several scans.
+    Progressive,
+    /// There are no blocks, only the differences to samples before.
+    Lossless,
+}
+
+/// What the marker before the header of an image says.
+#[derive(Debug, Clone, Copy)]
+struct Process {
+    kind: Kind,
+    is_arithmetic: bool,
+}
+
+impl Process {
+    /// The usual one.
+    const BASELINE: Process = Process {
+        kind: Kind::Sequential,
+        is_arithmetic: false,
+    };
+
+    fn new(marker: u8) -> Result<Process> {
+        let kind = match marker {
+            0xc0..=0xc2 | 0xc9 | 0xca if marker & 3 == 2 => Kind::Progressive,
+            0xc0..=0xc2 | 0xc9 | 0xca => Kind::Sequential,
+            0xc3 => Kind::Lossless,
+            0xcb => return Err(Error::Unsupported("lossless JPEG with arithmetic coding")),
+            0xf7 => return Err(Error::Unsupported("JPEG-LS in an image of this kind")),
+            _ => return Err(Error::Unsupported("hierarchical JPEG")),
+        };
+        Ok(Process {
+            kind,
+            is_arithmetic: marker > 0xc8,
+        })
+    }
+}
+
 /// An image that is being decoded: a frame or a field.
-struct Image {
+struct Image<S = u8> {
     width: usize,
     height: usize,
-    is_progressive: bool,
+    process: Process,
+    /// The number of bits of each sample.
+    depth: u8,
     chroma: ChromaFormat,
     components: Vec<Component>,
     /// The number of units, which have some blocks of every component.
     columns: usize,
     rows: usize,
     /// The whole frame. What is lost keeps the samples of the last one.
-    picture: Picture<u8>,
+    picture: Picture<S>,
     first_line: usize,
     step: usize,
 }
@@ -130,8 +176,11 @@ struct Image {
 struct Facts {
     color: Color,
     pixel_aspect: Option<(u32, u32)>,
-    /// Whether Adobe's marker says that the components are red, green and blue.
-    is_rgb: bool,
+    /// What Adobe's marker says about the components: 0 for red, green and blue, or for ink, 1
+    /// for Y, Cb and Cr, and 2 for the same with black.
+    transform: Option<u8>,
+    /// Whether lossless images by Pegasus have differences between colors.
+    has_differences: bool,
     /// Whether the last row comes first.
     is_upside_down: bool,
 }
@@ -168,14 +217,58 @@ impl Facts {
 }
 
 /// Where an image goes.
-enum Target {
+enum Target<S = u8> {
     /// It is the whole frame. It gets the picture of the last one if there is one.
-    Frame(Option<Picture<u8>>),
+    Frame(Option<Picture<S>>),
     /// It is the first field of one.
-    First(Option<Picture<u8>>),
+    First(Option<Picture<S>>),
     /// It is the other field, which has these lines. It gets the picture that has the
     /// first one.
-    Second(usize, Picture<u8>),
+    Second(usize, Picture<S>),
+}
+
+/// A sample of an image with 8 bits, or with more. Lossless images always have the larger ones
+/// while they are decoded.
+trait Pixel: Sample {
+    /// Turns coefficients into samples.
+    fn put(block: &mut idct::Block, samples: &mut [Self], stride: usize);
+    fn wrap(picture: Arc<Picture<Self>>) -> Samples;
+    /// Remembers a frame, for what is lost in the next one.
+    fn keep(decoder: &mut Decoder, picture: &Arc<Picture<Self>>);
+}
+
+impl Pixel for u8 {
+    #[inline(always)]
+    fn put(block: &mut idct::Block, samples: &mut [u8], stride: usize) {
+        idct::simple(block);
+        idct::put(block, samples, stride);
+    }
+
+    fn wrap(picture: Arc<Picture<u8>>) -> Samples {
+        Samples::Bytes(picture)
+    }
+
+    fn keep(decoder: &mut Decoder, picture: &Arc<Picture<u8>>) {
+        decoder.last = Some(picture.clone());
+    }
+}
+
+impl Pixel for u16 {
+    #[inline(always)]
+    fn put(block: &mut idct::Block, samples: &mut [u16], stride: usize) {
+        idct::vc3_12(block);
+        for (row, values) in samples.chunks_mut(stride).zip(block.as_chunks::<8>().0) {
+            for (sample, &value) in row[..8].iter_mut().zip(values) {
+                *sample = value.clamp(0, 4095) as u16;
+            }
+        }
+    }
+
+    fn wrap(picture: Arc<Picture<u16>>) -> Samples {
+        Samples::Words(picture)
+    }
+
+    fn keep(_: &mut Decoder, _: &Arc<Picture<u16>>) {}
 }
 
 pub(crate) struct Decoder {
@@ -210,6 +303,7 @@ impl Decoder {
             tables: Tables {
                 dc: [table(tables::DC_LUMA), table(tables::DC_CHROMA), None, None],
                 ac: [table(tables::AC_LUMA), table(tables::AC_CHROMA), None, None],
+                conditions: arithmetic::Conditions::default(),
             },
             uncompressed: uncompressed::Decoder::default(),
             last: None,
@@ -231,15 +325,16 @@ impl Decoder {
 
     /// Reads the segments of an image up to its end, and takes them from the data. The
     /// image is still there after an error if some of it may be fine.
-    fn read_image(
+    fn read_image<S: Pixel>(
         &mut self,
         rest: &mut &[u8],
-        target: Target,
+        target: Target<S>,
         facts: &mut Facts,
-    ) -> Result<(Image, Result<()>)> {
+    ) -> Result<(Image<S>, Result<()>)> {
         let data = *rest;
         let mut target = Some(target);
-        let mut image: Option<Image> = None;
+        self.tables.conditions = arithmetic::Conditions::default();
+        let mut image: Option<Image<S>> = None;
         let mut result = Ok(());
         let mut restart_interval = 0;
         let mut at = 0;
@@ -273,19 +368,18 @@ impl Decoder {
             };
             at += 2 + segment.len();
             let read = match marker {
-                0xc0..=0xc2 => match target.take() {
-                    Some(target) => {
-                        image = Some(self.new_image(segment, marker == 0xc2, target, facts)?);
-                        Ok(())
-                    }
-                    None => Err(Error::Invalid("an image has two headers")),
-                },
-                0xc3 | 0xf7 => return Err(Error::Unsupported("lossless JPEG")),
-                0xc9..=0xcb | 0xcd..=0xcf => {
-                    return Err(Error::Unsupported("JPEG with arithmetic coding"));
-                }
-                0xc5..=0xc7 => return Err(Error::Unsupported("hierarchical JPEG")),
                 0xc4 => self.read_codes(segment),
+                0xcc => self.tables.conditions.read(segment),
+                0xc0..=0xcf | 0xf7 => {
+                    let process = Process::new(marker)?;
+                    match target.take() {
+                        Some(target) => {
+                            image = Some(self.new_image(segment, process, target, facts)?);
+                            Ok(())
+                        }
+                        None => Err(Error::Invalid("an image has two headers")),
+                    }
+                }
                 0xdb => self.read_weights(segment),
                 0xdd if segment.len() < 2 => Err(Error::UnexpectedEnd),
                 0xdd => {
@@ -329,16 +423,26 @@ impl Decoder {
     }
 
     /// Reads the header of an image.
-    fn new_image(
+    fn new_image<S: Pixel>(
         &self,
         data: &[u8],
-        is_progressive: bool,
-        target: Target,
+        process: Process,
+        target: Target<S>,
         facts: &mut Facts,
-    ) -> Result<Image> {
+    ) -> Result<Image<S>> {
         let (head, list) = data.split_at_checked(6).ok_or(Error::UnexpectedEnd)?;
-        if head[0] != 8 {
-            return Err(Error::Unsupported("JPEG with more than 8 bits"));
+        let is_lossless = process.kind == Kind::Lossless;
+        // Differences need one bit more.
+        let depth = match is_lossless && facts.has_differences {
+            true => 9,
+            false => head[0],
+        };
+        let is_wide = size_of::<S>() > 1;
+        match head[0] {
+            2..=16 if is_lossless && is_wide => {}
+            8 if !is_lossless && !is_wide => {}
+            12 if !is_lossless && is_wide => {}
+            _ => return Err(Error::Unsupported("JPEG with this number of bits")),
         }
         let (width, height) = (number(head, 3), number(head, 1));
         check_size(width, height)?;
@@ -359,7 +463,12 @@ impl Decoder {
                 sizes[0] = (1, 1);
                 ChromaFormat::Gray
             }
-            [luma, cb, cr] if cb == cr && luma.0 % cb.0 == 0 && luma.1 % cb.1 == 0 => {
+            [luma, cb, cr, black] if luma != black || cb != cr => {
+                return Err(Error::Unsupported("this size of color planes in JPEG"));
+            }
+            [luma, cb, cr] | [luma, cb, cr, _]
+                if cb == cr && luma.0 % cb.0 == 0 && luma.1 % cb.1 == 0 =>
+            {
                 let shift = |a: usize, b: usize| match a / b {
                     3 => usize::MAX,
                     ratio => ratio.ilog2() as usize,
@@ -367,11 +476,23 @@ impl Decoder {
                 ChromaFormat::from_shifts(shift(luma.0, cb.0), shift(luma.1, cb.1))
                     .ok_or(Error::Unsupported("this size of color planes in JPEG"))?
             }
-            [_, _, _] => return Err(Error::Unsupported("this size of color planes in JPEG")),
-            _ => return Err(Error::Unsupported("JPEG with 2 or 4 components")),
+            [_, _, _] | [_, _, _, _] => {
+                return Err(Error::Unsupported("this size of color planes in JPEG"));
+            }
+            _ => return Err(Error::Unsupported("JPEG with 2 or more than 4 components")),
         };
         let names: Vec<_> = list.iter().map(|component| component[0]).collect();
-        let is_rgb = chroma == ChromaFormat::Yuv444 && (facts.is_rgb || names == b"RGB");
+        if names == b"CMYK" {
+            facts.transform = Some(0);
+        }
+        // Ink is turned into red, green and blue at the end.
+        let is_rgb = chroma == ChromaFormat::Yuv444
+            && match sizes.len() {
+                // Almost all images without losses are like this, and few of them say so.
+                _ if is_lossless && sizes[0] == (1, 1) => facts.transform.is_none_or(|t| t == 0),
+                3 => facts.transform == Some(0) || names == b"RGB",
+                _ => false,
+            };
         if is_rgb {
             facts.color.matrix = 0;
         }
@@ -379,9 +500,11 @@ impl Decoder {
         let (across, down) = sizes[0];
         let columns = width.div_ceil(8 * across);
         let rows = height.div_ceil(8 * down);
+        let is_progressive = process.kind == Kind::Progressive;
+        let unit = if is_lossless { 1 } else { 8 };
         let component = |index: usize| {
             let (own_across, own_down) = sizes[index];
-            let visible = |size: usize, own: usize, all: usize| (size * own).div_ceil(8 * all);
+            let visible = |size: usize, own: usize, all: usize| (size * own).div_ceil(unit * all);
             let blocks = columns * own_across * rows * own_down;
             Component {
                 name: names[index],
@@ -391,11 +514,18 @@ impl Decoder {
                 weights: [0; 64],
                 has_weights: false,
                 // Green comes first in frames.
-                plane: if is_rgb { [2, 0, 1][index] } else { index },
+                plane: if is_rgb { [2, 0, 1, 3][index] } else { index },
                 columns: columns * own_across,
                 visible_columns: visible(width, own_across, across),
                 visible_rows: visible(height, own_down, down),
-                lost: vec![true; blocks],
+                lost: vec![
+                    true;
+                    if is_lossless {
+                        8 * rows * own_down
+                    } else {
+                        blocks
+                    }
+                ],
                 blocks: vec![[0; 64]; if is_progressive { blocks } else { 0 }],
             }
         };
@@ -410,18 +540,24 @@ impl Decoder {
             Target::Frame(picture) | Target::First(picture) => picture,
             Target::Second(_, picture) => Some(picture),
         };
-        let is_same = |picture: &Picture<u8>| {
+        let is_same = |picture: &Picture<S>| {
             let luma = &picture.planes[0];
-            picture.chroma == chroma && (luma.width, luma.height) == size
+            picture.chroma == chroma
+                && picture.planes.len() == sizes.len()
+                && (luma.width, luma.height) == size
         };
         let picture = match picture.filter(is_same) {
             Some(picture) => picture,
-            None => Picture::new(size.0, size.1, chroma, sizes.len(), 128)?,
+            None => {
+                let gray = S::from_word(1 << (depth - 1));
+                Picture::new(size.0, size.1, chroma, sizes.len(), gray)?
+            }
         };
         Ok(Image {
             width,
             height,
-            is_progressive,
+            process,
+            depth,
             chroma,
             components,
             columns,
@@ -483,7 +619,10 @@ impl Decoder {
                 };
             }
             0xee if data.starts_with(b"Adobe") && data.len() >= 12 => {
-                facts.is_rgb = data[11] == 0;
+                facts.transform = Some(data[11]);
+            }
+            0xe0..=0xef if data.starts_with(b"LJIF") && data.len() >= 13 => {
+                facts.has_differences = data[12] == 2;
             }
             0xfe if data.starts_with(b"CS=ITU601") => facts.color.full_range = Some(false),
             // This is how they are in AVI files from these programs.
@@ -515,18 +654,35 @@ impl Decoder {
         data: &[u8],
         timestamp: Option<i64>,
     ) -> Result<(Frame, Result<()>)> {
-        let mut facts = Facts::new();
-        let is_interlaced = match image_sizes(data) {
+        let facts = Facts::new();
+        let headers = image_headers(data);
+        let is_interlaced = match headers {
             [Some(first), Some(second)] => {
                 // With an odd number of rows, the second field has one row less.
-                let is_alike = first.1 == second.1
-                    || first.1 == second.1 + 1 && first.1.div_ceil(16) == second.1.div_ceil(16);
-                first.0 == second.0 && is_alike && self.are_fields(first.1)
+                let is_alike = first.height == second.height
+                    || first.height == second.height + 1
+                        && first.height.div_ceil(16) == second.height.div_ceil(16);
+                first.width == second.width && is_alike && self.are_fields(first.height)
             }
             _ => false,
         };
         let last = self.take_last();
-        let mut data = data;
+        match headers[0] {
+            Some(header) if header.is_wide => {
+                self.decode_images::<u16>(data, None, is_interlaced, facts, timestamp)
+            }
+            _ => self.decode_images::<u8>(data, last, is_interlaced, facts, timestamp),
+        }
+    }
+
+    fn decode_images<S: Pixel>(
+        &mut self,
+        mut data: &[u8],
+        last: Option<Picture<S>>,
+        is_interlaced: bool,
+        mut facts: Facts,
+        timestamp: Option<i64>,
+    ) -> Result<(Frame, Result<()>)> {
         let target = match is_interlaced {
             true => Target::First(last),
             false => Target::Frame(last),
@@ -538,10 +694,16 @@ impl Decoder {
         if is_interlaced {
             height *= 2;
             interlaced = Some(self.order);
-            let size = (image.columns, image.rows);
+            let size = (image.columns, image.rows, image.depth, image.process.kind);
             let target = Target::Second(1 - image.first_line, image.picture);
             let (second, read) = self.read_image(&mut data, target, &mut facts)?;
-            if (second.columns, second.rows) != size {
+            if (
+                second.columns,
+                second.rows,
+                second.depth,
+                second.process.kind,
+            ) != size
+            {
                 return Err(Error::Invalid("the fields of a frame are not alike"));
             }
             missing += second.missing();
@@ -552,27 +714,43 @@ impl Decoder {
             result = result.and(Err(Error::Invalid("a part of the image is missing")));
         }
         let picture = Arc::new(image.picture);
-        self.last = Some(picture.clone());
+        S::keep(self, &picture);
         let mut info = facts.info((width, height), missing, result.is_err(), timestamp);
         info.interlaced = interlaced;
+        info.bit_depth = image.depth;
+        let mut samples = S::wrap(picture);
+        if let (Kind::Lossless, Samples::Words(picture)) = (image.process.kind, &samples) {
+            samples = lossless::finish(picture, &facts, &mut info);
+        }
+        if samples.planes() == 4 {
+            match facts.transform {
+                Some(transform @ (0 | 2)) if image.process.kind != Kind::Lossless => {
+                    samples = four::mix(&samples, transform == 0, &mut info);
+                }
+                _ => info.alpha_depth = info.bit_depth,
+            }
+        }
         let shown = self.height.filter(|_| self.has_hidden_rows);
         if let Some(hidden) = shown.and_then(|shown| height.checked_sub(shown))
             && (1..=MOST_HIDDEN_ROWS).contains(&hidden)
         {
             info.height -= hidden;
-            let samples = Samples::Bytes(Arc::new(part(&picture, hidden, info.height)));
-            return Ok((Frame { samples, info }, result));
+            samples = match samples {
+                Samples::Bytes(all) => Samples::Bytes(Arc::new(part(&all, hidden, info.height))),
+                Samples::Words(all) => Samples::Words(Arc::new(part(&all, hidden, info.height))),
+            };
+        } else if facts.is_upside_down {
+            samples = match samples {
+                Samples::Bytes(picture) => Samples::Bytes(Arc::new(turn(&picture, height))),
+                Samples::Words(picture) => Samples::Words(Arc::new(turn(&picture, height))),
+            };
         }
-        let samples = Samples::Bytes(match facts.is_upside_down {
-            true => Arc::new(turn(&picture, height)),
-            false => picture,
-        });
         Ok((Frame { samples, info }, result))
     }
 }
 
 /// Takes some of the rows, and leaves out those before `first`.
-fn part(picture: &Picture<u8>, first: usize, rows: usize) -> Picture<u8> {
+fn part<S: Copy>(picture: &Picture<S>, first: usize, rows: usize) -> Picture<S> {
     let mut picture = picture.clone();
     for (index, plane) in picture.planes.iter_mut().enumerate() {
         let shift = picture.chroma.shifts(index).1;
@@ -586,7 +764,7 @@ fn part(picture: &Picture<u8>, first: usize, rows: usize) -> Picture<u8> {
 }
 
 /// Puts the last row first.
-fn turn(picture: &Picture<u8>, height: usize) -> Picture<u8> {
+fn turn<S: Copy>(picture: &Picture<S>, height: usize) -> Picture<S> {
     let mut turned = picture.clone();
     for (index, (plane, source)) in turned.planes.iter_mut().zip(&picture.planes).enumerate() {
         let rows = height.div_ceil(1 << picture.chroma.shifts(index).1);
@@ -603,27 +781,41 @@ fn number(data: &[u8], at: usize) -> usize {
     usize::from(data[at]) << 8 | usize::from(data[at + 1])
 }
 
-/// The sizes of the first two images, without decoding them.
-fn image_sizes(data: &[u8]) -> [Option<(usize, usize)>; 2] {
-    let mut sizes = [None; 2];
+/// A part of the header of an image.
+#[derive(Debug, Clone, Copy)]
+struct Header {
+    width: usize,
+    height: usize,
+    /// Whether the samples need more than a byte while they are decoded.
+    is_wide: bool,
+}
+
+/// Finds the headers of the first two images, without decoding them.
+fn image_headers(data: &[u8]) -> [Option<Header>; 2] {
+    let mut headers = [None; 2];
     let mut at = 0;
-    for size in &mut sizes {
+    for header in &mut headers {
         let start = data[at..].windows(3).position(|w| w == START_OF_IMAGE);
         let Some(start) = start else { break };
         at += start + 2;
         let end = skip_headers(data, at);
         while at + 9 <= end {
-            if matches!(data[at + 1], 0xc0..=0xc2) {
-                *size = Some((number(data, at + 7), number(data, at + 5)));
+            let marker = data[at + 1];
+            if matches!(marker, 0xc0..=0xc3 | 0xc9 | 0xca) {
+                *header = Some(Header {
+                    width: number(data, at + 7),
+                    height: number(data, at + 5),
+                    is_wide: marker == 0xc3 || data[at + 4] > 8,
+                });
             }
             at += 2 + number(data, at + 2);
         }
         at = end;
     }
-    sizes
+    headers
 }
 
-impl Image {
+impl<S: Pixel> Image<S> {
     fn read_scan_header(&mut self, data: &[u8], decoder: &Decoder) -> Result<Scan> {
         let count = usize::from(*data.first().ok_or(Error::UnexpectedEnd)?);
         let (list, rest) = data[1..]
@@ -638,7 +830,7 @@ impl Image {
             let index = index.filter(|index| components.iter().all(|c| c.index != *index));
             let index = index.ok_or(Error::Invalid("a scan has an unknown component"))?;
             let component = &mut self.components[index];
-            if !component.has_weights {
+            if !component.has_weights && self.process.kind != Kind::Lossless {
                 // Later tables are for other images.
                 let weights = decoder.weights[component.weight_table];
                 component.weights = weights.ok_or(Error::Missing("the weights of an image"))?;
@@ -652,10 +844,16 @@ impl Image {
         }
         let (before, shift) = (bits >> 4, bits & 15);
         let is_valid = !components.is_empty()
-            && (!self.is_progressive
-                || (first == 0 && last == 0)
-                || (first > 0 && first <= last && last < 64 && components.len() == 1));
-        if !is_valid || shift > 13 {
+            && match self.process.kind {
+                Kind::Sequential => shift < 14,
+                Kind::Progressive if first == 0 => last == 0 && shift < 14,
+                Kind::Progressive => {
+                    first <= last && last < 64 && shift < 14 && components.len() == 1
+                }
+                // This is the way to predict here, and how many bits are left out.
+                Kind::Lossless => matches!(first, 1..=7) && shift < self.depth,
+            };
+        if !is_valid {
             return Err(Error::Invalid("the header of a scan"));
         }
         Ok(Scan {
@@ -663,6 +861,7 @@ impl Image {
             first: first.into(),
             last: last.into(),
             shift: shift.into(),
+            is_progressive: self.process.kind == Kind::Progressive,
             is_refinement: before > 0,
             changed: Vec::new(),
         })
@@ -670,7 +869,7 @@ impl Image {
 
     /// Turns coefficients into samples, if they had to wait for all scans.
     fn finish(&mut self) {
-        if !self.is_progressive {
+        if self.process.kind != Kind::Progressive {
             return;
         }
         for component in &mut self.components {
@@ -684,11 +883,10 @@ impl Image {
                     let value = &mut block[usize::from(place)];
                     *value = value.wrapping_mul(weight as i16);
                 }
-                block[0] = block[0].saturating_add(1024);
-                idct::simple(block);
+                block[0] = block[0].saturating_add(1 << (self.depth + 2));
                 let (x, y) = (number % component.columns, number / component.columns);
                 let start = self.first_line * plane.width + 8 * (y * stride + x);
-                idct::put(block, &mut plane.samples[start..], stride);
+                S::put(block, &mut plane.samples[start..], stride);
             }
             component.blocks = Vec::new();
         }
@@ -697,12 +895,17 @@ impl Image {
     /// How many macroblocks were not decoded.
     fn missing(&self) -> usize {
         let missing = |component: &Component| {
+            let (x, y) = self.chroma.shifts(component.plane);
+            if self.process.kind == Kind::Lossless {
+                let rows = component.lost.iter().take(component.visible_rows);
+                let lost = rows.filter(|lost| **lost).count() * component.visible_columns;
+                return (lost << (x + y)).div_ceil(256);
+            }
             let rows = component.lost.chunks_exact(component.columns);
             let lost = rows
                 .take(component.visible_rows)
                 .flat_map(|row| &row[..component.visible_columns])
                 .filter(|lost| **lost);
-            let (x, y) = self.chroma.shifts(component.plane);
             (lost.count() << (x + y)).div_ceil(4)
         };
         self.components.iter().map(missing).max().unwrap_or(0)

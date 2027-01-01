@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::{Decoder as Images, Facts, Target, turn};
+use super::{Decoder as Images, Facts, Process, Target, turn};
 use crate::decoder::Format;
 use crate::error::{Error, Result};
 use crate::frame::{Frame, Samples};
@@ -66,7 +66,9 @@ impl Format for Decoder {
         let scan_header = [3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0];
         let facts = &mut Facts::new();
         let target = Target::Frame(self.images.take_last());
-        let mut image = self.images.new_image(&image_header, false, target, facts)?;
+        let mut image = self
+            .images
+            .new_image(&image_header, Process::BASELINE, target, facts)?;
         let scan = image.read_scan_header(&scan_header, &self.images)?;
         let tables = &self.images.tables;
         let result = if self.is_amv {
