@@ -3,7 +3,7 @@
 use super::tables::*;
 use crate::mpeg4::macroblocks::split;
 use crate::mpeg4::tables as shared;
-use crate::random::{BitWriter, Random, avi, compare, decode_avi, ffmpeg, for_each_seed};
+use crate::random::{BitWriter, Random, avi, compare, decode_avi, ffmpeg, for_each_seed, raw};
 use crate::{Codec, Decoder, Frame, packets};
 
 const I: u32 = 0;
@@ -25,6 +25,8 @@ struct Features {
     /// Only for Sorenson Spark.
     is_undivided: bool,
     has_sized_levels: bool,
+    /// Only for RealVideo 1.
+    has_plain_levels: bool,
 }
 
 /// The sizes that have a number in Sorenson Spark, from 2 on.
@@ -43,6 +45,8 @@ struct Writer {
     kind: u32,
     has_simple_pair: bool,
     quant: u32,
+    /// The last first coefficients, and whether the next one comes first, for RealVideo 1.
+    means: Option<[(u8, bool); 3]>,
 }
 
 fn write(seed: u64) -> Vec<u8> {
@@ -71,6 +75,7 @@ fn write(seed: u64) -> Vec<u8> {
         kind: I,
         has_simple_pair: false,
         quant: 1,
+        means: None,
         random,
     };
     writer.stream();
@@ -511,7 +516,7 @@ impl Writer {
             self.vector();
         }
         let blocks = luma << 2 | chroma;
-        for block in 0..6 {
+        for block in 0..6usize {
             let is_coded = blocks >> (5 - block) & 1 != 0;
             if self.features.predicts_intra {
                 if is_coded {
@@ -519,13 +524,27 @@ impl Writer {
                 }
                 continue;
             }
-            let dc = loop {
-                let dc = self.random.below(255) + 1;
-                if dc != 128 {
-                    break dc;
+            if let Some(means) = &mut self.means {
+                let (mean, is_first) = &mut means[block.saturating_sub(3)];
+                if !std::mem::take(is_first) {
+                    let range = [1, 9, 255][self.random.below(3) as usize];
+                    let change = self.random.signed(range) as u8;
+                    *mean = mean.wrapping_add(change);
+                    let codes = mean_codes(block > 3);
+                    let codes = codes.iter().filter(|code| code.2 == change.into());
+                    let codes: Vec<_> = codes.collect();
+                    let &(code, length, _) = codes[self.random.below(codes.len() as u32) as usize];
+                    self.bits.put(code, length.into());
                 }
-            };
-            self.bits.put(dc, 8);
+            } else {
+                let dc = loop {
+                    let dc = self.random.below(255) + 1;
+                    if dc != 128 {
+                        break dc;
+                    }
+                };
+                self.bits.put(dc, 8);
+            }
             if is_coded {
                 self.coefficients(&shared::COEFFICIENTS_INTER, 1, 2047);
             }
@@ -559,7 +578,8 @@ impl Writer {
                 let run = self.random.below(12) as usize;
                 let level = self.random.signed(most);
                 let is_sized = self.features.has_sized_levels;
-                let has_zeros = !is_sized && level.abs() > 127 && level & 31 == 0;
+                let is_plain = self.features.has_plain_levels;
+                let has_zeros = !is_sized && !is_plain && level.abs() > 127 && level & 31 == 0;
                 let end = if is_last { 64 } else { 63 };
                 if next + run >= end || level == 0 || has_zeros || level.abs() > room {
                     continue;
@@ -576,6 +596,9 @@ impl Writer {
                     self.bits.put(level as u32 & ((1 << size) - 1), size);
                 } else if level.abs() < 128 {
                     self.bits.put(level as u32 & 0xff, 8);
+                } else if is_plain {
+                    self.bits.put(0x80, 8);
+                    self.bits.put(level as u32 & 0xfff, 12);
                 } else {
                     self.bits.put(0x80, 8);
                     self.bits.put(level as u32 & 31, 5);
@@ -678,6 +701,7 @@ fn write_spark(seed: u64) -> ((usize, usize), Vec<Vec<u8>>) {
         kind: I,
         has_simple_pair: false,
         quant: 1,
+        means: None,
         random,
     };
     let packets = (0..6).map(|number| {
@@ -708,4 +732,229 @@ fn random_spark_matches_ffmpeg() {
         let options = ["-cpuflags", "0", "-idct", "simple"];
         (frames, ffmpeg(path, &options))
     });
+}
+
+/// What all packets of a video in RealVideo have in common.
+struct Real {
+    is_first_version: bool,
+    /// The second and the third part of the version.
+    minor: u32,
+    micro: u32,
+    has_long_vectors: bool,
+    size_bits: u32,
+    size_number: u32,
+}
+
+impl Writer {
+    /// Writes a packet of RealVideo.
+    fn real_picture(&mut self, real: &Real, kind: u32, time: u32) -> Vec<u8> {
+        self.kind = kind;
+        self.features = match real.is_first_version {
+            true => Features {
+                long_vectors: real.has_long_vectors,
+                overlaps: real.micro == 2,
+                has_plain_levels: true,
+                ..Features::default()
+            },
+            false => Features {
+                long_vectors: real.has_long_vectors,
+                predicts_intra: kind == I,
+                has_filter: true,
+                has_modified_quant: true,
+                ..Features::default()
+            },
+        };
+        let (columns, count) = (self.columns(), self.macroblocks());
+        let rounds_down = self.random.one_in(2);
+        // FFmpeg looks for vectors in the next slice too early if blocks overlap. It can also
+        // change a vector before a slice, which B pictures use.
+        let is_free = !self.features.overlaps && !self.has_b_pictures;
+        let mut parts = Vec::new();
+        let mut first = 0;
+        while first < count {
+            let end = (first + 1..count).find(|index| {
+                (is_free || index % columns == 0)
+                    && self.random.one_in(if is_free { 20 } else { 4 })
+            });
+            let end = end.unwrap_or(count);
+            self.quant = 1 + self.random.below(self.largest_quant());
+            match real.is_first_version {
+                true => self.first_real_header(real, first, end),
+                false => self.second_real_header(real, first, time, rounds_down),
+            }
+            let mut ends = Vec::new();
+            for index in first..end {
+                match kind {
+                    B => self.b_macroblock(),
+                    _ => self.macroblock((index + 1) % columns == 0),
+                }
+                ends.push(self.bits.len());
+            }
+            self.bits.align();
+            let slice = std::mem::take(&mut self.bits).bytes;
+            // Slices can be divided for the network too, but not where it looks like the end.
+            let cut = self.random.below(slice.len() as u32) as usize;
+            let last = ends.iter().rfind(|&&end| end <= 8 * cut);
+            // FFmpeg does not see the end right after the macroblock that is in both parts.
+            let before = ends.iter().rev().nth(1);
+            let last = last.filter(|_| before.is_some_and(|&before| 8 * cut < before));
+            let can_cut = last.is_some_and(|&last| {
+                (last..8 * cut).any(|at| slice[at / 8] >> (7 - at % 8) & 1 != 0)
+            });
+            if can_cut && self.random.one_in(3) {
+                parts.extend([slice[..cut].to_vec(), slice[cut..].to_vec()]);
+            } else {
+                parts.push(slice);
+            }
+            first = end;
+        }
+        let mut packet = vec![parts.len() as u8 - 1];
+        let mut start = 0;
+        for part in &parts {
+            packet.extend(1u32.to_le_bytes());
+            packet.extend((start as u32).to_le_bytes());
+            start += part.len();
+        }
+        packet.extend(parts.concat());
+        packet
+    }
+
+    fn first_real_header(&mut self, real: &Real, first: usize, end: usize) {
+        self.bits.flag(true);
+        self.bits.flag(self.kind == P);
+        self.bits.flag(false);
+        self.bits.put(self.quant, 5);
+        self.means = None;
+        if self.kind == I && real.micro > 0 {
+            let means = [0; 3].map(|_| (self.random.below(256) as u8, true));
+            for (mean, _) in means {
+                self.bits.put(mean.into(), 8);
+            }
+            self.means = Some(means);
+        }
+        let has_place = first > 0 || self.random.one_in(2);
+        if has_place {
+            self.bits.put((first % self.columns()) as u32, 6);
+            self.bits.put((first / self.columns()) as u32, 6);
+            self.bits.put((end - first) as u32, 12);
+        }
+        let unknown = self.random.below(7) + 1;
+        self.bits.put(unknown, 3);
+    }
+
+    fn second_real_header(&mut self, real: &Real, first: usize, time: u32, rounds_down: bool) {
+        self.bits.put([1, 2, 0, 3][self.kind as usize], 2);
+        self.bits.flag(false);
+        self.bits.put(self.quant, 5);
+        if real.minor >= 2 {
+            let is_smoothed = self.random.one_in(2);
+            self.bits.flag(is_smoothed);
+            self.bits.put(time, 13);
+        } else {
+            self.bits.put(time & 0xff, 8);
+        }
+        self.bits.put(real.size_number, real.size_bits);
+        self.bits.put(first as u32, self.address_bits());
+        self.bits.flag(rounds_down);
+    }
+}
+
+/// An AVI file with RealVideo 1 or 2, and whether FFmpeg never shows its last frame.
+fn write_real(seed: u64, is_first_version: bool) -> (Vec<u8>, bool) {
+    let mut random = Random::new(seed);
+    let mut real = Real {
+        is_first_version,
+        minor: random.below(4),
+        micro: [0, 2, 3][random.below(3) as usize],
+        has_long_vectors: random.one_in(3),
+        size_bits: 0,
+        size_number: 0,
+    };
+    let mut size = [0; 2].map(|_| 1 + random.below(130));
+    let mut config = vec![0, 0, 0, real.has_long_vectors.into()];
+    let major = if is_first_version { 1 } else { 2 };
+    config.extend((major << 28 | real.minor << 20 | real.micro << 12).to_be_bytes());
+    let container = size.map(|size| size as usize);
+    if !is_first_version && random.one_in(3) {
+        let most = 1 + random.below(3);
+        config[1] = most as u8;
+        real.size_bits = most.ilog2() + 1;
+        real.size_number = random.below(most + 1);
+        for number in 1..=most {
+            let other = [0; 2].map(|_| 1 + random.below(32));
+            config.extend(other.map(|size| size as u8));
+            if number == real.size_number {
+                size = other.map(|size| 4 * size);
+            }
+        }
+    }
+    let has_late_pictures = !is_first_version && real.minor >= 2;
+    let mut writer = Writer {
+        bits: BitWriter::default(),
+        format: 0,
+        width: size[0] as usize,
+        height: size[1] as usize,
+        is_extended: false,
+        has_b_pictures: has_late_pictures && random.one_in(2),
+        features: Features::default(),
+        kind: I,
+        has_simple_pair: false,
+        quant: 1,
+        means: None,
+        random,
+    };
+    // The time starts again from 0 at some point.
+    let mut time = writer.random.below(0x2000);
+    let mut packets = Vec::new();
+    for number in 0..5 {
+        let step = 2 + writer.random.below(30);
+        let last = time;
+        time += step;
+        let kind = if number == 0 || writer.random.one_in(5) {
+            I
+        } else {
+            P
+        };
+        packets.push(writer.real_picture(&real, kind, time & 0x1fff));
+        for part in 1..step.min(4) {
+            if writer.has_b_pictures && number > 0 && writer.random.one_in(3) {
+                packets.push(writer.real_picture(&real, B, (last + part) & 0x1fff));
+            }
+        }
+    }
+    let fourcc = if is_first_version { *b"RV10" } else { *b"RV20" };
+    let file = avi(fourcc, (container[0], container[1]), &config, &packets);
+    (file, has_late_pictures)
+}
+
+fn compare_real(extension: &str, codec: Codec) {
+    for_each_seed(extension, |seed, path| {
+        let (file, is_cut) = write_real(seed, codec == Codec::RealVideo1);
+        std::fs::write(path, &file).unwrap();
+        let frames = decode_avi(codec, &file);
+        // FFmpeg does not know these names in AVI files.
+        let name = if codec == Codec::RealVideo1 {
+            "rv10"
+        } else {
+            "rv20"
+        };
+        let options = ["-cpuflags", "0", "-idct", "simple", "-c:v", name];
+        let mut expected = ffmpeg(path, &options);
+        if is_cut {
+            expected.extend(raw(frames.last().unwrap()));
+        }
+        (frames, expected)
+    });
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_real1_matches_ffmpeg() {
+    compare_real("real1.avi", Codec::RealVideo1);
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_real2_matches_ffmpeg() {
+    compare_real("real2.avi", Codec::RealVideo2);
 }

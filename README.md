@@ -32,6 +32,7 @@ code for them. There are no encoders.
 | Microsoft Video 1 and Microsoft RLE | Palettes, 15 bits, and for RLE also 24 bits | RLE with 1, 16 or 32 bits |
 | QuickTime Animation (RLE), Graphics (SMC), Apple Video (RPZA) and Planar RGB (8BPS) | All numbers of colors, with palettes or shades of gray, transparency | |
 | QuickDraw in QuickTime | PICT of version 2 with one packed image in each frame: 4 to 256 colors, 15, 24 and 32 bits | Version 1, anything that is drawn and not an image |
+| RealVideo 1 and 2 | Both versions, with B frames and pictures of several sizes in version 2 | Two pictures in one in version 1, which FFmpeg cannot decode either; prediction from a picture of another size |
 | Sorenson Video 1 | Everything that is known of it. It has one Cb and Cr sample for 4x4 pixels | |
 | Sorenson Video 3 | Everything that is known of it: B frames, vectors in thirds of a sample, files with a watermark | Encrypted files |
 | Indeo 2 and 3 | Everything that is known of them | Indeo 3 with 8 bits or vectors in half samples, which no file is known to have |
@@ -215,6 +216,13 @@ that is cut off. One with Indeo 5 splits luma into bands, and there FFmpeg count
 band twice, which makes halos below edges. With the same mistake here, this file is the same
 too. So are about 2,800 random videos with each of the two that leave out this case.
 
+RealVideo 1 and 2 were compared on 28 files, with up to 150 packets from each, and 26 are the
+same. One with RealVideo 1 has many damaged packets, and after an error FFmpeg fills the gaps in
+another way. In one with RealVideo 2, FFmpeg forgets a vector before a slice that starts within
+a row, and the B frames that use it have a wrong block. With the same mistake here, this file is
+the same too. So are about 2,000 random videos with each of the two that leave out this case.
+FFmpeg never shows the last frame of newer videos with RealVideo 2, and here it is there.
+
 ### What is not verified
 
 No real file had any of these, and most of them were not compared with another decoder at all:
@@ -225,6 +233,9 @@ No real file had any of these, and most of them were not compared with another d
 - APV with 4:4:4, with more than 10 bits or with transparency, which was only compared on random
   streams
 - B frames of Indeo 4 with vectors in full samples, where FFmpeg ignores the next picture
+- RealVideo 1 with overlapped blocks, and RealVideo 2 with another size than the container has,
+  which were only compared on random streams
+- RealVideo 2 with a size that changes within the video
 - CineForm with fields or transparency, which were only compared on random streams
 - Lagarith with runs of zeros but no other compression
 - MagicYUV from its own encoder. FFmpeg's encoder made the files that were tried, or they were
@@ -286,11 +297,11 @@ This specification also has an appendix about VP3 with its tables. What it leave
 the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
-MagicYUV, Lagarith, CineForm HD, Cinepak, VP6, Sorenson Video 1 and 3, Indeo 2 to 5 and the old
-formats of Microsoft and QuickTime. How they work was learned from FFmpeg's source code, and all
-of their own tables have its values. The same is true of version 2 of FFV1, which was an
-experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924, but it was
-written with FFmpeg's source code as the guide too.
+MagicYUV, Lagarith, CineForm HD, Cinepak, VP6, Sorenson Video 1 and 3, Indeo 2 to 5, RealVideo 1
+and 2 and the old formats of Microsoft and QuickTime. How they work was learned from FFmpeg's
+source code, and all of their own tables have its values. The same is true of version 2 of FFV1,
+which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924,
+but it was written with FFmpeg's source code as the guide too.
 
 ## License
 

@@ -34,6 +34,18 @@ pub enum VectorCodes {
     Reversible,
 }
 
+/// How coefficients without an own code are stored. They have 8 bits if they are small.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Levels {
+    /// Large ones have 11 bits, and the lower 5 come first.
+    #[default]
+    Usual,
+    /// A bit tells whether there are 7 or 11 bits (Sorenson Spark).
+    Sized,
+    /// Large ones have 12 bits (RealVideo 1).
+    Plain,
+}
+
 /// The optional parts of the format. They stay until a header changes them.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
@@ -53,11 +65,11 @@ pub struct Options {
     pub has_alternative_codes: bool,
     /// The quantiser changes in another way, and is smaller for chroma (Annex T).
     pub has_modified_quant: bool,
-    /// The codes for other coefficients tell how many bits these have (Sorenson Spark).
-    pub has_sized_levels: bool,
+    /// How coefficients without an own code are stored.
+    pub levels: Levels,
     /// Pictures have no parts where decoding could go on after an error (Sorenson Spark).
     pub is_undivided: bool,
-    has_own_clock: bool,
+    pub has_own_clock: bool,
 }
 
 impl Options {
@@ -79,7 +91,7 @@ impl Options {
     }
 
     /// The number of bits for the number of a macroblock.
-    fn address_bits(&self) -> u32 {
+    pub fn address_bits(&self) -> u32 {
         match self.macroblocks() - 1 {
             0..=47 => 6,
             48..=98 => 7,
@@ -302,7 +314,10 @@ impl PictureHeader {
         *options = Some(Options {
             width: width as usize,
             height: height as usize,
-            has_sized_levels: version == 1,
+            levels: match version {
+                1 => Levels::Sized,
+                _ => Levels::Usual,
+            },
             is_undivided: true,
             ..Options::default()
         });

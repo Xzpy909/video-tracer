@@ -4,12 +4,14 @@
 //! same as in MPEG-4, which has them from here.
 //!
 //! Sorenson Spark is the first version with another header for pictures, and another way to
-//! store large coefficients. Flash videos (`.flv`) have it.
+//! store large coefficients. Flash videos (`.flv`) have it. RealVideo 1 and 2 are like H.263
+//! too, see [`real`].
 
 mod headers;
 mod macroblocks;
 #[cfg(test)]
 mod random;
+mod real;
 pub(crate) mod render;
 mod tables;
 
@@ -49,6 +51,8 @@ struct Reference {
 pub(crate) enum Variant {
     H263,
     SorensonSpark,
+    Real1,
+    Real2,
 }
 
 pub(crate) struct Decoder {
@@ -61,6 +65,8 @@ pub(crate) struct Decoder {
     /// Whether there was a B picture. Only then others have to wait until they are shown.
     has_late_pictures: bool,
     macroblocks: Macroblocks,
+    /// Only for RealVideo.
+    real: real::State,
 }
 
 impl Decoder {
@@ -73,6 +79,7 @@ impl Decoder {
             references: [None, None],
             has_late_pictures: false,
             macroblocks: Macroblocks::default(),
+            real: real::State::default(),
         }
     }
 
@@ -86,13 +93,27 @@ impl Decoder {
         let options = &mut self.options;
         let header = match self.variant {
             Variant::H263 => PictureHeader::read(&mut bits, options, &mut self.clock)?,
-            Variant::SorensonSpark => PictureHeader::read_spark(&mut bits, options)?,
+            _ => PictureHeader::read_spark(&mut bits, options)?,
         };
         let options = self.options.ok_or(Error::Missing("the first header"))?;
         self.has_late_pictures |= header.kind == Kind::B;
         if options.macroblocks() / 8 > bits.left() || header.first >= options.macroblocks() {
             return Err(Error::UnexpectedEnd);
         }
+        self.show_picture(&options, &header, timestamp, output, |macroblocks, next| {
+            macroblocks.read(bits, &options, &header, next)
+        })
+    }
+
+    /// Decodes a picture with what `read` finds in its slices.
+    fn show_picture(
+        &mut self,
+        options: &Options,
+        header: &PictureHeader,
+        timestamp: Option<i64>,
+        output: &mut Output,
+        read: impl FnOnce(&mut Macroblocks, Option<&[Macroblock]>) -> Result<()>,
+    ) -> Result<()> {
         let size = [options.width, options.height].map(|size| size.next_multiple_of(16));
         for reference in &mut self.references {
             reference.take_if(|reference| {
@@ -111,7 +132,7 @@ impl Decoder {
 
         let next = references[1].as_ref();
         let next = next.map(|next| next.macroblocks.as_slice());
-        let result = self.macroblocks.read(bits, &options, &header, next);
+        let result = read(&mut self.macroblocks, next);
         let all = &self.macroblocks.all;
         let is_missing = |macroblock: &&Macroblock| macroblock.motion == Motion::Missing;
         let missing = all.iter().filter(is_missing).count();
@@ -187,12 +208,22 @@ impl Decoder {
 }
 
 impl Format for Decoder {
-    fn configure(&mut self, _config: &[u8]) -> Result<()> {
-        // Everything is in the pictures.
-        Ok(())
+    fn set_size(&mut self, width: usize, height: usize) {
+        self.real.size = Some((width, height));
+    }
+
+    fn configure(&mut self, config: &[u8]) -> Result<()> {
+        // In the other formats, everything is in the pictures.
+        match self.variant {
+            Variant::Real1 | Variant::Real2 => self.configure_real(config),
+            _ => Ok(()),
+        }
     }
 
     fn decode(&mut self, data: &[u8], timestamp: Option<i64>, output: &mut Output) -> Result<()> {
+        if matches!(self.variant, Variant::Real1 | Variant::Real2) {
+            return self.decode_real(data, timestamp, output);
+        }
         if self.variant == Variant::SorensonSpark && !data.is_empty() {
             // Coefficients can look like the start of a picture.
             return self.decode_picture(data, timestamp, output);
