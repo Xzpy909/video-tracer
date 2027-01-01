@@ -29,6 +29,7 @@
 //! }
 //! ```
 
+mod apv;
 mod bits;
 mod cineform;
 mod cinepak;

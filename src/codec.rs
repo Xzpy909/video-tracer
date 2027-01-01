@@ -1,8 +1,8 @@
 //! The formats, and what containers call them.
 
 use crate::{
-    cineform, cinepak, dnxhd, dv, ffv1, h263, huffyuv, lagarith, magicyuv, mjpeg, mpeg2, mpeg4,
-    msmpeg4, prores, theora, utvideo, vc1, vp6,
+    apv, cineform, cinepak, dnxhd, dv, ffv1, h263, huffyuv, lagarith, magicyuv, mjpeg, mpeg2,
+    mpeg4, msmpeg4, prores, theora, utvideo, vc1, vp6,
 };
 
 /// A video format.
@@ -37,6 +37,8 @@ pub enum Codec {
     /// VC-1 (SMPTE 421M), and WMV3 (Windows Media Video 9), which is a part of it.
     /// WMV1 and WMV2 are other formats.
     Vc1,
+    /// Advanced Professional Video (RFC 9924).
+    Apv,
     /// CineForm HD, as GoPro's programs and others write it for editing. VC-5 (SMPTE ST 2073),
     /// which was made out of it, is another format.
     CineForm,
@@ -111,6 +113,7 @@ impl Codec {
             // DVCPRO, DVCPRO50 and DVCPRO HD in MOV files, for each size and frame rate.
             b"DVCP" | b"DVPP" | b"DV5N" | b"DV5P" | b"DVHQ" | b"DVHP" | b"DVH2" | b"DVH3"
             | b"DVH4" | b"DVH5" | b"DVH6" | b"AVDV" | b"AVD1" => Codec::Dv,
+            b"APV1" => Codec::Apv,
             b"CFHD" => Codec::CineForm,
             b"FFV1" => Codec::Ffv1,
             b"HFYU" | b"FFVH" => Codec::HuffYuv,
@@ -149,7 +152,8 @@ impl Codec {
 /// Splits a raw stream, such as an `.m2v` file, into packets for
 /// [`Decoder::decode`](crate::Decoder::decode). Each has one frame, or one field.
 /// FFV1, HuffYUV, Ut Video, MagicYUV, Lagarith, Cinepak, Theora, VP3, VP6, WMV1, WMV2,
-/// Microsoft MPEG-4, CineForm and Sorenson Spark have no raw streams, so everything is taken for one packet there.
+/// Microsoft MPEG-4, CineForm and Sorenson Spark have no raw streams, so everything is taken
+/// for one packet there.
 ///
 /// A demuxer for MPEG transport or program streams can use this too, after it
 /// has put together the contents of the packets there.
@@ -157,6 +161,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
     let mut starts = match codec {
         Codec::Mpeg2 => mpeg2::packet_starts(stream),
         Codec::Mpeg4 => mpeg4::packet_starts(stream),
+        Codec::Apv => apv::packet_starts(stream),
         Codec::ProRes => prores::packet_starts(stream),
         Codec::Vc1 => vc1::packet_starts(stream),
         Codec::MotionJpeg => mjpeg::packet_starts(stream),
