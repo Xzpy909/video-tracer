@@ -235,9 +235,7 @@ impl Format for Imm4 {
                 let picture = Picture::new(16 * columns, 16 * rows, chroma, 3, 128)?;
                 (picture, false)
             }
-            Some((picture, last, is_damaged)) if *last == size => {
-                ((**picture).clone(), *is_damaged)
-            }
+            Some(key) if key.size == size => ((*key.picture).clone(), key.is_damaged),
             _ => return Err(Error::Missing("the last key frame")),
         };
         let mut reader = Reader {
