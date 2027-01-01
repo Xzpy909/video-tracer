@@ -81,6 +81,10 @@ pub enum Codec {
     /// CineForm HD, as GoPro's programs and others write it for editing. VC-5 (SMPTE ST 2073),
     /// which was made out of it, is another format.
     CineForm,
+    /// Apple Intermediate Codec (`icod`).
+    AppleIntermediate,
+    /// Apple Pixlet (`pxlt`).
+    Pixlet,
     /// Motion JPEG (ITU-T T.81), where every frame is a JPEG image, or two of them for
     /// the fields.
     MotionJpeg,
@@ -266,6 +270,8 @@ impl Codec {
             b"SVQ3" => Codec::SorensonVideo3,
             b"APV1" => Codec::Apv,
             b"CFHD" => Codec::CineForm,
+            b"ICOD" => Codec::AppleIntermediate,
+            b"PXLT" => Codec::Pixlet,
             b"FFV1" => Codec::Ffv1,
             b"HFYU" | b"FFVH" => Codec::HuffYuv,
             b"ULRG" | b"ULRA" | b"ULY0" | b"ULY2" | b"ULY4" | b"ULH0" | b"ULH2" | b"ULH4"
@@ -339,6 +345,8 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::Mss2
         | Codec::Msa1
         | Codec::Mts2
+        | Codec::AppleIntermediate
+        | Codec::Pixlet
         | Codec::Smacker
         | Codec::Fraps
         | Codec::Dxtory

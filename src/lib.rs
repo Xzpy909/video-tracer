@@ -29,6 +29,7 @@
 //! }
 //! ```
 
+mod apple;
 mod apv;
 mod bink;
 mod bits;
