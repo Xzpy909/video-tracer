@@ -49,6 +49,7 @@ code for them. There are no encoders.
 | QuickDraw in QuickTime | PICT of version 2 with one packed image in each frame: 4 to 256 colors, 15, 24 and 32 bits | Version 1, anything that is drawn and not an image |
 | RealVideo 1 and 2 | Both versions, with B frames and pictures of several sizes in version 2 | Two pictures in one in version 1, which FFmpeg cannot decode either; prediction from a picture of another size |
 | RealVideo 3 and 4 | Everything that is known of them: B frames, several sizes, a size that changes within the video | Prediction from a picture of another size |
+| RealVideo 6 | Everything that is known of it: B frames, a size that changes before an I frame | Prediction from a picture of another size |
 | Sorenson Video 1 | Everything that is known of it. It has one Cb and Cr sample for 4x4 pixels | |
 | Sorenson Video 3 | Everything that is known of it: B frames, vectors in thirds of a sample, files with a watermark | Encrypted files |
 | Indeo 2 and 3 | Everything that is known of them | Indeo 3 with 8 bits or vectors in half samples, which no file is known to have |
@@ -299,6 +300,9 @@ instructions of a processor rounds RealVideo 4 in another way than its plain cod
 one that was compared. When the size changes, FFmpeg also loses a frame that is here. About
 4,500 random videos with each of the two that leave out these cases are the same too.
 
+RealVideo 6 was compared with FFmpeg 8.0, because 6.1 does not have it. The collections have
+only two short files, and all of their 39 frames are the same. So are about 4,000 random videos.
+
 ### What is not verified
 
 No real file had any of these, and most of them were not compared with another decoder at all:
@@ -374,12 +378,12 @@ the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, FFVHUFF, Ut Video,
 MagicYUV, Lagarith, CineForm HD, Cinepak, VP4, VP5, VP6, VP7, Sorenson Video 1 and 3, Indeo 2 to
-5, RealVideo 1 to 4, FLIC, id RoQ, id CIN, Smacker, Bink, TrueMotion, CamStudio, ZMBV, Fraps,
-Dxtory and the old formats of Microsoft and QuickTime. How they work was learned from FFmpeg's
-source code, and all of their own tables have its values. The same is true of version 2 of FFV1,
-which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924,
-but it was written with FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T
-H.261, and for Flash Screen Video, which Adobe's specification of SWF files describes.
+5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, Smacker, Bink, TrueMotion, CamStudio, ZMBV,
+Fraps, Dxtory and the old formats of Microsoft and QuickTime. How they work was learned from
+FFmpeg's source code, and all of their own tables have its values. The same is true of version 2
+of FFV1, which was an experiment that RFC 9043 does not describe. APV has a public standard, RFC
+9924, but it was written with FFmpeg's source code as the guide too. The same goes for H.261 and
+ITU-T H.261, and for Flash Screen Video, which Adobe's specification of SWF files describes.
 
 ## License
 

@@ -29,6 +29,7 @@ use crate::old::{
 use crate::output::Output;
 use crate::prores;
 use crate::rv40;
+use crate::rv60;
 use crate::svq1;
 use crate::svq3;
 use crate::theora;
@@ -118,6 +119,7 @@ impl Decoder {
             Codec::RealVideo2 => Box::new(h263::Decoder::new(Variant::Real2, threads)),
             Codec::RealVideo3 => Box::new(rv40::Decoder::new(rv40::Version::Three)),
             Codec::RealVideo4 => Box::new(rv40::Decoder::new(rv40::Version::Four)),
+            Codec::RealVideo6 => Box::<rv60::Decoder>::default(),
             Codec::SorensonVideo1 => Box::new(svq1::Decoder::default()),
             Codec::SorensonVideo3 => Box::new(svq3::Decoder::default()),
             Codec::Apv => Box::new(apv::Decoder::new(threads)),

@@ -10,14 +10,14 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::QuickTimeAnimation`), Graphics (`Codec::QuickTimeGraphics`), Apple Video
   (`Codec::AppleVideo`), Planar RGB (`Codec::PlanarRgb`), QuickDraw (`Codec::QuickDraw`),
   Sorenson Video 1 and 3 (`Codec::SorensonVideo1`, `Codec::SorensonVideo3`), Indeo 2 to 5
-  (`Codec::Indeo2`, `Codec::Indeo3`, `Codec::Indeo4`, `Codec::Indeo5`), RealVideo 1 to 4
-  (`Codec::RealVideo1`, `Codec::RealVideo2`, `Codec::RealVideo3`, `Codec::RealVideo4`), VP4
-  (`Codec::Vp4`), VP5 (`Codec::Vp5`), VP7 (`Codec::Vp7`), H.261 (`Codec::H261`), FLIC
-  (`Codec::Flic`), id RoQ (`Codec::Roq`), id CIN (`Codec::IdCin`), Flash Screen Video 1 and 2
-  (`Codec::FlashScreen1`, `Codec::FlashScreen2`), CamStudio (`Codec::CamStudio`), ZMBV
-  (`Codec::Zmbv`), Smacker (`Codec::Smacker`), Bink 1 (`Codec::Bink`), Fraps (`Codec::Fraps`),
-  Dxtory (`Codec::Dxtory`), and TrueMotion 1, 2 and 2 Real Time (`Codec::TrueMotion1`,
-  `Codec::TrueMotion2`, `Codec::TrueMotion2RealTime`).
+  (`Codec::Indeo2`, `Codec::Indeo3`, `Codec::Indeo4`, `Codec::Indeo5`), RealVideo 1 to 4 and 6
+  (`Codec::RealVideo1`, `Codec::RealVideo2`, `Codec::RealVideo3`, `Codec::RealVideo4`,
+  `Codec::RealVideo6`), VP4 (`Codec::Vp4`), VP5 (`Codec::Vp5`), VP7 (`Codec::Vp7`), H.261
+  (`Codec::H261`), FLIC (`Codec::Flic`), id RoQ (`Codec::Roq`), id CIN (`Codec::IdCin`), Flash
+  Screen Video 1 and 2 (`Codec::FlashScreen1`, `Codec::FlashScreen2`), CamStudio
+  (`Codec::CamStudio`), ZMBV (`Codec::Zmbv`), Smacker (`Codec::Smacker`), Bink 1
+  (`Codec::Bink`), Fraps (`Codec::Fraps`), Dxtory (`Codec::Dxtory`), and TrueMotion 1, 2 and 2
+  Real Time (`Codec::TrueMotion1`, `Codec::TrueMotion2`, `Codec::TrueMotion2RealTime`).
 - A `NOTICE` file names the project and credits the outside sources. The copyright lines in the
   license files say "xzpy". The license is the same as before.
 
