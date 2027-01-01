@@ -11,6 +11,7 @@ code for them. There are no encoders.
 | MPEG-2 and MPEG-1 | 4:2:0, 4:2:2 and 4:4:4, interlaced frames and fields, dual prime prediction | Scalable video, D pictures |
 | AVS1 (Chinese television) | Jizhun profile with 4:2:0: I, P and B pictures of whole frames, slices, deblocking, streams from before the standard was final | Separate fields, changes of brightness, 4:2:2, the Guangdian profile (AVS+) |
 | AVS2 (Chinese television, 4K) | Main and Main 10 profile with 4:2:0: I, P, F and B pictures, all shapes of blocks and transforms, skip modes, deblocking, sample adaptive offsets, adaptive loop filter, 8 and 10 bits | Separate fields, background pictures, matrices for the quantizer, more than 10 bits |
+| AVS3 (Chinese television, 8K) | Baseline profiles with 8 and 10 bits and 4:2:0: I, P and B pictures, all ways to split blocks, separate blocks for luma and chroma, affine motion, history of vectors, chroma from luma, samples without compression, matrices for the quantizer, patches, all three filters | The High profiles, separate fields, library pictures, more than 10 bits |
 | MPEG-4 Part 2 (DivX, Xvid) | Simple and Advanced Simple profile: B frames, quarter samples, global motion compensation, interlaced frames, data partitioning, packed frames in AVI; Simple Studio profile with 10 bits, 4:2:2, 4:4:4 and RGB | Other profiles: shapes, static sprites, scalable video; predicted pictures and 12 bits in the studio profiles |
 | Microsoft MPEG-4 (v1 to v3, DivX 3) | All three versions | |
 | WMV1 and WMV2 (Windows Media Video 7 and 8) | All that FFmpeg can decode, with both kinds of I pictures in WMV2 | |
@@ -484,6 +485,13 @@ after it. There was no real stream to compare with. To repeat the random tests, 
 and `TRACER_DAVS2_10` have to name davs2 built for 8 and 10 bits; without them these tests do
 nothing.
 
+The same goes for AVS3, which was compared with uavs3d, also by the people behind the
+standard. Thousands of random streams with 8 and 10 bits are the same. They were compared with
+its version without AVX instructions, because the other one lets some values of very noisy
+pictures overflow. The random streams leave out one thing that it gets wrong: the adaptive
+filter for patches with only eight rows of samples. There was no real stream to compare with.
+`TRACER_UAVS3D` and `TRACER_UAVS3D_10` have to name uavs3d built for 8 and 10 bits.
+
 Snow was compared with FFmpeg on 600 videos that its encoder made with random options, and on
 5,000 with random headers and data. They are the same. The only real file that was found was
 made by an early version of FFmpeg, and the later ones do not decode it any more.
@@ -674,7 +682,8 @@ for JPEG 2000 and ITU-T T.800 and T.814, for Dirac and its specification, for PN
 BMP, DPX and their public specifications, and for Flash Screen Video, which Adobe's
 specification of SWF files describes. AVS2 was written with the source code of davs2 as the
 guide to how GB/T 33475.2 works. davs2 is under the GPL, so none of its code was taken, and
-only the tables of the standard have the same values.
+only the tables of the standard have the same values. In the same way, uavs3d was
+the guide to how AVS3 (IEEE 1857.10) works, and no code was taken from it.
 
 ## License
 

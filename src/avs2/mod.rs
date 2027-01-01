@@ -1,14 +1,15 @@
 //! AVS2 (GB/T 33475.2), the second video format of the Chinese Audio Video Standard.
 
-mod arithmetic;
-mod block;
-mod filter;
-mod intra;
-mod motion;
+pub(crate) mod arithmetic;
+pub(crate) mod block;
+pub(crate) mod filter;
+pub(crate) mod intra;
+pub(crate) mod motion;
+pub(crate) mod offsets;
 #[cfg(test)]
 mod random;
 mod residue;
-mod transform;
+pub(crate) mod transform;
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -356,7 +357,7 @@ fn check_quantizer(quantizer: u8, sequence: &Sequence) -> Result<()> {
 }
 
 /// Reads the adaptive loop filter for luma: up to 16 filters, and where each one starts.
-fn read_luma_factors(bits: &mut BitReader) -> Result<Box<[Factors; 16]>> {
+pub(crate) fn read_luma_factors(bits: &mut BitReader) -> Result<Box<[Factors; 16]>> {
     let count = read_number(bits)? as usize + 1;
     if count > 16 {
         return Err(Error::Invalid("the number of filters"));
@@ -380,7 +381,7 @@ fn read_luma_factors(bits: &mut BitReader) -> Result<Box<[Factors; 16]>> {
     Ok(all)
 }
 
-fn read_factors(bits: &mut BitReader) -> Result<Factors> {
+pub(crate) fn read_factors(bits: &mut BitReader) -> Result<Factors> {
     let mut factors = [0; 9];
     for factor in &mut factors {
         *factor = read_signed(bits)?;
@@ -827,7 +828,7 @@ pub(crate) fn packet_starts(stream: &[u8]) -> Vec<usize> {
 }
 
 /// Takes out what keeps start codes away. The number of the slice counts too.
-fn unescape_slice(code: u8, data: &[u8]) -> Cow<'_, [u8]> {
+pub(crate) fn unescape_slice(code: u8, data: &[u8]) -> Cow<'_, [u8]> {
     if code != 0 || !data.starts_with(&[0, 2]) {
         return unescape(data);
     }

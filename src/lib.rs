@@ -33,6 +33,7 @@ mod apple;
 mod apv;
 mod avs;
 mod avs2;
+mod avs3;
 mod bink;
 mod bits;
 mod canopus;

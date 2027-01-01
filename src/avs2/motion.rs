@@ -77,7 +77,7 @@ impl Distance {
 }
 
 impl Vector {
-    fn map(self, change: impl Fn(i16) -> i16) -> Vector {
+    pub fn map(self, change: impl Fn(i16) -> i16) -> Vector {
         Vector {
             x: change(self.x),
             y: change(self.y),
@@ -167,14 +167,14 @@ fn middle(values: [i16; 3]) -> i16 {
     (sum / 2) as i16
 }
 
-const LUMA: [[i32; 8]; 4] = [
+pub const LUMA: [[i32; 8]; 4] = [
     [0, 0, 0, 64, 0, 0, 0, 0],
     [-1, 4, -10, 57, 19, -7, 3, -1],
     [-1, 4, -11, 40, 40, -11, 4, -1],
     [-1, 3, -7, 19, 57, -10, 4, -1],
 ];
 
-const CHROMA: [[i32; 4]; 8] = [
+pub const CHROMA: [[i32; 4]; 8] = [
     [0, 64, 0, 0],
     [-4, 62, 6, 0],
     [-6, 56, 15, -1],
@@ -198,23 +198,34 @@ pub fn predict<S: Sample>(
     size: (usize, usize),
     bits: u32,
 ) {
+    let room = &mut [0; ROOM];
     match is_chroma {
         false => {
             let (whole, parts) = ((x >> 2, y >> 2), (x & 3, y & 3));
             let filters = (&LUMA[parts.0 as usize], &LUMA[parts.1 as usize]);
-            interpolate(target, plane, whole, parts, filters, size, bits);
+            interpolate(target, room, plane, whole, parts, filters, size, bits);
         }
         true => {
             let (whole, parts) = ((x >> 3, y >> 3), (x & 7, y & 7));
             let filters = (&CHROMA[parts.0 as usize], &CHROMA[parts.1 as usize]);
-            interpolate(target, plane, whole, parts, filters, size, bits);
+            interpolate(target, room, plane, whole, parts, filters, size, bits);
         }
     }
 }
 
+/// The most samples that a block is made from.
+pub const ROOM: usize = 71 * 71;
+
+/// Predicts a block with up to 64 rows and columns between samples. `parts` only says where no
+/// filter is needed.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "most are numbers that belong together"
+)]
 #[inline(always)]
-fn interpolate<const TAPS: usize, S: Sample>(
-    target: &mut Prediction,
+pub fn interpolate<const TAPS: usize, S: Sample>(
+    target: &mut [u16],
+    room: &mut [i32; ROOM],
     plane: &Plane<S>,
     (x, y): (i32, i32),
     parts: (i32, i32),
@@ -235,15 +246,9 @@ fn interpolate<const TAPS: usize, S: Sample>(
         (0, 0)
     };
     // All samples that are needed, with those at the edge instead of others outside.
-    let mut room = [0i32; 71 * 71];
     let stride = width + more_x;
     let rows = height + more_y;
-    fetch(
-        &mut room,
-        plane,
-        (x - before_x, y - before_y),
-        (stride, rows),
-    );
+    fetch(room, plane, (x - before_x, y - before_y), (stride, rows));
     let targets = target.chunks_exact_mut(width).take(height);
     if parts.0 == 0 && parts.1 == 0 {
         for (target, source) in targets.zip(room.chunks_exact(stride)) {

@@ -30,13 +30,13 @@ const DCT: [[i32; 32]; 32] = {
 };
 
 /// The second transform, and the one that takes the place of the DCT in the smallest blocks.
-const SECOND: [[i32; 4]; 4] = [
+pub const SECOND: [[i32; 4]; 4] = [
     [123, -35, -8, -3],
     [-32, -120, 30, 10],
     [14, 25, 123, -22],
     [8, 13, 19, 126],
 ];
-const SMALLEST: [[i32; 4]; 4] = [
+pub const SMALLEST: [[i32; 4]; 4] = [
     [34, 58, 72, 81],
     [77, 69, -7, -75],
     [79, -33, -75, 58],
@@ -173,7 +173,7 @@ fn lines(
     }
 }
 
-fn down_4(block: &mut Block, stride: usize, factors: &[[i32; 4]; 4], shift: u32) {
+pub fn down_4(block: &mut [i32], stride: usize, factors: &[[i32; 4]; 4], shift: u32) {
     for x in 0..4 {
         let column: [i32; 4] = std::array::from_fn(|y| block[y * stride + x]);
         for y in 0..4 {
@@ -184,7 +184,7 @@ fn down_4(block: &mut Block, stride: usize, factors: &[[i32; 4]; 4], shift: u32)
     }
 }
 
-fn across_4(block: &mut Block, stride: usize, factors: &[[i32; 4]; 4], shift: u32, limit: i32) {
+pub fn across_4(block: &mut [i32], stride: usize, factors: &[[i32; 4]; 4], shift: u32, limit: i32) {
     for row in block.chunks_exact_mut(stride).take(4) {
         let old: [i32; 4] = std::array::from_fn(|x| row[x]);
         for (x, value) in row[..4].iter_mut().enumerate() {

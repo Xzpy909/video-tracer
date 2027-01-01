@@ -1,8 +1,9 @@
 //! The three filters of AVS2: one for the edges of blocks, sample adaptive offsets, and the
 //! adaptive loop filter.
 
-use super::block::{Canvas, Kind, Offset, Split, Tree, Unit, chroma_quantizer};
+use super::block::{Canvas, Kind, Split, Unit, chroma_quantizer};
 use super::motion::{Motion, NOTHING};
+use super::offsets::Offset;
 use crate::parallel::for_each;
 use crate::picture::{Plane, Sample};
 
@@ -43,12 +44,23 @@ const FLAT_LIMITS: [u8; 64] = [
     24, 24, 25, 25, 26, 27,
 ];
 
-/// What the filters have to know about the blocks.
+/// What the filters do in one of the largest blocks.
+#[derive(Debug, Clone, Copy)]
+pub struct Tree {
+    pub offsets: [Offset; 3],
+    pub is_filtered: [bool; 3],
+}
+
+pub const NO_FILTERS: Tree = Tree {
+    offsets: [Offset::Off; 3],
+    is_filtered: [false; 3],
+};
+
+/// What the first filter has to know about the blocks.
 struct Map<'a> {
     settings: &'a Settings,
     units: &'a [Unit],
     motion: &'a [Motion],
-    trees: &'a [Tree],
     columns: usize,
     rows: usize,
     /// For each unit its left and its upper edge.
@@ -76,10 +88,25 @@ pub fn filter<S: Sample + Send + Sync>(
         settings,
         units: &canvas.units,
         motion: &canvas.motion,
-        trees: &canvas.trees,
         columns,
         rows,
         edges: Vec::new(),
+    };
+    let size = 1 << (settings.tree_size - 3);
+    let tree_columns = columns.div_ceil(size);
+    let is_joined = |tree: usize| {
+        let (x, y) = (tree % tree_columns * size, tree / tree_columns * size);
+        y > 0 && map.is_joined(x, y)
+    };
+    let trees = Trees {
+        trees: &canvas.trees,
+        columns: tree_columns,
+        size: settings.tree_size,
+        bits: settings.bits,
+        is_joined: (0..canvas.trees.len()).map(is_joined).collect(),
+        always_moves_up: false,
+        luma: settings.luma.as_deref(),
+        chroma: settings.chroma,
     };
     if settings.edges.is_some() {
         map.find_edges();
@@ -92,16 +119,7 @@ pub fn filter<S: Sample + Send + Sync>(
             if settings.edges.is_some() {
                 map.smooth_edges(plane, number);
             }
-            if map
-                .trees
-                .iter()
-                .any(|tree| tree.offsets[number] != Offset::Off)
-            {
-                map.add_offsets(plane, number);
-            }
-            if map.trees.iter().any(|tree| tree.is_filtered[number]) {
-                map.filter_samples(plane, number);
-            }
+            trees.filter(plane, number);
         },
     );
 }
@@ -272,24 +290,60 @@ impl Map<'_> {
         let at = y * self.columns + x;
         self.settings.crosses_slices || self.units[at].slice == self.units[at - self.columns].slice
     }
+}
+
+/// What the second and the third filter have to know, for AVS2 and AVS3.
+pub struct Trees<'a> {
+    pub trees: &'a [Tree],
+    /// How many of them there are in a row.
+    pub columns: usize,
+    /// The logarithm of their size.
+    pub size: u32,
+    pub bits: u32,
+    /// For each one whether it and the one above are filtered together.
+    pub is_joined: Vec<bool>,
+    /// Whether offsets belong to a part of the picture a bit further up even where trees are not
+    /// filtered together.
+    pub always_moves_up: bool,
+    pub luma: Option<&'a [Factors; 16]>,
+    pub chroma: [Option<Factors>; 2],
+}
+
+impl Trees<'_> {
+    /// Runs both filters.
+    pub fn filter<S: Sample + Send + Sync>(&self, plane: &mut Plane<S>, number: usize) {
+        let has_offsets = |tree: &Tree| tree.offsets[number] != Offset::Off;
+        if self.trees.iter().any(has_offsets) {
+            self.add_offsets(plane, number);
+        }
+        if self.trees.iter().any(|tree| tree.is_filtered[number]) {
+            self.filter_samples(plane, number);
+        }
+    }
+
+    /// Whether the tree below one is filtered together with it.
+    fn is_joined_below(&self, tree: usize) -> bool {
+        let below = self.is_joined.get(tree + self.columns);
+        below.copied().unwrap_or(false)
+    }
 
     /// Adds sample adaptive offsets.
     fn add_offsets<S: Sample + Send + Sync>(&self, plane: &mut Plane<S>, number: usize) {
-        let level = self.settings.tree_size;
-        let tree_columns = self.columns.div_ceil(1 << (level - 3));
-        let size = 1usize << level >> usize::from(number > 0);
-        let limit = (1 << self.settings.bits) - 1;
+        let size = 1usize << self.size >> usize::from(number > 0);
+        let limit = (1 << self.bits) - 1;
         let source = plane.samples.clone();
         for (index, tree) in self.trees.iter().enumerate() {
             let offset = tree.offsets[number];
             if offset == Offset::Off {
                 continue;
             }
-            let (column, row) = (index % tree_columns, index / tree_columns);
-            let unit = (column << (level - 3), row << (level - 3));
-            let next = unit.1 + (1 << (level - 3));
-            let has_top = row > 0 && self.is_joined(unit.0, unit.1);
-            let has_next = next < self.rows && self.is_joined(unit.0, next);
+            let (column, row) = (index % self.columns, index / self.columns);
+            let (has_top, has_next) = match self.always_moves_up {
+                true => (row > 0, index + self.columns < self.trees.len()),
+                false => (self.is_joined[index], self.is_joined_below(index)),
+            };
+            // Then the two rows at the edge of a slice are left out.
+            let edge = (has_top && !self.is_joined[index]).then_some(row * size);
             // They belong to a part of the picture that is a bit up and to the left.
             let left = (column * size).saturating_sub(4);
             let right = match (column + 1) * size {
@@ -313,7 +367,7 @@ impl Map<'_> {
                     }
                     for row in plane.samples[top * stride..bottom * stride].chunks_mut(stride) {
                         for sample in &mut row[left..right] {
-                            let band = sample.to_word() >> (self.settings.bits - 5);
+                            let band = sample.to_word() >> (self.bits - 5);
                             *sample = change(*sample, bands[usize::from(band) % 32]);
                         }
                     }
@@ -334,6 +388,9 @@ impl Map<'_> {
                     let offsets = [a, b, 0, c, d];
                     let across = y * stride as isize + x;
                     for row in top..bottom {
+                        if y != 0 && edge.is_some_and(|edge| row == edge || row + 1 == edge) {
+                            continue;
+                        }
                         let start = row * stride + left;
                         let count = right.saturating_sub(left);
                         let target = &mut plane.samples[start..][..count];
@@ -357,11 +414,9 @@ impl Map<'_> {
 
     /// Runs the adaptive loop filter.
     fn filter_samples<S: Sample + Send + Sync>(&self, plane: &mut Plane<S>, number: usize) {
-        let level = self.settings.tree_size;
-        let tree_columns = self.columns.div_ceil(1 << (level - 3));
-        let tree_rows = self.rows.div_ceil(1 << (level - 3));
-        let size = 1usize << level >> usize::from(number > 0);
-        let limit = (1 << self.settings.bits) - 1;
+        let (tree_columns, tree_rows) = (self.columns, self.trees.len() / self.columns);
+        let size = 1usize << self.size >> usize::from(number > 0);
+        let limit = (1 << self.bits) - 1;
         // A copy with the same samples again at both ends of each row.
         let stride = plane.width + 6;
         let mut source = Vec::with_capacity(stride * plane.height);
@@ -375,7 +430,7 @@ impl Map<'_> {
                 continue;
             }
             let (column, row) = (index % tree_columns, index / tree_columns);
-            let factors = match (number, &self.settings.luma) {
+            let factors = match (number, self.luma) {
                 (0, Some(luma)) => {
                     let part = |at: usize, count: usize| match (count + 1) / 4 {
                         0 => 3,
@@ -385,13 +440,12 @@ impl Map<'_> {
                     luma[usize::from(PARTS[part])]
                 }
                 (0, None) => continue,
-                _ => match self.settings.chroma[number - 1] {
+                _ => match self.chroma[number - 1] {
                     Some(factors) => factors,
                     None => continue,
                 },
             };
-            let unit = (column << (level - 3), row << (level - 3));
-            let has_top = row > 0 && self.is_joined(unit.0, unit.1);
+            let has_top = self.is_joined[index];
             let has_next = row + 1 < tree_rows;
             let top = row * size - if has_top { 4 } else { 0 };
             let bottom = ((row + 1) * size).min(plane.height) - if has_next { 4 } else { 0 };

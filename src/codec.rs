@@ -1,9 +1,9 @@
 //! The formats, and what containers call them.
 
 use crate::{
-    apv, avs, avs2, bink, cineform, cinepak, dirac, dnxhd, dv, ffv1, h261, h263, huffyuv, indeo2,
-    indeo3, indeo5, lagarith, magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1, svq3,
-    theora, truemotion, uncompressed, utvideo, vc1, vp6, vp7,
+    apv, avs, avs2, avs3, bink, cineform, cinepak, dirac, dnxhd, dv, ffv1, h261, h263, huffyuv,
+    indeo2, indeo3, indeo5, lagarith, magicyuv, mjpeg, mpeg2, mpeg4, msmpeg4, old, prores, svq1,
+    svq3, theora, truemotion, uncompressed, utvideo, vc1, vp6, vp7,
 };
 
 /// A video format.
@@ -19,6 +19,9 @@ pub enum Codec {
     /// AVS2 (GB/T 33475.2), which television in China uses for 4K. In raw streams and MPEG-TS
     /// files it has stream type 0xd2.
     Avs2,
+    /// AVS3 (IEEE 1857.10), which television in China uses for 8K. In raw streams and MPEG-TS
+    /// files it has stream type 0xd4.
+    Avs3,
     /// MPEG-4 Part 2 (ISO/IEC 14496-2), as DivX from version 4 on, Xvid and many
     /// phones and cameras write it. DivX 3 is another format.
     Mpeg4,
@@ -575,6 +578,7 @@ impl Codec {
             b"MJP2" | b"MJ2C" | b"LJ2C" | b"LJ2K" | b"IPJ2" | b"AVJ2" => Codec::Jpeg2000,
             b"CAVS" => Codec::Avs1,
             b"AVS2" => Codec::Avs2,
+            b"AVS3" => Codec::Avs3,
             b"DRAC" => Codec::Dirac,
             b"ASV1" => Codec::AsusV1,
             b"ASV2" => Codec::AsusV2,
@@ -720,6 +724,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::Mpeg2 => mpeg2::packet_starts(stream),
         Codec::Avs1 => avs::packet_starts(stream),
         Codec::Avs2 => avs2::packet_starts(stream),
+        Codec::Avs3 => avs3::packet_starts(stream),
         Codec::Mpeg4 => mpeg4::packet_starts(stream),
         Codec::MicrosoftVideo1
         | Codec::MicrosoftRle
