@@ -371,12 +371,14 @@ fn decoding_can_start_again() {
         let packets = stream.packets();
         let (expected, _) = decode(stream, packets.iter().copied(), 1);
         let mut decoder = stream.decoder(1);
-        for packet in &packets[..packets.len() / 2] {
+        for (number, packet) in packets[..packets.len() / 2].iter().enumerate() {
+            stream.tell_key_frame(number, &mut decoder);
             decoder.decode(packet, None).unwrap();
         }
         decoder.reset();
         assert!(decoder.next_frame().is_none());
         for (number, packet) in packets.iter().enumerate() {
+            stream.tell_key_frame(number, &mut decoder);
             decoder.decode(packet, Some(number as i64)).unwrap();
         }
         decoder.flush();
@@ -853,5 +855,36 @@ fn vp6_goes_on_after_a_short_packet() {
             assert!(!decoder.next_frame().unwrap().is_damaged());
         }
         assert!(incomplete > 10, "{name}: {incomplete}");
+    }
+}
+
+/// Nothing in the packets of some formats tells which frames need others.
+#[test]
+fn key_frames_from_the_container() {
+    let names = [
+        "random-38.amuse.avi",
+        "random-57.zerocodec.avi",
+        "random-3.pdv",
+        "random-18.corepng.avi",
+    ];
+    for name in names {
+        let stream = stream(name);
+        let (packets, expected) = (stream.packets(), decode_all(name).0);
+        let keys: Vec<_> = expected.iter().map(Frame::is_key).collect();
+        assert!(keys[0] && !keys[1], "{name}");
+
+        // Only the first one is surely a key frame.
+        let mut decoder = stream.decoder(1);
+        decoder.decode(packets[0], None).unwrap();
+        assert_eq!(raw(&decoder.next_frame().unwrap()), raw(&expected[0]));
+        let result = decoder.decode(packets[1], None);
+        assert!(matches!(result, Err(Error::Missing(_))), "{name}");
+        decoder.set_key_frame(false);
+        decoder.decode(packets[1], None).unwrap();
+        assert_eq!(raw(&decoder.next_frame().unwrap()), raw(&expected[1]));
+
+        decoder.reset();
+        let result = decoder.decode(packets[1], None);
+        assert!(matches!(result, Err(Error::Missing(_))), "{name}");
     }
 }

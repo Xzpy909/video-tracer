@@ -1,7 +1,9 @@
 //! Writes images with random samples in many layouts, as the frames of AVI files.
 
 use crate::old::random_screen::zlib;
-use crate::random::{BitWriter, Random, avi, decode_avi, ffmpeg_as, for_each_seed, split_colors};
+use crate::random::{
+    BitWriter, Random, add_index, avi, decode_avi, ffmpeg_as, for_each_seed, split_colors,
+};
 use crate::{ChromaFormat, Codec};
 
 type Size = (usize, usize);
@@ -25,8 +27,11 @@ fn compare<W: FnMut(&mut Random) -> Vec<u8>>(
     for_each_seed(extension, |seed, path| {
         let random = &mut Random::new(seed);
         let (size, masks, mut write) = write(random);
-        let packets = [write(random), write(random)];
-        let file = avi(name, size, &[], &packets);
+        let packets = [write(random), write(random), write(random)];
+        let mut file = avi(name, size, &[], &packets);
+        if &name == b"PNG1" {
+            file = add_index(file, [true, random.one_in(4), random.one_in(4)]);
+        }
         std::fs::write(path, &file).unwrap();
         let frames = decode_avi(codec, &file);
         let has_masks = masks != [0; 3];
@@ -89,7 +94,18 @@ fn png_chunk(name: &[u8; 4], contents: &[u8]) -> Vec<u8> {
 #[test]
 #[ignore = "needs FFmpeg"]
 fn random_png_matches_ffmpeg() {
-    compare("png.avi", (Codec::Png, *b"MPNG", "png"), |random| {
+    compare_png("png.avi", *b"MPNG");
+}
+
+/// Here an image can be the difference from the last one.
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_core_png_matches_ffmpeg() {
+    compare_png("corepng.avi", *b"PNG1");
+}
+
+fn compare_png(extension: &str, name: [u8; 4]) {
+    compare(extension, (Codec::Png, name, "png"), |random| {
         const KINDS: [(u8, u8, usize); 15] = [
             (0, 1, 1),
             (0, 2, 1),
@@ -108,7 +124,13 @@ fn random_png_matches_ffmpeg() {
             (6, 16, 4),
         ];
         let size = size(random);
-        let (kind, bits, channels) = KINDS[random.below(15) as usize];
+        let (kind, bits, channels) = loop {
+            let kind = KINDS[random.below(15) as usize];
+            // FFmpeg adds numbers with fewer bits in a way of its own.
+            if kind.1 >= 8 || &name == b"MPNG" {
+                break kind;
+            }
+        };
         let is_interlaced = random.one_in(2);
         // FFmpeg adds numbers with 16 bits in the wrong order of bytes, and nothing if the
         // image is interlaced.

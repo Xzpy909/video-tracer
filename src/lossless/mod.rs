@@ -1,6 +1,7 @@
 //! Rare formats without loss. Each picture stands on its own.
 
 pub(crate) mod canopus;
+pub(crate) mod changes;
 pub(crate) mod lcl;
 pub(crate) mod loco;
 #[cfg(test)]

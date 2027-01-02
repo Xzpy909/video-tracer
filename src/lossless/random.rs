@@ -3,9 +3,11 @@
 use std::fs;
 
 use super::ylc;
-use crate::Codec;
 use crate::old::{SmallBits, bytes, contents, unpack, zlib};
-use crate::random::{BitWriter, Random, avi, decode_avi, ffmpeg, for_each_seed};
+use crate::random::{
+    BitWriter, Random, add_index, avi, decode_avi, ffmpeg, ffmpeg_has, for_each_seed,
+};
+use crate::{Codec, Decoder};
 
 /// Writes videos in one format. `write` gives what the container has about the video, the kind
 /// of pixels that FFmpeg makes of it if these are mixed, and the packets.
@@ -407,4 +409,80 @@ fn words(mut data: Vec<u8>) -> Vec<u8> {
         .iter_mut()
         .for_each(|word| word.reverse());
     data
+}
+
+/// The bytes of a few pictures, packed as zlib does, and which ones are key frames.
+fn changes(random: &mut Random, count: usize) -> (Vec<Vec<u8>>, Vec<bool>) {
+    let packets = repeat(random, |random| {
+        let more = random.below(2) as usize * random.below(50) as usize;
+        let data = contents(random, count + more);
+        zlib(random, &data)
+    });
+    let keys = (0..packets.len()).map(|number| number == 0 || random.one_in(5));
+    let keys = keys.collect();
+    (packets, keys)
+}
+
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_zero_codec_matches_ffmpeg() {
+    for_each_seed("zerocodec.avi", |seed, path| {
+        let random = &mut Random::new(seed);
+        let size = (
+            2 + 2 * random.below(30) as usize,
+            1 + random.below(50) as usize,
+        );
+        let (packets, keys) = changes(random, 2 * size.0 * size.1);
+        let file = add_index(avi(*b"ZECO", size, &[], &packets), keys);
+        fs::write(path, &file).unwrap();
+        let expected = unpack(&ffmpeg(path, &[]), size.0 * size.1, "uyvy422");
+        (decode_avi(Codec::ZeroCodec, &file), expected)
+    });
+}
+
+/// These videos have a container of their own.
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_playdate_matches_ffmpeg() {
+    if !ffmpeg_has("pdv") {
+        return;
+    }
+    for_each_seed("pdv", |seed, path| {
+        let random = &mut Random::new(seed);
+        let size = [(); 2].map(|()| 1 + random.below(70) as usize);
+        let row = size[0].div_ceil(8);
+        let (packets, keys) = changes(random, row * size[1]);
+        let mut file = b"Playdate VID\0\0\0\0".to_vec();
+        file.extend((packets.len() as u32).to_le_bytes());
+        file.extend(30f32.to_le_bytes());
+        file.extend(size.iter().flat_map(|&side| (side as u16).to_le_bytes()));
+        let mut start = 0u32;
+        for (packet, &is_key) in packets.iter().zip(&keys) {
+            file.extend((start << 2 | if is_key { 1 } else { 2 }).to_le_bytes());
+            start += packet.len() as u32;
+        }
+        file.extend((start << 2).to_le_bytes());
+        file.extend(packets.concat());
+        fs::write(path, &file).unwrap();
+
+        let mut decoder = Decoder::new(Codec::PlaydateVideo);
+        decoder.set_size(size[0], size[1]);
+        let mut frames = Vec::new();
+        for (packet, is_key) in packets.iter().zip(keys) {
+            decoder.set_key_frame(is_key);
+            decoder.decode(packet, None).unwrap();
+            frames.extend(decoder.next_frame());
+        }
+        let expected = ffmpeg(path, &[]);
+        let expected = expected.chunks_exact(row).flat_map(|row| {
+            (0..size[0]).map(|x| {
+                if row[x / 8] << (x % 8) & 0x80 != 0 {
+                    255
+                } else {
+                    0
+                }
+            })
+        });
+        (frames, expected.collect())
+    });
 }

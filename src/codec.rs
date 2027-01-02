@@ -427,6 +427,15 @@ pub enum Codec {
     LclMszh,
     /// ZLIB (`ZLIB`), the other format of LCL, where the same is true.
     LclZlib,
+    /// ZeroCodec (`ZECO`), which needs [`set_key_frame`](crate::Decoder::set_key_frame).
+    ZeroCodec,
+    /// The videos of the Playdate, a handheld console (`.pdv`). They need
+    /// [`set_key_frame`](crate::Decoder::set_key_frame).
+    PlaydateVideo,
+    /// Amuse Graphics Movie (`AGM0` to `AGM7`), which games have. It needs
+    /// [`set_key_frame`](crate::Decoder::set_key_frame) and
+    /// [`set_fourcc`](crate::Decoder::set_fourcc).
+    AmuseGraphics,
     /// LOCO.
     Loco,
     /// VBLE.
@@ -506,8 +515,8 @@ pub enum Codec {
     /// layouts with floating point numbers, which are not supported.
     DnxUncompressed,
     /// PNG images as frames. CorePNG, which is `PNG1` in AVI files, has the same, but its frames can
-    /// also be the difference from the last one. Only the file tells which ones are, so that name
-    /// does not lead here. This decoder is right for its key frames.
+    /// also be the difference from the last one. Only the file tells which ones are, so it needs
+    /// [`set_key_frame`](crate::Decoder::set_key_frame).
     Png,
     /// TIFF images as frames, without compression or with PackBits, LZW or Deflate.
     Tiff,
@@ -584,6 +593,10 @@ impl Codec {
                 Codec::MotionJpeg
             }
             b"MJLS" => Codec::JpegLs,
+            b"ZECO" => Codec::ZeroCodec,
+            b"AGM0" | b"AGM1" | b"AGM2" | b"AGM3" | b"AGM4" | b"AGM5" | b"AGM6" | b"AGM7" => {
+                Codec::AmuseGraphics
+            }
             b"MJP2" | b"MJ2C" | b"LJ2C" | b"LJ2K" | b"IPJ2" | b"AVJ2" => Codec::Jpeg2000,
             b"JXSM" => Codec::JpegXs,
             b"CAVS" => Codec::Avs1,
@@ -691,7 +704,7 @@ impl Codec {
             b"VP70" | b"VP71" => Codec::Vp7,
             b"VP6F" | b"FLV4" => Codec::Vp6Flash,
             b"VP6A" => Codec::Vp6FlashAlpha,
-            b"PNG " | b"MPNG" | b"MNG " => Codec::Png,
+            b"PNG " | b"MPNG" | b"MNG " | b"PNG1" => Codec::Png,
             b"TIFF" => Codec::Tiff,
             b"TGA " => Codec::Targa,
             b"DPX " => Codec::Dpx,
@@ -785,6 +798,9 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::JpegLs
         | Codec::Jpeg2000
         | Codec::JpegXs
+        | Codec::ZeroCodec
+        | Codec::PlaydateVideo
+        | Codec::AmuseGraphics
         | Codec::SigmatelJpeg
         | Codec::Sp5x
         | Codec::Amv
