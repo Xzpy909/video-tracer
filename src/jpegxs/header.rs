@@ -1,7 +1,9 @@
 //! What comes before the slices of a picture, and how its bands follow from that.
 
 use super::Reader;
+use super::sensor::{self, Prediction};
 use crate::error::{Error, Result};
+use crate::sensor::SensorPattern;
 
 /// What the header says about a component.
 #[derive(Debug, Clone, Copy)]
@@ -78,6 +80,10 @@ pub(super) struct Header {
     pub count_bits: u32,
     /// The first three components are differences.
     pub has_differences: bool,
+    /// For the samples of a sensor.
+    pub sensor: Option<SensorPattern>,
+    pub prediction: Option<Prediction>,
+    needs_prediction: bool,
     pub has_long_sizes: bool,
     /// Values are in the middle of what they can be in another way.
     pub is_uniform: bool,
@@ -103,6 +109,7 @@ impl Header {
         loop {
             if let [0xff, 0x20, ..] = data.0 {
                 let mut header = header.ok_or(EARLY)?;
+                header.check_sensor()?;
                 header.add_bands(levels, whole, weights.ok_or(EARLY)?)?;
                 return Ok(header);
             }
@@ -125,6 +132,16 @@ impl Header {
                 0x16 => header.as_mut().ok_or(EARLY)?.curve = read_curve(&mut segment)?,
                 // CWD
                 0x17 => whole = segment.number(1)? as usize,
+                // CTS
+                0x18 => {
+                    let header = header.as_mut().ok_or(EARLY)?;
+                    header.prediction = Some(Prediction::read(&mut segment)?);
+                }
+                // CRG
+                0x19 if count == 4 => {
+                    let header = header.as_mut().ok_or(EARLY)?;
+                    header.sensor = sensor::read_pattern(&mut segment)?;
+                }
                 0x11 | 0x20 => return Err(Error::Invalid("there are no slices")),
                 _ => {}
             }
@@ -163,7 +180,7 @@ impl Header {
         let has_differences = match order & 15 {
             0 => false,
             1 => true,
-            3 => return Err(Error::Unsupported("the samples of a sensor")),
+            3 => false,
             _ => return Err(Error::Invalid("the kind of the colors")),
         };
         if !(1..=4).contains(&count) {
@@ -178,6 +195,9 @@ impl Header {
             fraction,
             count_bits: sizes & 15,
             has_differences,
+            sensor: None,
+            prediction: None,
+            needs_prediction: order & 15 == 3,
             has_long_sizes: flags >> 7 != 0 || width * count >= 32752,
             is_uniform: flags >> 4 & 3 == 1,
             has_own_signs: flags >> 2 & 3 == 1,
@@ -219,6 +239,21 @@ impl Header {
         self.precinct.0 *= widest.unwrap_or(1);
         if self.precinct.0 == 0 {
             self.precinct.0 = self.width;
+        }
+        Ok(())
+    }
+
+    /// Looks if the components are those of a sensor.
+    fn check_sensor(&mut self) -> Result<()> {
+        if self.has_differences || self.channels.iter().any(|channel| channel.scale != (1, 1)) {
+            self.sensor = None;
+        }
+        if !self.needs_prediction {
+            self.prediction = None;
+        } else if self.prediction.is_none() {
+            return Err(Error::Invalid("the order of the header"));
+        } else if self.sensor.is_none() {
+            return Err(Error::Invalid("the components of a sensor"));
         }
         Ok(())
     }

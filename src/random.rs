@@ -210,6 +210,17 @@ pub(crate) fn ffmpeg_has(decoder: &str) -> bool {
     list.split_whitespace().any(|name| name == decoder)
 }
 
+/// If FFmpeg is a release that is at least this new.
+pub(crate) fn ffmpeg_is(version: (u32, u32)) -> bool {
+    let output = Command::new(ffmpeg_program()).arg("-version").output();
+    let output = output.expect("FFmpeg should be installed").stdout;
+    let text = String::from_utf8_lossy(&output);
+    let mut numbers = (text.split_whitespace().nth(2).unwrap_or_default())
+        .split(|letter: char| !letter.is_ascii_digit())
+        .map(|number| number.parse().unwrap_or(0));
+    (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0)) >= version
+}
+
 fn ffmpeg_program() -> PathBuf {
     env::var_os("TRACER_FFMPEG").map_or_else(|| "ffmpeg".into(), PathBuf::from)
 }

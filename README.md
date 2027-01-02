@@ -22,7 +22,8 @@ code for them. There are no encoders.
 | Intel H.263 (`I263`) | Overlapped blocks, long vectors, deblocking, any size | Arithmetic coding; the second picture of PB frames is left out |
 | Sorenson Spark (FLV1, old Flash videos) | Both versions, any size, pictures that no other one is predicted from | The deblocking that a player may do before it shows a picture |
 | VC-1 and WMV3 (Windows Media Video 9) | Simple, Main and Advanced profile, interlaced frames and fields, slices, changes of brightness, overlapped transform, both kinds of I pictures, Windows Media Image | Pictures that change their size, the old interlaced mode |
-| ProRes | From Proxy to 4444 XQ, 10 and 12 bits, transparency, interlaced video | ProRes RAW, which is another format |
+| ProRes | From Proxy to 4444 XQ, 10 and 12 bits, transparency, interlaced video | |
+| ProRes RAW | Both kinds (`aprn` and `aprh`), with the [samples of the sensor](#samples-of-a-sensor) | Other patterns than red first, which FFmpeg does not know either |
 | Motion JPEG | Baseline and progressive JPEG with 8 or 12 bits, lossless JPEG with 2 to 16 bits, arithmetic coding, every common arrangement of colors, transparency, CMYK (turned into RGB), two fields in a packet | Hierarchical JPEG, lossless JPEG with arithmetic coding, two components |
 | Motion JPEG B, SP5X, AMV, Sigmatel Motion Video, MxPEG | Everything that FFmpeg knows of them | The sound in MxPEG |
 | ASUS V1 and V2, ATI VCR1, Auravision Aura 1 and 2, Brooktree ProSumer, Cirrus Logic AccuPak, Creative YUV, Miro VideoXL, Winnov WNV1 | Everything that is known of them | |
@@ -34,7 +35,7 @@ code for them. There are no encoders.
 | FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport Screen Capture, Go2Meeting, Mirillis FIC, Screen Recorder Gold, ScreenPressor, Screenpresso, TDSC, VMware, WinCAM | Everything that is known of them | |
 | JPEG-LS | 2 to 16 bits, gray, RGB and palettes, lossless and nearly lossless, every order of the colors | Two or four components, color planes with less samples |
 | JPEG 2000 and HTJ2K | 1 to 16 bits, gray, RGB, YCbCr, XYZ and palettes, transparency, tiles, lossless and lossy, every order of the packets, files `.jp2` too | More than four components, and four of which only the last two are smaller |
-| JPEG XS | 8 to 16 bits, gray, RGB and YCbCr with all chroma formats, transparency, lossless and lossy, all profiles for these, files `.jxs` too | Samples of a sensor (Star-Tetrix), more than four components |
+| JPEG XS | 8 to 16 bits, gray, RGB and YCbCr with all chroma formats, transparency, lossless and lossy, all profiles for these, [samples of a sensor](#samples-of-a-sensor), files `.jxs` too | More than four components |
 | Dirac and VC-2 | Both ways to store the coefficients, slices of both kinds, all seven filters, prediction from other pictures with overlapping blocks, weights and movement of the whole picture, 8, 10 and 12 bits, 4:2:0, 4:2:2 and 4:4:4, fields | Different filters or depths for rows and columns (version 3 of VC-2), prediction with more than 8 bits, blocks of more than 32 samples |
 | DNxHD and DNxHR (VC-3) | All kinds from the 2016 edition of the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:2:0; kinds 1300 and 1301, and version 4 of the header, for transparency in the older kinds, which came later; 4:4:4 that switches between RGB and YCbCr within a frame, as both real files with 4:4:4 that were found do; 4:4:4 with 8 bits; transparency is ignored |
 | DV | DV, DVCAM, DVCPRO, DVCPRO50 and DVCPRO HD | Sound, which is ignored |
@@ -59,7 +60,7 @@ code for them. There are no encoders.
 | VBLE | Version 1, the only one that is known | |
 | YLC | Everything that is known of it | |
 | APV (Advanced Professional Video) | 4:2:2, 4:4:4 and gray, 10 to 16 bits, transparency | Other pictures in the same packet, such as previews; metadata |
-| CineForm HD | 4:2:2 with 10 bits, RGB with 12 bits, transparency, interlaced video, pairs of frames that share a packet | Samples as a sensor sees them (RAW); VC-5, which is another format |
+| CineForm HD | 4:2:2 with 10 bits, RGB with 12 bits, transparency, interlaced video, pairs of frames that share a packet, [samples of a sensor](#samples-of-a-sensor) (RAW) | VC-5, which is another format |
 | Canopus HQ and HQA | All 21 sizes that HQ can have, and HQA with transparency, interlaced video too | |
 | Canopus HQX | 4:2:2 and 4:4:4 with 12 bits, transparency, interlaced video | |
 | Hap, Hap Alpha, Hap Q, Hap Q Alpha and Hap Alpha-Only | Everything, also data in several parts | Hap R and Hap HDR |
@@ -201,6 +202,27 @@ let frame = enhancer.enhance(&base, &data)?;
 ```
 
 `Frame::from_planes_16` is for more than 8 bits.
+
+### Samples of a sensor
+
+A camera can store what its sensor sees, where each sample is only red, green or blue. Frames keep
+it like that: a single plane, as in gray video, and no colors are computed.
+
+```rust
+if let Some(pattern) = frame.sensor() {
+    let rows = frame.rows_16(0).into_iter().flatten().enumerate();
+    for (y, row) in rows {
+        for (x, sample) in row.iter().enumerate() {
+            // Red, green or blue.
+            let color = pattern.color_at(x, y);
+        }
+    }
+}
+```
+
+ProRes RAW gives 16 bits that are proportional to the light, because its files say how to undo the
+curve of the camera. CineForm RAW and JPEG XS give the values as they were stored, and a camera may
+have used a curve for these. White balance and the other notes of a camera are not read.
 
 ## Tests
 
@@ -387,6 +409,12 @@ odd width and are higher than that, where it does not straighten all rows.
 CineForm was compared with FFmpeg 6.1 on six files from these collections, and all 159 frames that
 were tried are the same. So are about 2,000 random videos.
 
+CineForm RAW was compared with FFmpeg 9.1 on 1,500 random videos, and ProRes RAW on 4,000. They
+are the same. FFmpeg before 9.1 decodes ProRes RAW in another way, with 12 bits and without the
+curve of the camera. FFmpeg does not look at what CineForm RAW says about the pattern of the
+sensor, and always puts red first. The same happens here. No real files with these two were at
+hand.
+
 Canopus HQ, HQA and HQX were compared with FFmpeg 6.1 on five files with 12 frames in all. They
 are the same, except for blocks of HQA that have nothing in them. These are fully transparent
 here. FFmpeg gives all their samples the value 64, but in the real file the parts next to them
@@ -443,7 +471,9 @@ one real file that was found, a test file of FFmpeg. They are all the same. So a
 file and about 1,950 of 5,000 more random pictures with jpeg-xs 0.1.0, which comes from
 SVT-JPEG-XS and does not support the others. Only five are different there, because it does not
 round odd sizes up for small components, and for the last of several columns. `TRACER_JPEG_XS`
-has to name a program that gets a file and writes the planes as this library has them.
+has to name a program that gets a file and writes the planes as this library has them. The
+samples of a sensor were compared with oxideav-jpegxs only, on about 1,800 random pictures
+among 34,000 new ones.
 
 Dirac was compared with FFmpeg 8.0.1 on four real files, with 260 frames, and VC-2 on twelve
 videos from FFmpeg's encoder, with 10 frames each and up to 12 bits. They are the same. FFmpeg
@@ -663,6 +693,8 @@ No real file had any of these, and most of them were not compared with another d
 - RealVideo 1 with overlapped blocks, and RealVideo 2 with another size than the container has,
   which were only compared on random streams
 - RealVideo 2 with a size that changes within the video
+- ProRes RAW, CineForm RAW and JPEG XS with the samples of a sensor, which were only compared on
+  random streams
 - CineForm with fields or transparency, which were only compared on random streams
 - Lagarith with runs of zeros but no other compression
 - MagicYUV from its own encoder. FFmpeg's encoder made the files that were tried, or they were
@@ -725,34 +757,34 @@ the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, HuffYUV MT, FFVHUFF,
 Infinity IMM4, Intel H.263, Snow, most kinds of uncompressed video, Ut Video, MagicYUV,
-Lagarith, Canopus Lossless, LCL, LOCO, ZeroCodec, VBLE, YLC, CineForm HD, Canopus HQ, HQA and
-HQX, DXV, NotchLC, SpeedHQ, vMix Video, Media 100, Motion JPEG B, SP5X, AMV, THP, MDEC, IPU,
-MobiClip, SGA, Sigmatel Motion Video, MxPEG, ASUS V1 and V2, ATI VCR1, Aura 1 and 2, ProSumer,
-AccuPak, CPiA, Creative YUV, Mimic, VideoXL, NuppelVideo, WNV1, Autodesk RLE, ARBC, ClearVideo,
-Deluxe Paint ANM, Escape 124 and 130, UltiMotion, KMVC, LEAD, MidiVid, Motion Pixels, QPEG,
-RivaTuner Video, ViewQuest VQC, FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport
-Screen Capture, Screen Recorder Gold, Screenpresso, VMware, WinCAM, Go2Meeting, Mirillis FIC,
-ScreenPressor, TDSC, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson
-Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, CMV, TGV, TGQ, TQI
-and MAD of Electronic Arts, Interplay MVE and C93, LucasArts SMUSH, 4X Movie, Westwood VQA,
-Xan, Sierra VMD, HNM 4, American Laser Games MM, Argonaut Games, AVS of a game, Beam Software
-VB, Bethesda VID, BFI, JV, DFA, Delphine CIN, BMV, DXA, Gremlin GDV, Amazing Studio PAF,
-Psygnosis YOP, RL2, Simbiosis IMX, Tiertex SEQ, CDXL, IFF ANIM, TMV, CD Graphics, CDToons,
-Amuse Graphics Movie, Playdate PDV, Kega Game Video, SGI RLE, SGI Motion Video Compressor,
-Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory
-and the old formats of Microsoft and QuickTime. How they work was learned from FFmpeg's source
-code, and all of their own tables have its values. What is in packets of DNxUncompressed was
-learned from its test files. The same is true of version 2 of FFV1, which was an experiment
-that RFC 9043 does not describe. APV has a public standard, RFC 9924, but it was written with
-FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T H.261, for AVS1 and
-GB/T 20090.2, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T T.800 and T.814, for Dirac
-and its specification, for PNG, TIFF, Targa, BMP, DPX and their public specifications, and for
-Flash Screen Video, which Adobe's specification of SWF files describes. AVS2 was written with
-the source code of davs2 as the guide to how GB/T 33475.2 works. davs2 is under the GPL, so
-none of its code was taken, and only the tables of the standard have the same values. In the
-same way, uavs3d was the guide to how AVS3 (IEEE 1857.10) works, xevd to how EVC (ISO/IEC
-23094-1) works, and lcevcdec to how LCEVC (ISO/IEC 23094-2) works. For JPEG XS (ISO/IEC
-21122-1) it was the crate oxideav-jpegxs. No code was taken from them.
+Lagarith, Canopus Lossless, LCL, LOCO, ZeroCodec, VBLE, YLC, CineForm HD, ProRes RAW, Canopus
+HQ, HQA and HQX, DXV, NotchLC, SpeedHQ, vMix Video, Media 100, Motion JPEG B, SP5X, AMV, THP,
+MDEC, IPU, MobiClip, SGA, Sigmatel Motion Video, MxPEG, ASUS V1 and V2, ATI VCR1, Aura 1 and 2,
+ProSumer, AccuPak, CPiA, Creative YUV, Mimic, VideoXL, NuppelVideo, WNV1, Autodesk RLE, ARBC,
+ClearVideo, Deluxe Paint ANM, Escape 124 and 130, UltiMotion, KMVC, LEAD, MidiVid, Motion
+Pixels, QPEG, RivaTuner Video, ViewQuest VQC, FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere
+and Rsupport Screen Capture, Screen Recorder Gold, Screenpresso, VMware, WinCAM, Go2Meeting,
+Mirillis FIC, ScreenPressor, TDSC, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6,
+VP7, Sorenson Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, CMV,
+TGV, TGQ, TQI and MAD of Electronic Arts, Interplay MVE and C93, LucasArts SMUSH, 4X Movie,
+Westwood VQA, Xan, Sierra VMD, HNM 4, American Laser Games MM, Argonaut Games, AVS of a game,
+Beam Software VB, Bethesda VID, BFI, JV, DFA, Delphine CIN, BMV, DXA, Gremlin GDV, Amazing
+Studio PAF, Psygnosis YOP, RL2, Simbiosis IMX, Tiertex SEQ, CDXL, IFF ANIM, TMV, CD Graphics,
+CDToons, Amuse Graphics Movie, Playdate PDV, Kega Game Video, SGI RLE, SGI Motion Video
+Compressor, Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV,
+Fraps, Dxtory and the old formats of Microsoft and QuickTime. How they work was learned from
+FFmpeg's source code, and all of their own tables have its values. What is in packets of
+DNxUncompressed was learned from its test files. The same is true of version 2 of FFV1, which
+was an experiment that RFC 9043 does not describe. APV has a public standard, RFC 9924, but it
+was written with FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T
+H.261, for AVS1 and GB/T 20090.2, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T T.800 and
+T.814, for Dirac and its specification, for PNG, TIFF, Targa, BMP, DPX and their public
+specifications, and for Flash Screen Video, which Adobe's specification of SWF files describes.
+AVS2 was written with the source code of davs2 as the guide to how GB/T 33475.2 works. davs2 is
+under the GPL, so none of its code was taken, and only the tables of the standard have the same
+values. In the same way, uavs3d was the guide to how AVS3 (IEEE 1857.10) works, xevd to how EVC
+(ISO/IEC 23094-1) works, and lcevcdec to how LCEVC (ISO/IEC 23094-2) works. For JPEG XS
+(ISO/IEC 21122-1) it was the crate oxideav-jpegxs. No code was taken from them.
 
 ## License
 

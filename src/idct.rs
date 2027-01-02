@@ -145,6 +145,22 @@ pub(crate) fn prores_12(block: &mut Block) {
     transform(block, &HOW, |first| ((first + 1) >> 1) as i16);
 }
 
+/// The same results as FFmpeg for ProRes RAW. They have 16 bits, and the values between the rows
+/// and the columns even more.
+pub(crate) fn prores_raw(block: &mut [i32; 64]) {
+    const WEIGHTS: Weights = [22725, 21407, 19265, 16384, 12873, 8867, 4520];
+    for row in block.as_chunks_mut::<8>().0 {
+        *row = transform_8(*row, &WEIGHTS, 1 << 12).map(|value| value >> 13);
+    }
+    for x in 0..8 {
+        let column = std::array::from_fn(|y| block[8 * y + x]);
+        let values = transform_8(column, &WEIGHTS, 1 << 14);
+        for y in 0..8 {
+            block[8 * y + x] = values[y] >> 15;
+        }
+    }
+}
+
 /// The same results as FFmpeg for VC-3 with 10 bits per sample.
 pub(crate) fn vc3_10(block: &mut Block) {
     const HOW: Rounding = Rounding {

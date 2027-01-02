@@ -20,6 +20,7 @@ use crate::frame::{Color, FieldOrder, Frame, FrameInfo, Samples};
 use crate::output::Output;
 use crate::parallel;
 use crate::picture::{ChromaFormat, Picture, Plane, check_size};
+use crate::sensor::SensorPattern;
 
 use tables::Runs;
 use wavelet::Band;
@@ -121,7 +122,7 @@ struct Peaks {
 /// What a packet has.
 #[derive(Debug)]
 struct Contents {
-    /// The size that is stored, in luma samples.
+    /// The size that is stored, in luma samples. For a sensor it is that of a small picture.
     size: (usize, usize),
     shown_height: Option<usize>,
     colors: Colors,
@@ -285,9 +286,8 @@ impl<'a> Parser<'a> {
 
     /// The end of the headers of the frame.
     fn start(&mut self) -> Result<Contents> {
-        if self.colors == Colors::Raw {
-            return Err(Error::Unsupported("samples as a sensor sees them"));
-        }
+        // What is stored of a sensor are four small pictures.
+        let scale = if self.colors == Colors::Raw { 2 } else { 1 };
         let (last_width, last_height) = self.kept.size.unwrap_or((0, 0));
         let or = |own: usize, last: usize, low: usize| match (own, last) {
             (0, 0) => 8 * low,
@@ -295,14 +295,14 @@ impl<'a> Parser<'a> {
             (own, _) => own,
         };
         let size = (
-            or(self.width, last_width, self.low_size.0),
-            or(self.height, last_height, self.low_size.1),
+            or(self.width, last_width / scale, self.low_size.0),
+            or(self.height, last_height / scale, self.low_size.1),
         );
-        check_size(size.0, size.1)?;
+        check_size(scale * size.0, scale * size.1)?;
         if self.shown_height.is_some_and(|shown| shown > size.1) {
             return Err(Error::Invalid("the height"));
         }
-        self.kept.size = Some(size);
+        self.kept.size = Some((scale * size.0, scale * size.1));
         let channels = self.colors.channels();
         Ok(Contents {
             size,
@@ -310,7 +310,7 @@ impl<'a> Parser<'a> {
             colors: self.colors,
             bit_depth: self.bit_depth,
             has_two_frames: self.kept.has_two_frames,
-            is_progressive: self.kept.is_progressive,
+            is_progressive: self.kept.is_progressive || self.colors == Colors::Raw,
             channels: (0..channels).map(|_| Default::default()).collect(),
         })
     }
@@ -556,7 +556,9 @@ impl Contents {
             planes = pairs.collect();
         }
         // Cr is before Cb, and red before blue.
-        planes.swap(1, 2);
+        if self.colors != Colors::Raw {
+            planes.swap(1, 2);
+        }
         let work: Vec<_> = channels.into_iter().zip(planes).collect();
         let failure = Mutex::new(None);
         parallel::for_each(threads, work, |(bands, work)| {
@@ -576,8 +578,39 @@ impl Contents {
                 }
             }
         }
+        if self.colors == Colors::Raw {
+            let pictures = pictures
+                .iter()
+                .map(|picture| mosaic(picture, self.bit_depth));
+            return Ok((pictures.collect::<Result<_>>()?, result));
+        }
         Ok((pictures, result))
     }
+}
+
+/// Puts the four small pictures of a sensor together. They have the average of both greens, what
+/// red and blue differ from it, and half of what the greens differ.
+fn mosaic(parts: &Picture<u16>, bit_depth: u8) -> Result<Picture<u16>> {
+    let [green, red, blue, half] = &parts.planes[..] else {
+        return Err(Error::Missing("a channel"));
+    };
+    let width = green.width;
+    let height = green.samples.len() / width;
+    let mut picture = Picture::tight(2 * width, 2 * height, ChromaFormat::Gray, 1, 0)?;
+    let (middle, most) = (1 << (bit_depth - 1), (1 << bit_depth) - 1);
+    let rows = picture.planes[0].samples.chunks_exact_mut(4 * width);
+    for (y, rows) in rows.enumerate() {
+        let (first, second) = rows.split_at_mut(2 * width);
+        let pairs = first.as_chunks_mut().0.iter_mut();
+        for (x, (top, bottom)) in pairs.zip(second.as_chunks_mut().0).enumerate() {
+            let sample = |plane: &Plane<u16>| i32::from(plane.samples[y * width + x]);
+            let (green, half) = (sample(green), sample(half) - middle);
+            let other = |plane| (sample(plane) - middle) * 2 + green;
+            *top = [other(red), green + half].map(|value| value.clamp(0, most) as u16);
+            *bottom = [green - half, other(blue)].map(|value| value.clamp(0, most) as u16);
+        }
+    }
+    Ok(picture)
 }
 
 pub(crate) struct Decoder {
@@ -622,14 +655,18 @@ impl Format for Decoder {
         };
         self.waiting = None;
         let (width, height) = contents.size;
-        let mut info = FrameInfo::new(width, contents.shown_height.unwrap_or(height), timestamp);
+        let height = contents.shown_height.unwrap_or(height);
+        let is_raw = contents.colors == Colors::Raw;
+        let scale = if is_raw { 2 } else { 1 };
+        let mut info = FrameInfo::new(scale * width, scale * height, timestamp);
+        info.sensor = is_raw.then_some(SensorPattern::Rggb);
         info.bit_depth = contents.bit_depth;
         if contents.colors == Colors::Rgba {
             info.alpha_depth = 12;
         }
         if contents.colors != Colors::Yuv422 {
             info.color = Color {
-                matrix: 0,
+                matrix: if is_raw { 2 } else { 0 },
                 full_range: Some(true),
                 ..Color::default()
             };

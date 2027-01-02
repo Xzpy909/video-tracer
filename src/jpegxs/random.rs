@@ -225,6 +225,8 @@ fn write(seed: u64) -> Vec<u8> {
     };
     // Components that are not split have as many samples as the picture.
     let small = if whole > 1 { (1, 1) } else { small };
+    let is_sensor = count == 4 && small == (1, 1) && !has_differences && random.one_in(2);
+    let has_prediction = is_sensor && !random.one_in(4);
 
     let depth = 8 + random.below(9);
     let has_all_bits = random.one_in(3);
@@ -258,7 +260,7 @@ fn write(seed: u64) -> Vec<u8> {
 
     let features = [
         false,
-        false,
+        has_prediction,
         curve == 1,
         curve == 2,
         small.1 > 1,
@@ -281,7 +283,13 @@ fn write(seed: u64) -> Vec<u8> {
         picture.extend((number as u16).to_be_bytes());
     }
     picture.extend([count as u8, 4, 8, bits as u8]);
-    picture.extend([(fraction << 4 | count_bits) as u8, has_differences.into()]);
+    picture.extend([
+        (fraction << 4 | count_bits) as u8,
+        match has_prediction {
+            true => 3,
+            false => has_differences.into(),
+        },
+    ]);
     picture.push((split << 4 | down) as u8);
     picture.extend(flags.bytes);
     let channels = (0..count).flat_map(|number| {
@@ -320,6 +328,21 @@ fn write(seed: u64) -> Vec<u8> {
             let numbers = [first.to_be_bytes(), second.to_be_bytes()].concat();
             stream.extend(segment(0x16, &[&[2], &numbers[..], &[power]].concat()));
         }
+    }
+    if has_prediction {
+        let rows = if random.one_in(2) { 0 } else { 3 };
+        let weights = random.below(4) << 4 | random.below(4);
+        stream.extend(segment(0x18, &[rows, weights as u8]));
+    }
+    if is_sensor {
+        let patterns = [
+            [0, 0, 1, 0, 0, 1, 1, 1],
+            [1, 1, 1, 0, 0, 1, 0, 0],
+            [1, 0, 0, 0, 1, 1, 0, 1],
+            [0, 1, 0, 0, 1, 1, 1, 0],
+        ];
+        let pattern = patterns[random.below(4) as usize];
+        stream.extend(segment(0x19, &pattern.map(|half| [half << 7, 0]).concat()));
     }
     if random.one_in(4) {
         stream.extend(segment(0x15, &[0, 1, b'x']));

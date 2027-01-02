@@ -4,12 +4,12 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## Unreleased
 
-- New formats: MagicYUV (`Codec::MagicYuv`), Lagarith (`Codec::Lagarith`), CineForm HD
-  (`Codec::CineForm`), Canopus HQ and HQA (`Codec::CanopusHq`), Canopus HQX
-  (`Codec::CanopusHqx`), Hap (`Codec::Hap`), DXV (`Codec::Dxv`), NotchLC (`Codec::NotchLc`),
-  NewTek SpeedHQ (`Codec::SpeedHq`), vMix Video (`Codec::Vmix`), Media 100 (`Codec::Media100`),
-  JPEG-LS (`Codec::JpegLs`), JPEG 2000 with HTJ2K (`Codec::Jpeg2000`), JPEG XS
-  (`Codec::JpegXs`), Dirac and VC-2 (`Codec::Dirac`), the formats of consoles THP
+- New formats: MagicYUV (`Codec::MagicYuv`), Lagarith (`Codec::Lagarith`), CineForm HD and RAW
+  (`Codec::CineForm`), ProRes RAW (`Codec::ProResRaw`), Canopus HQ and HQA (`Codec::CanopusHq`),
+  Canopus HQX (`Codec::CanopusHqx`), Hap (`Codec::Hap`), DXV (`Codec::Dxv`), NotchLC
+  (`Codec::NotchLc`), NewTek SpeedHQ (`Codec::SpeedHq`), vMix Video (`Codec::Vmix`), Media 100
+  (`Codec::Media100`), JPEG-LS (`Codec::JpegLs`), JPEG 2000 with HTJ2K (`Codec::Jpeg2000`), JPEG
+  XS (`Codec::JpegXs`), Dirac and VC-2 (`Codec::Dirac`), the formats of consoles THP
   (`Codec::Thp`), PlayStation MDEC (`Codec::Mdec`), PlayStation 2 IPU (`Codec::Ipu`), MobiClip
   (`Codec::MobiClip`) and Digital Pictures SGA (`Codec::Sga`), formats that only a few games
   have (`Codec::AlgMm`, `Codec::ArgonautVideo`, `Codec::GameAvs`, `Codec::BeamVb`,
@@ -68,6 +68,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   Real Time (`Codec::TrueMotion1`, `Codec::TrueMotion2`, `Codec::TrueMotion2RealTime`).
 - `Decoder::set_key_frame` takes whether the container says that a packet is a key frame. Only
   ZeroCodec, Amuse Graphics Movie, Playdate PDV and CorePNG need it.
+- `Frame::sensor` tells which color each sample has in video with the samples of a camera's sensor.
+  `SensorPattern` and `SensorColor` are for this.
 - `Enhancer` adds the details of LCEVC to frames of another decoder. `Frame::from_planes` and
   `Frame::from_planes_16` make such frames.
 - Motion JPEG can have 12 bits, arithmetic coding, four components, or no losses with 2 to 16

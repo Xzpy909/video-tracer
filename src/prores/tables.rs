@@ -91,3 +91,71 @@ pub const SCAN_INTERLACED: [u8; 64] = [
     30, 23, 31, 38, 45, 52, 60, 53,
     46, 39, 47, 54, 61, 62, 55, 63,
 ];
+
+/// Codes of ProRes RAW, which are chosen by the number before. They have the values of FFmpeg.
+pub mod raw {
+    use super::{Code, code};
+
+    /// For the first coefficient of the first block, and that of the second one.
+    pub const FIRST_DC: Code = code(2, 12, 11);
+    pub const SECOND_DC: Code = code(0, 4, 6);
+    /// For the first size of another coefficient, and for the first count of them.
+    pub const FIRST_LEVEL: Code = code(0, 1, 3);
+    pub const FIRST_TIMES: Code = code(0, 2, 4);
+
+    pub fn dc(last: u32) -> Code {
+        match last {
+            0 => code(0, 0, 1),
+            1 | 2 => code(0, 1, 2),
+            3 | 4 => code(0, 2, 3),
+            5..=10 => code(0, 3, 3),
+            11..=22 => code(0, 4, 4),
+            _ => code(0, 6, 7),
+        }
+    }
+
+    pub fn levels(last: u32) -> Code {
+        match last {
+            0 => code(0, 0, 0),
+            1 => code(2, 1, 1),
+            2 | 3 => code(1, 1, 1),
+            4..=6 => code(2, 2, 2),
+            7..=9 => code(1, 2, 2),
+            10..=17 => code(2, 3, 3),
+            18 | 19 => code(1, 3, 3),
+            20..=41 => code(2, 4, 4),
+            42..=93 => code(3, 5, 5),
+            _ => code(1, 6, 6),
+        }
+    }
+
+    /// For the number of zeros.
+    pub fn runs(last: u32) -> Code {
+        match last {
+            0 => code(2, 0, 0),
+            1 => code(1, 0, 0),
+            2 | 3 => code(0, 0, 0),
+            4 | 5 => code(2, 1, 1),
+            6 | 7 => code(1, 1, 1),
+            8 | 9 => code(0, 1, 1),
+            10 | 11 => code(0, 1, 2),
+            12 => code(2, 2, 2),
+            13..=24 => code(0, 2, 2),
+            25 | 26 => code(0, 2, 3),
+            _ => code(0, 4, 4),
+        }
+    }
+
+    /// For how many coefficients come one after another, by the last size.
+    pub fn times(last: u32) -> Code {
+        match last {
+            0 => code(1, 0, 0),
+            1 => code(1, 1, 1),
+            2 | 3 => code(2, 2, 2),
+            4 | 5 => code(1, 2, 2),
+            6 | 7 => code(4, 3, 3),
+            8..=13 => code(2, 3, 3),
+            _ => code(0, 3, 3),
+        }
+    }
+}

@@ -53,6 +53,9 @@ pub enum Codec {
     /// Apple ProRes (SMPTE RDD 36), from Proxy to 4444 XQ. ProRes RAW is another
     /// format.
     ProRes,
+    /// Apple ProRes RAW (`aprn` and `aprh`). Its samples are as the sensor of a camera sees them:
+    /// [`Frame::sensor`](crate::Frame::sensor). They have 16 bits without the curve of the camera.
+    ProResRaw,
     /// VC-1 (SMPTE 421M), and WMV3 (Windows Media Video 9), which is a part of it.
     /// WMV1 and WMV2 are other formats.
     Vc1,
@@ -95,7 +98,8 @@ pub enum Codec {
     /// Advanced Professional Video (RFC 9924).
     Apv,
     /// CineForm HD, as GoPro's programs and others write it for editing. VC-5 (SMPTE ST 2073),
-    /// which was made out of it, is another format.
+    /// which was made out of it, is another format. CineForm RAW has samples as the sensor of a
+    /// camera sees them: [`Frame::sensor`](crate::Frame::sensor).
     CineForm,
     /// Apple Intermediate Codec (`icod`).
     AppleIntermediate,
@@ -587,6 +591,7 @@ impl Codec {
             b"FLV1" | b"S263" => Codec::SorensonSpark,
             b"I263" => Codec::IntelH263,
             b"APCO" | b"APCS" | b"APCN" | b"APCH" | b"AP4H" | b"AP4X" => Codec::ProRes,
+            b"APRN" | b"APRH" => Codec::ProResRaw,
             b"WMV3" | b"WVC1" | b"VC-1" | b"WMVA" | b"WMVP" | b"WVP2" => Codec::Vc1,
             b"MJPG" | b"JPEG" | b"AVRN" | b"AVDJ" | b"MJPA" | b"DMB1" | b"MJPX" | b"JPGL"
             | b"LJPG" | b"SMJG" | b"JFIF" | b"CJPG" | b"ACDV" | b"QIVG" | b"\x6c\0\0\0" => {
@@ -906,6 +911,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         Codec::SorensonVideo3 => svq3::packet_starts(stream),
         Codec::Apv => apv::packet_starts(stream),
         Codec::ProRes => prores::packet_starts(stream),
+        Codec::ProResRaw => prores::raw_packet_starts(stream),
         Codec::Vc1 => vc1::packet_starts(stream),
         Codec::MotionJpeg => mjpeg::packet_starts(stream),
         Codec::Dirac => dirac::packet_starts(stream),
