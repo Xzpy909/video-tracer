@@ -2,7 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 2.0.0 (2027-01-02)
+
+For programs that used 1.0.0: `Codec::from_fourcc` gives `Codec::JpegLs` for `MJLS`, which was
+`Codec::MotionJpeg`. Nothing else that was there has another name or is gone.
 
 - New formats: MagicYUV (`Codec::MagicYuv`), Lagarith (`Codec::Lagarith`), CineForm HD and RAW
   (`Codec::CineForm`), ProRes RAW (`Codec::ProResRaw`), Canopus HQ and HQA (`Codec::CanopusHq`),
