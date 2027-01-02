@@ -83,6 +83,10 @@ fn round(stream: &Stream, seed: u64) {
             let mut side = || SIZES[random.below(SIZES.len())];
             decoder.set_size(side(), side());
         }
+        match random.below(20) {
+            0 => decoder.set_key_frame(random.below(2) == 0),
+            _ => stream.tell_key_frame(index, &mut decoder),
+        }
         let _ = decoder.decode(packet, None);
         while decoder.next_frame().is_some() {}
         if random.below(40) == 0 {

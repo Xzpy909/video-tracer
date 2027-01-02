@@ -44,7 +44,7 @@ code for them. There are no encoders.
 | Snow | Everything that FFmpeg knows of it | Files from the first years, whose headers were different and which FFmpeg cannot decode either |
 | Uncompressed video | About a hundred layouts with 8 to 16 bits: bitmaps, `YUY2`, `UYVY`, `NV12`, `I420`, `P010`, `v210`, `v210x`, `r210`, `R10k`, `v308`, `v408`, `v410`, `Y41P`, `yuv4`, `012v` and many more, Avid 1:1 and Meridien, Matrox M101, Forward Uncompressed, Pinnacle TARGA CineWave | Floating point numbers, samples as a sensor sees them (Bayer) |
 | Avid DNxUncompressed | 4:2:2 and RGB with 8, 10 and 12 bits | Floating point numbers |
-| PNG | Everything in the standard for still images: 1 to 16 bits, palettes, gray, RGB, transparency, interlaced images; also the color difference of MNG | Animated PNG; the frames of CorePNG (`PNG1`) that need the last one, because only the file tells which ones these are |
+| PNG | Everything in the standard for still images: 1 to 16 bits, palettes, gray, RGB, transparency, interlaced images; also the color difference of MNG; CorePNG (`PNG1`), whose frames can be the difference from the last one | Animated PNG; differences of CorePNG with fewer than 8 bits |
 | TIFF | Strips with 1 to 16 bits, gray, palettes, RGB, CMYK (turned into RGB), YCbCr, transparency, color planes, PackBits, LZW, Deflate | Tiles, fax, JPEG, LZMA, more than 16 bits, floating point numbers, samples as a sensor sees them (Bayer) |
 | Truevision Targa | All kinds with 8 to 32 bits | |
 | BMP | 1 to 32 bits, runs, OS/2 | Unusual places of the colors, JPEG and PNG inside |
@@ -55,6 +55,7 @@ code for them. There are no encoders.
 | Canopus Lossless | YUY2, RGB and RGBA | Another variant of YUY2 with blocks, which FFmpeg cannot decode either |
 | LCL | Both formats, MSZH and ZLIB, with all six kinds of samples | |
 | LOCO | RGB, RGBA, 4:2:2 and 4:2:0, also with loss | Sizes that do not fit the chroma |
+| ZeroCodec | Everything that is known of it | Odd widths |
 | VBLE | Version 1, the only one that is known | |
 | YLC | Everything that is known of it | |
 | APV (Advanced Professional Video) | 4:2:2, 4:4:4 and gray, 10 to 16 bits, transparency | Other pictures in the same packet, such as previews; metadata |
@@ -100,6 +101,8 @@ code for them. There are no encoders.
 | PlayStation MDEC, PlayStation 2 IPU | Everything that FFmpeg knows: versions 1, 2 and 3 of `.str` data, both codes of IPU | The other kinds of data that single games have in `.str` files |
 | MobiClip (Nintendo DS, 3DS) | Everything that FFmpeg knows: prediction from 5 pictures and from the sides, both sets of codes | |
 | Digital Pictures SGA (Sega CD) | Everything that FFmpeg knows: eight kinds of data, maps of tiles | |
+| Amuse Graphics Movie | All that FFmpeg knows of `AGM0` to `AGM7` | Packed data in `AGM0` and `AGM1`, which FFmpeg cannot decode either |
+| Playdate PDV | Everything that FFmpeg knows of it | |
 | MM, AVS, VB, VID, BFI, JV, DFA, CIN (Delphine), BMV, DXA, GDV, PAF, YOP, RL2, IMX and SEQ, each in a few games | Everything that FFmpeg knows | |
 | Argonaut Games (BRP) | Everything that FFmpeg knows, with a palette and with 24 bits | One step of pictures with a palette that FFmpeg does not know either |
 | IFF ANIM, ILBM, PBM, ACBM, DEEP, RGB8 and RGBN (Amiga) | Everything that FFmpeg knows: the kinds of differences 3, 5, 7, 8, J, d, e and l, "hold and modify", masks | Interlaced differences of the kinds d and e |
@@ -169,9 +172,10 @@ decoder.flush();
 ```
 
 Frames come out in the order in which they are shown. For AVI files, and for tracks with
-`V_MS/VFW/FOURCC` in MKV files, call `Decoder::set_decoding_times`, because the times there are in
-the order of the packets. After a jump to another place in the
-file, call `Decoder::reset` and go on with a key frame.
+`V_MS/VFW/FOURCC` in MKV files, call `Decoder::set_decoding_times`, because the times there are
+in the order of the packets. After a jump to another place in the file, call `Decoder::reset`
+and go on with a key frame. ZeroCodec, Amuse Graphics Movie, Playdate PDV and CorePNG also need
+`Decoder::set_key_frame` before each packet, because only the container knows their key frames.
 
 `packets` splits raw streams (`.m2v`, `.m4v`, `.vc1`, `.dv` and others) into packets. From the
 command line, to a raw file with the planes of each frame:
@@ -560,12 +564,18 @@ Twelve test files for it have color bars and ramps with 8, 10 and 12 bits. Their
 right, and the same with each number of bits.
 
 The still images were compared with FFmpeg on 195 image files, on five MOV files that have PNG,
-TIFF or Targa images as frames, and on the key frames of two AVI files with CorePNG. They are
-the same. Colors with 5 or 6 bits, which 12 more images have, fill all 8 bits here. 3,000
-random videos with each of PNG, TIFF, Targa, BMP and DPX are the same too. FFmpeg makes a few
-mistakes that the random tests leave out: the color difference of MNG with 16 bits or in an
-interlaced image, Deflate in TIFF images with 12 bits, the last column of YCbCr images with an
-odd size, and DPX images whose rows do not fill the last word.
+TIFF or Targa images as frames, and on all 33 frames of an AVI file with CorePNG. They are the
+same. Colors with 5 or 6 bits, which 12 more images have, fill all 8 bits here. 3,000 random
+videos with each of PNG, TIFF, Targa, BMP and DPX, and 800 with CorePNG, are the same too.
+FFmpeg makes a few mistakes that the random tests leave out: the color difference of MNG with
+16 bits or in an interlaced image, Deflate in TIFF images with 12 bits, the last column of
+YCbCr images with an odd size, and DPX images whose rows do not fill the last word.
+
+The formats that need to know the key frames from the container were compared with FFmpeg 9.1:
+4,000 random videos with Amuse Graphics Movie, and 400 each with ZeroCodec and Playdate PDV.
+They are the same, and so are all 38 frames of a real file with ZeroCodec. No real files with
+the other two were at hand. The random videos leave out blocks that FFmpeg does not fill at
+all.
 
 The rare formats of AVI files and games were compared with FFmpeg on real files too, about
 14,000 frames: Autodesk RLE, ARBC, ClearVideo, Deluxe Paint ANM, Escape 124 and 130,
@@ -715,34 +725,34 @@ the start of each picture, was learned from FFmpeg's source code.
 
 There is no public standard for Microsoft MPEG-4, WMV1, WMV2, HuffYUV, HuffYUV MT, FFVHUFF,
 Infinity IMM4, Intel H.263, Snow, most kinds of uncompressed video, Ut Video, MagicYUV,
-Lagarith, Canopus Lossless, LCL, LOCO, VBLE, YLC, CineForm HD, Canopus HQ, HQA and HQX, DXV,
-NotchLC, SpeedHQ, vMix Video, Media 100, Motion JPEG B, SP5X, AMV, THP, MDEC, IPU, MobiClip,
-SGA, Sigmatel Motion Video, MxPEG, ASUS V1 and V2, ATI VCR1, Aura 1 and 2, ProSumer, AccuPak,
-CPiA, Creative YUV, Mimic, VideoXL, NuppelVideo, WNV1, Autodesk RLE, ARBC, ClearVideo, Deluxe
-Paint ANM, Escape 124 and 130, UltiMotion, KMVC, LEAD, MidiVid, Motion Pixels, QPEG, RivaTuner
-Video, ViewQuest VQC, FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport Screen
-Capture, Screen Recorder Gold, Screenpresso, VMware, WinCAM, Go2Meeting, Mirillis FIC,
+Lagarith, Canopus Lossless, LCL, LOCO, ZeroCodec, VBLE, YLC, CineForm HD, Canopus HQ, HQA and
+HQX, DXV, NotchLC, SpeedHQ, vMix Video, Media 100, Motion JPEG B, SP5X, AMV, THP, MDEC, IPU,
+MobiClip, SGA, Sigmatel Motion Video, MxPEG, ASUS V1 and V2, ATI VCR1, Aura 1 and 2, ProSumer,
+AccuPak, CPiA, Creative YUV, Mimic, VideoXL, NuppelVideo, WNV1, Autodesk RLE, ARBC, ClearVideo,
+Deluxe Paint ANM, Escape 124 and 130, UltiMotion, KMVC, LEAD, MidiVid, Motion Pixels, QPEG,
+RivaTuner Video, ViewQuest VQC, FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport
+Screen Capture, Screen Recorder Gold, Screenpresso, VMware, WinCAM, Go2Meeting, Mirillis FIC,
 ScreenPressor, TDSC, Apple Intermediate Codec, Pixlet, Cinepak, VP4, VP5, VP6, VP7, Sorenson
 Video 1 and 3, Indeo 2 to 5, RealVideo 1 to 4 and 6, FLIC, id RoQ, id CIN, CMV, TGV, TGQ, TQI
 and MAD of Electronic Arts, Interplay MVE and C93, LucasArts SMUSH, 4X Movie, Westwood VQA,
 Xan, Sierra VMD, HNM 4, American Laser Games MM, Argonaut Games, AVS of a game, Beam Software
 VB, Bethesda VID, BFI, JV, DFA, Delphine CIN, BMV, DXA, Gremlin GDV, Amazing Studio PAF,
-Psygnosis YOP, RL2, Simbiosis IMX, Tiertex SEQ, CDXL, IFF ANIM, TMV, CD Graphics, CDToons, Kega
-Game Video, SGI RLE, SGI Motion Video Compressor, Smacker, Bink, TrueMotion, CamStudio, TSCC,
-TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory and the old formats of Microsoft and
-QuickTime. How they work was learned from FFmpeg's source code, and all of their own tables
-have its values. What is in packets of DNxUncompressed was learned from its test files. The
-same is true of version 2 of FFV1, which was an experiment that RFC 9043 does not describe. APV
-has a public standard, RFC 9924, but it was written with FFmpeg's source code as the guide too.
-The same goes for H.261 and ITU-T H.261, for AVS1 and GB/T 20090.2, for JPEG-LS and ITU-T T.87,
-for JPEG 2000 and ITU-T T.800 and T.814, for Dirac and its specification, for PNG, TIFF, Targa,
-BMP, DPX and their public specifications, and for Flash Screen Video, which Adobe's
-specification of SWF files describes. AVS2 was written with the source code of davs2 as the
-guide to how GB/T 33475.2 works. davs2 is under the GPL, so none of its code was taken, and
-only the tables of the standard have the same values. In the same way, uavs3d was
-the guide to how AVS3 (IEEE 1857.10) works, xevd to how EVC (ISO/IEC 23094-1) works, and
-lcevcdec to how LCEVC (ISO/IEC 23094-2) works. For JPEG XS (ISO/IEC 21122-1) it was the crate
-oxideav-jpegxs. No code was taken from them.
+Psygnosis YOP, RL2, Simbiosis IMX, Tiertex SEQ, CDXL, IFF ANIM, TMV, CD Graphics, CDToons,
+Amuse Graphics Movie, Playdate PDV, Kega Game Video, SGI RLE, SGI Motion Video Compressor,
+Smacker, Bink, TrueMotion, CamStudio, TSCC, TSCC2, MSS1, MSS2, MSA1, MTS2, ZMBV, Fraps, Dxtory
+and the old formats of Microsoft and QuickTime. How they work was learned from FFmpeg's source
+code, and all of their own tables have its values. What is in packets of DNxUncompressed was
+learned from its test files. The same is true of version 2 of FFV1, which was an experiment
+that RFC 9043 does not describe. APV has a public standard, RFC 9924, but it was written with
+FFmpeg's source code as the guide too. The same goes for H.261 and ITU-T H.261, for AVS1 and
+GB/T 20090.2, for JPEG-LS and ITU-T T.87, for JPEG 2000 and ITU-T T.800 and T.814, for Dirac
+and its specification, for PNG, TIFF, Targa, BMP, DPX and their public specifications, and for
+Flash Screen Video, which Adobe's specification of SWF files describes. AVS2 was written with
+the source code of davs2 as the guide to how GB/T 33475.2 works. davs2 is under the GPL, so
+none of its code was taken, and only the tables of the standard have the same values. In the
+same way, uavs3d was the guide to how AVS3 (IEEE 1857.10) works, xevd to how EVC (ISO/IEC
+23094-1) works, and lcevcdec to how LCEVC (ISO/IEC 23094-2) works. For JPEG XS (ISO/IEC
+21122-1) it was the crate oxideav-jpegxs. No code was taken from them.
 
 ## License
 

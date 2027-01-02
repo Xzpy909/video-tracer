@@ -202,6 +202,18 @@ pub(crate) fn crc32(data: &[u8]) -> u32 {
     })
 }
 
+/// Whether FFmpeg has a decoder. Older versions do not have all of them.
+pub(crate) fn ffmpeg_has(decoder: &str) -> bool {
+    let output = Command::new(ffmpeg_program()).arg("-decoders").output();
+    let output = output.expect("FFmpeg should be installed").stdout;
+    let list = String::from_utf8_lossy(&output);
+    list.split_whitespace().any(|name| name == decoder)
+}
+
+fn ffmpeg_program() -> PathBuf {
+    env::var_os("TRACER_FFMPEG").map_or_else(|| "ffmpeg".into(), PathBuf::from)
+}
+
 /// Decodes a file with FFmpeg.
 pub(crate) fn ffmpeg(path: &Path, options: &[&str]) -> Vec<u8> {
     ffmpeg_as(path, options, &[])
@@ -209,8 +221,7 @@ pub(crate) fn ffmpeg(path: &Path, options: &[&str]) -> Vec<u8> {
 
 /// The same with options for what comes out.
 pub(crate) fn ffmpeg_as(path: &Path, options: &[&str], output: &[&str]) -> Vec<u8> {
-    let program = env::var_os("TRACER_FFMPEG").map_or_else(|| "ffmpeg".into(), PathBuf::from);
-    let output = Command::new(program)
+    let output = Command::new(ffmpeg_program())
         .args([
             "-v", "error", "-flags", "bitexact", "-ec", "0", "-threads", "1",
         ])
@@ -320,6 +331,41 @@ pub(crate) fn avi_with_depth(
     chunk(b"RIFF", &file.concat())
 }
 
+/// Adds an index to an AVI file, which tells which packets are key frames.
+pub(crate) fn add_index(mut file: Vec<u8>, is_key: impl IntoIterator<Item = bool>) -> Vec<u8> {
+    let list = file.windows(4).position(|name| name == b"movi").unwrap();
+    let mut entries = Vec::new();
+    let mut at = list + 4;
+    for is_key in is_key {
+        let size = u32::from_le_bytes(file[at + 4..at + 8].try_into().unwrap());
+        entries.extend(b"00dc");
+        let flags = if is_key { 0x10 } else { 0 };
+        entries.extend(
+            [flags, (at - list) as u32, size]
+                .map(u32::to_le_bytes)
+                .concat(),
+        );
+        at += 8 + (size as usize).next_multiple_of(2);
+    }
+    assert_eq!(at, file.len());
+    file.extend(b"idx1");
+    file.extend((entries.len() as u32).to_le_bytes());
+    file.extend(entries);
+    // The flag that there is an index is 16 bytes into the main header.
+    file[44] |= 0x10;
+    let size = (file.len() as u32 - 8).to_le_bytes();
+    file[4..8].copy_from_slice(&size);
+    file
+}
+
+/// Which packets of an AVI file are key frames, or nothing if it has no index.
+fn key_frames(file: &[u8]) -> impl Iterator<Item = bool> {
+    let start = file.windows(4).rposition(|name| name == b"idx1");
+    let entries = start.map_or(&[][..], |start| &file[start + 8..]);
+    let entries = entries.as_chunks::<16>().0;
+    entries.iter().map(|entry| entry[4] & 0x10 != 0)
+}
+
 /// A packet of RealVideo, which starts with a table of its slices.
 pub(crate) fn real_packet(slices: &[Vec<u8>]) -> Vec<u8> {
     let mut packet = vec![slices.len() as u8 - 1];
@@ -338,6 +384,7 @@ pub(crate) fn real_packet(slices: &[Vec<u8>]) -> Vec<u8> {
 pub(crate) fn decode_avi(codec: Codec, file: &[u8]) -> Vec<Frame> {
     let number = |at: usize| u32::from_le_bytes(file[at..at + 4].try_into().unwrap()) as usize;
     let mut decoder = Decoder::new(codec);
+    let mut key_frames = key_frames(file);
     let mut frames = Vec::new();
     let mut at = 12;
     while at + 8 <= file.len() {
@@ -360,6 +407,9 @@ pub(crate) fn decode_avi(codec: Codec, file: &[u8]) -> Vec<Frame> {
                 }
             }
             b"00dc" => {
+                if let Some(is_key) = key_frames.next() {
+                    decoder.set_key_frame(is_key);
+                }
                 if let Err(error) = decoder.decode(contents, None) {
                     panic!("packet {}: {error}", frames.len());
                 }

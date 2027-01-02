@@ -63,8 +63,11 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::Msa1`), MTS2 (`Codec::Mts2`), ZMBV (`Codec::Zmbv`), Smacker (`Codec::Smacker`), Bink
   1 (`Codec::Bink`), Fraps (`Codec::Fraps`), Dxtory (`Codec::Dxtory`), Canopus Lossless
   (`Codec::CanopusLossless`), LCL (`Codec::LclMszh`, `Codec::LclZlib`), LOCO (`Codec::Loco`),
-  VBLE (`Codec::Vble`), YLC (`Codec::Ylc`), and TrueMotion 1, 2 and 2 Real Time
-  (`Codec::TrueMotion1`, `Codec::TrueMotion2`, `Codec::TrueMotion2RealTime`).
+  ZeroCodec (`Codec::ZeroCodec`), Amuse Graphics Movie (`Codec::AmuseGraphics`), Playdate PDV
+  (`Codec::PlaydateVideo`), VBLE (`Codec::Vble`), YLC (`Codec::Ylc`), and TrueMotion 1, 2 and 2
+  Real Time (`Codec::TrueMotion1`, `Codec::TrueMotion2`, `Codec::TrueMotion2RealTime`).
+- `Decoder::set_key_frame` takes whether the container says that a packet is a key frame. Only
+  ZeroCodec, Amuse Graphics Movie, Playdate PDV and CorePNG need it.
 - `Enhancer` adds the details of LCEVC to frames of another decoder. `Frame::from_planes` and
   `Frame::from_planes_16` make such frames.
 - Motion JPEG can have 12 bits, arithmetic coding, four components, or no losses with 2 to 16

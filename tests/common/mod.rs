@@ -322,6 +322,11 @@ pub const STREAMS: &[Stream] = streams! {
     Png "random-160.png.avi"
     Png "random-172.png.avi"
     Png "random-175.png.avi"
+    // CorePNG.
+    Png "random-8.corepng.avi"
+    Png "random-9.corepng.avi"
+    Png "random-18.corepng.avi"
+    Png "random-30.corepng.avi"
     Tiff "random-28.tiff.avi"
     Tiff "random-54.tiff.avi"
     Tiff "random-55.tiff.avi"
@@ -345,6 +350,19 @@ pub const STREAMS: &[Stream] = streams! {
     Dpx "random-79.dpx.avi"
     Dpx "random-132.dpx.avi"
     Dpx "random-173.dpx.avi"
+    AmuseGraphics "random-38.amuse.avi"
+    AmuseGraphics "random-21.amuse.avi"
+    AmuseGraphics "random-14.amuse.avi"
+    AmuseGraphics "random-45.amuse.avi"
+    AmuseGraphics "random-53.amuse.avi"
+    AmuseGraphics "random-435.amuse.avi"
+    AmuseGraphics "random-42.amuse.avi"
+    AmuseGraphics "random-34.amuse.avi"
+    AmuseGraphics "random-16.amuse.avi"
+    ZeroCodec "random-49.zerocodec.avi"
+    ZeroCodec "random-57.zerocodec.avi"
+    PlaydateVideo "random-3.pdv"
+    PlaydateVideo "random-46.pdv"
     HuffYuvMt "random-19.slices.huffyuv.avi"
     HuffYuvMt "random-20.slices.huffyuv.avi"
     HuffYuvMt "random-37.slices.huffyuv.avi"
@@ -937,6 +955,7 @@ pub fn decode<'a>(
     let mut frames = Vec::new();
     let mut errors = Vec::new();
     for (number, packet) in packets.into_iter().enumerate() {
+        stream.tell_key_frame(number, &mut decoder);
         errors.extend(decoder.decode(packet, Some(number as i64)).err());
         frames.extend(std::iter::from_fn(|| decoder.next_frame()));
     }
@@ -962,12 +981,42 @@ impl Stream {
         self.name.ends_with(".avi")
     }
 
+    /// The videos of the Playdate have a container of their own. It has a table, which tells where
+    /// packets start and which ones are key frames.
+    fn is_pdv(&self) -> bool {
+        self.name.ends_with(".pdv")
+    }
+
+    /// Tells whether the next packet is a key frame, if the container has that.
+    #[allow(dead_code)]
+    pub fn tell_key_frame(&self, number: usize, decoder: &mut Decoder) {
+        let flag = if self.is_pdv() {
+            pdv_entries(self.data).get(number).map(|entry| entry & 1)
+        } else if self.is_avi() {
+            let chunks = avi_chunks(self.data);
+            let index = chunks.iter().find(|(name, _)| name == b"idx1");
+            index.and_then(|(_, entries)| Some(u32::from(*entries.get(16 * number + 4)?) & 0x10))
+        } else {
+            None
+        };
+        if let Some(flag) = flag {
+            decoder.set_key_frame(flag != 0);
+        }
+    }
+
     /// The packets of this stream or of a damaged version.
     pub fn split<'a>(&self, data: &'a [u8]) -> Vec<&'a [u8]> {
         if self.is_avi() {
             let chunks = avi_chunks(data).into_iter();
             let frames = chunks.filter(|(name, _)| name == b"00dc");
             return frames.map(|(_, contents)| contents).collect();
+        }
+        if self.is_pdv() {
+            let entries = pdv_entries(data);
+            let contents = data.get(28 + 4 * entries.len()..).unwrap_or_default();
+            let starts = entries.windows(2).map(|pair| [pair[0] >> 2, pair[1] >> 2]);
+            let packets = starts.map(|[start, end]| contents.get(start as usize..end as usize));
+            return packets.map(Option::unwrap_or_default).collect();
         }
         if !self.is_rcv() {
             return packets(self.codec, data).collect();
@@ -990,6 +1039,10 @@ impl Stream {
             let number = |at: usize| u32::from_le_bytes(self.data[at..at + 4].try_into().unwrap());
             decoder.set_size(number(16) as usize, number(12) as usize);
             decoder.configure(&self.data[8..12]).unwrap();
+        }
+        if self.is_pdv() {
+            let side = |at: usize| u16::from_le_bytes([self.data[at], self.data[at + 1]]);
+            decoder.set_size(side(24).into(), side(26).into());
         }
         if self.is_avi() {
             let format = self.avi_format();
@@ -1018,6 +1071,14 @@ impl Stream {
         let chunks = avi_chunks(self.data);
         chunks.iter().find(|(name, _)| name == b"strf").unwrap().1
     }
+}
+
+/// The table of a video of the Playdate. It has an entry more than there are packets.
+fn pdv_entries(data: &[u8]) -> Vec<u32> {
+    let count = data.get(16..18).map_or(0, |count| count[0]);
+    let table = data.get(28..).unwrap_or_default();
+    let entries = table.as_chunks().0.iter().take(usize::from(count) + 1);
+    entries.map(|&entry| u32::from_le_bytes(entry)).collect()
 }
 
 /// The names and contents of the parts of an AVI file, except those that only have others

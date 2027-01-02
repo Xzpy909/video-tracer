@@ -1,5 +1,6 @@
 //! The decoder that programs use, which is the same for all formats.
 
+use crate::amuse;
 use crate::apple;
 use crate::apv;
 use crate::avs;
@@ -32,6 +33,7 @@ use crate::lagarith;
 use crate::live;
 use crate::lossless;
 use crate::lossless::canopus::Canopus;
+use crate::lossless::changes::Changes;
 use crate::lossless::lcl::Lcl;
 use crate::lossless::loco::Loco;
 use crate::lossless::vble::Vble;
@@ -81,6 +83,10 @@ pub(crate) trait Format: Send {
 
     /// Takes the number of bits for a pixel in the container.
     fn set_bits_per_pixel(&mut self, _bits: u16) {}
+
+    /// Takes whether the container says that the next packet has a key frame. Most formats know it
+    /// themselves.
+    fn set_key_frame(&mut self, _is_key: bool) {}
 
     /// Takes the headers that a container stores apart from the packets.
     fn configure(&mut self, config: &[u8]) -> Result<()>;
@@ -140,6 +146,9 @@ impl Decoder {
             Codec::CanopusLossless => Box::<lossless::Decoder<Canopus>>::default(),
             Codec::LclMszh => Box::<lossless::Decoder<Lcl<false>>>::default(),
             Codec::LclZlib => Box::<lossless::Decoder<Lcl<true>>>::default(),
+            Codec::ZeroCodec => Box::<Changes<false>>::default(),
+            Codec::PlaydateVideo => Box::<Changes<true>>::default(),
+            Codec::AmuseGraphics => Box::<amuse::Decoder>::default(),
             Codec::Loco => Box::<lossless::Decoder<Loco>>::default(),
             Codec::Vble => Box::<lossless::Decoder<Vble>>::default(),
             Codec::Ylc => Box::<lossless::Decoder<Ylc>>::default(),
@@ -347,7 +356,8 @@ impl Decoder {
     /// JPEG uses it to tell fields from frames, and to leave out rows that are not part of the
     /// picture. Cinepak takes this one rather than its own. VP6 in Flash videos uses it to leave
     /// out hidden columns and rows, unless [`configure`](Self::configure) tells how many there
-    /// are. The other formats have it in their own headers and ignore this.
+    /// are. ZeroCodec, Amuse Graphics Movie and the videos of the Playdate need it too. The other
+    /// formats have it in their own headers and ignore this.
     pub fn set_size(&mut self, width: usize, height: usize) {
         self.format.set_size(width, height);
     }
@@ -357,7 +367,8 @@ impl Decoder {
     /// MPEG-4 encoders do things in their own way, and at times this is the only
     /// sign of them. The same is true of Avid's Motion JPEG. Ut Video, SpeedHQ
     /// and video without compression need them, because nothing else tells which
-    /// variant it is, and so does version 4 of Smacker. Bink needs them to know its version.
+    /// variant it is, and so does version 4 of Smacker. Bink needs them to know its version,
+    /// and so does Amuse Graphics Movie. They also tell CorePNG from other PNG images.
     pub fn set_fourcc(&mut self, fourcc: [u8; 4]) {
         self.format.set_fourcc(fourcc);
     }
@@ -370,6 +381,14 @@ impl Decoder {
     /// depth in the sample description, where 33 to 40 stand for 1 to 8 bits with shades of gray.
     pub fn set_bits_per_pixel(&mut self, bits: u16) {
         self.format.set_bits_per_pixel(bits);
+    }
+
+    /// Tells whether the container says that the next packet has a key frame, which is a frame that
+    /// needs no other. Only ZeroCodec, Amuse Graphics Movie, the videos of the Playdate and CorePNG
+    /// (`PNG1`) need this, before every packet, because nothing in their packets says so. All other
+    /// formats know it themselves and ignore this.
+    pub fn set_key_frame(&mut self, is_key: bool) {
+        self.format.set_key_frame(is_key);
     }
 
     /// Tells that the timestamps for [`decode`](Self::decode) are in the order of the packets,

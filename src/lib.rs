@@ -32,6 +32,7 @@
 //! }
 //! ```
 
+mod amuse;
 mod apple;
 mod apv;
 mod avs;

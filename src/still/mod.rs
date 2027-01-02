@@ -20,44 +20,119 @@ use crate::picture::{ChromaFormat, Picture, Sample, check_size};
 /// Reads a whole file.
 type Read = fn(&[u8]) -> Result<Image<'_>>;
 
-/// Decodes images that do not need anything from the container.
-pub(crate) struct Decoder(Read);
+/// Decodes images. Only CorePNG needs something from the container.
+pub(crate) struct Decoder {
+    read: Read,
+    /// Whether an image can be the difference from the last one.
+    has_changes: bool,
+    is_key: Option<bool>,
+    last: Option<Last>,
+}
+
+/// The last image, if others can need it.
+struct Last {
+    size: (usize, usize),
+    rows: Rows<'static>,
+    is_damaged: bool,
+}
 
 impl Decoder {
+    fn new(read: Read) -> Decoder {
+        Decoder {
+            read,
+            has_changes: false,
+            is_key: None,
+            last: None,
+        }
+    }
+
     pub fn png() -> Decoder {
-        Decoder(png::read)
+        Decoder::new(png::read)
     }
 
     pub fn tiff() -> Decoder {
-        Decoder(tiff::read)
+        Decoder::new(tiff::read)
     }
 
     pub fn targa() -> Decoder {
-        Decoder(targa::read)
+        Decoder::new(targa::read)
     }
 
     pub fn bmp() -> Decoder {
-        Decoder(bmp::read)
+        Decoder::new(bmp::read)
     }
 
     pub fn dpx() -> Decoder {
-        Decoder(dpx::read)
+        Decoder::new(dpx::read)
+    }
+
+    /// Adds the last image to one of CorePNG, if it needs that, and returns whether it does.
+    fn add_last(&mut self, image: &mut Image) -> Result<bool> {
+        let Contents::Rows(rows) = &mut image.contents else {
+            return Ok(false);
+        };
+        let last = match (self.is_key, &self.last) {
+            // The first one cannot need another.
+            (Some(true), _) | (None, None) => None,
+            (Some(false), Some(last)) => Some(last),
+            (Some(false), None) => return Err(Error::Missing("the last frame")),
+            (None, Some(_)) => return Err(Error::Missing("whether it is a key frame")),
+        };
+        if let Some(last) = last {
+            if matches!(rows.store, Store::Packed(..8)) {
+                return Err(Error::Unsupported(
+                    "differences of samples with so few bits",
+                ));
+            }
+            if last.size != image.size || !last.rows.is_like(rows) {
+                return Err(Error::Invalid("the kind of the image changes"));
+            }
+            for (byte, &last) in rows.data.to_mut().iter_mut().zip(&*last.rows.data) {
+                *byte = byte.wrapping_add(last);
+            }
+            image.is_damaged |= last.is_damaged;
+        }
+        let is_changed = last.is_some();
+        self.last = Some(Last {
+            size: image.size,
+            rows: Rows {
+                data: Cow::Owned(rows.data.to_vec()),
+                palette: rows.palette.clone(),
+                ..*rows
+            },
+            is_damaged: image.is_damaged,
+        });
+        Ok(is_changed)
     }
 }
 
 impl Format for Decoder {
+    fn set_fourcc(&mut self, fourcc: [u8; 4]) {
+        self.has_changes = &fourcc == b"PNG1";
+    }
+
+    fn set_key_frame(&mut self, is_key: bool) {
+        self.is_key = Some(is_key);
+    }
+
     fn configure(&mut self, _config: &[u8]) -> Result<()> {
         Ok(())
     }
 
     fn decode(&mut self, data: &[u8], timestamp: Option<i64>, output: &mut Output) -> Result<()> {
         if !data.is_empty() {
-            output.show(self.0(data)?.frame(timestamp)?);
+            let mut image = (self.read)(data)?;
+            let is_changed = self.has_changes && self.add_last(&mut image)?;
+            let mut frame = image.frame(timestamp)?;
+            frame.info.is_key = !is_changed;
+            output.show(frame);
         }
         Ok(())
     }
 
-    fn reset(&mut self) {}
+    fn reset(&mut self) {
+        self.last = None;
+    }
 }
 
 /// Red, green, blue and how opaque it is, for each number.
@@ -148,6 +223,15 @@ impl<'a> Rows<'a> {
             is_inverted: false,
             palette: None,
         }
+    }
+
+    /// Whether the bytes of another image have the same places and meaning.
+    fn is_like(&self, other: &Rows) -> bool {
+        let layout = |rows: &Rows| {
+            let place = (rows.start, rows.stride, rows.data.len());
+            (place, rows.store, rows.channels, rows.palette.is_some())
+        };
+        layout(self) == layout(other)
     }
 
     fn picture<S: Sample>(&self, (width, height): (usize, usize)) -> Result<Picture<S>> {
