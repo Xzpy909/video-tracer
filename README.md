@@ -138,7 +138,7 @@ It needs Rust 1.88 or newer. In `Cargo.toml`:
 
 ```toml
 [dependencies]
-video-tracer = { git = "https://github.com/Xzpy909/video-tracer", tag = "v1.0.0" }
+video-tracer = { git = "https://github.com/Xzpy909/video-tracer", tag = "v2.0.0" }
 ```
 
 [CHANGELOG.md](CHANGELOG.md) tells what is new in each version.
