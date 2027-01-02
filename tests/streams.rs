@@ -625,6 +625,41 @@ fn facts_from_ut_video() {
     assert!(matches!(unknown, Err(Error::Unsupported(_))));
 }
 
+#[test]
+fn pictures_and_colors_of_jpeg_xs() {
+    let data = stream("random-360.jxs").data;
+    let mut decoder = Decoder::new(Codec::JpegXs);
+    decoder.decode(data, Some(7)).unwrap();
+    let usual = decoder.next_frame().unwrap();
+    assert_eq!((usual.plane_count(), usual.color().matrix), (4, 2));
+    // What is in a file, and that with red, green and blue there.
+    let box_with = |contents: &[u8]| [&[0, 0, 0, 19], &b"colr"[..], contents].concat();
+    let bt709 = box_with(&[5, 0, 0, 0, 1, 0, 1, 0, 1, 0x80]);
+    let rgb = box_with(&[1, 0, 0, 0, 0, 0, 16]);
+    let all = [&bt709, data, &rgb, data].concat();
+    decoder.decode(&all, Some(7)).unwrap();
+    let frames = [(); 2].map(|()| decoder.next_frame().unwrap());
+    assert!(decoder.next_frame().is_none());
+    assert_eq!(raw(&frames[0]), raw(&usual));
+    assert_eq!(frames[0].color().matrix, 1);
+    assert_eq!(frames[0].color().full_range, Some(true));
+    assert_eq!(frames[1].color().matrix, 0);
+    let plane = |frame: &Frame, number| frame.rows(number).unwrap().collect::<Vec<_>>().concat();
+    assert_eq!(plane(&frames[1], 0), plane(&usual, 1));
+    assert_eq!(plane(&frames[1], 2), plane(&usual, 0));
+    assert_eq!(frames.map(|frame| frame.timestamp()), [Some(7), None]);
+    // From the container.
+    decoder
+        .configure(&box_with(b"nclx\0\x09\0\x10\0\x09\0"))
+        .unwrap();
+    decoder.decode(data, None).unwrap();
+    let color = decoder.next_frame().unwrap().color();
+    assert_eq!((color.primaries, color.transfer, color.matrix), (9, 16, 9));
+    // Only the start is there.
+    decoder.decode(&data[..2000], None).unwrap_err();
+    assert!(decoder.next_frame().unwrap().is_damaged());
+}
+
 /// VP3 has no headers at all.
 #[test]
 fn facts_from_magicyuv_and_lagarith() {

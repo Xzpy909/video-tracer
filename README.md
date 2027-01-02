@@ -34,6 +34,7 @@ code for them. There are no encoders.
 | FM, LEAD, Mandsoft, MatchWare, RemotelyAnywhere and Rsupport Screen Capture, Go2Meeting, Mirillis FIC, Screen Recorder Gold, ScreenPressor, Screenpresso, TDSC, VMware, WinCAM | Everything that is known of them | |
 | JPEG-LS | 2 to 16 bits, gray, RGB and palettes, lossless and nearly lossless, every order of the colors | Two or four components, color planes with less samples |
 | JPEG 2000 and HTJ2K | 1 to 16 bits, gray, RGB, YCbCr, XYZ and palettes, transparency, tiles, lossless and lossy, every order of the packets, files `.jp2` too | More than four components, and four of which only the last two are smaller |
+| JPEG XS | 8 to 16 bits, gray, RGB and YCbCr with all chroma formats, transparency, lossless and lossy, all profiles for these, files `.jxs` too | Samples of a sensor (Star-Tetrix), more than four components |
 | Dirac and VC-2 | Both ways to store the coefficients, slices of both kinds, all seven filters, prediction from other pictures with overlapping blocks, weights and movement of the whole picture, 8, 10 and 12 bits, 4:2:0, 4:2:2 and 4:4:4, fields | Different filters or depths for rows and columns (version 3 of VC-2), prediction with more than 8 bits, blocks of more than 32 samples |
 | DNxHD and DNxHR (VC-3) | All kinds from the 2016 edition of the standard, 8, 10 and 12 bits, 4:2:2 and 4:4:4, RGB, interlaced video | 4:2:0; kinds 1300 and 1301, and version 4 of the header, for transparency in the older kinds, which came later; 4:4:4 that switches between RGB and YCbCr within a frame, as both real files with 4:4:4 that were found do; 4:4:4 with 8 bits; transparency is ignored |
 | DV | DV, DVCAM, DVCPRO, DVCPRO50 and DVCPRO HD | Sound, which is ignored |
@@ -433,6 +434,13 @@ says: the order that goes by component first with small components or several ti
 that goes by level first when a level is empty, and important parts that are different in each
 component.
 
+JPEG XS was compared with the crate oxideav-jpegxs 0.0.11 on 105,000 random pictures and the
+one real file that was found, a test file of FFmpeg. They are all the same. So are the real
+file and about 1,950 of 5,000 more random pictures with jpeg-xs 0.1.0, which comes from
+SVT-JPEG-XS and does not support the others. Only five are different there, because it does not
+round odd sizes up for small components, and for the last of several columns. `TRACER_JPEG_XS`
+has to name a program that gets a file and writes the planes as this library has them.
+
 Dirac was compared with FFmpeg 8.0.1 on four real files, with 260 frames, and VC-2 on twelve
 videos from FFmpeg's encoder, with 10 frames each and up to 12 bits. They are the same. FFmpeg
 cannot read videos with fields. One from its own encoder was compared with the pictures that
@@ -733,7 +741,8 @@ specification of SWF files describes. AVS2 was written with the source code of d
 guide to how GB/T 33475.2 works. davs2 is under the GPL, so none of its code was taken, and
 only the tables of the standard have the same values. In the same way, uavs3d was
 the guide to how AVS3 (IEEE 1857.10) works, xevd to how EVC (ISO/IEC 23094-1) works, and
-lcevcdec to how LCEVC (ISO/IEC 23094-2) works. No code was taken from them.
+lcevcdec to how LCEVC (ISO/IEC 23094-2) works. For JPEG XS (ISO/IEC 21122-1) it was the crate
+oxideav-jpegxs. No code was taken from them.
 
 ## License
 

@@ -21,6 +21,7 @@ guides to how the formats behave, or as the source of values in the constant tab
 - uavs3d (https://github.com/uavs3/uavs3d): a guide for AVS3
 - xevd (https://github.com/mpeg5/xevd): a guide for EVC
 - lcevcdec (https://github.com/v-novaltd/LCEVCdec): a guide for LCEVC
+- oxideav-jpegxs (https://github.com/OxideAV/oxideav-jpegxs): a guide for JPEG XS
 - Intel Media SDK (https://github.com/Intel-Media-SDK/MediaSDK): a guide for VC-1
 
 The formats and their tables are defined by public standards and specifications from ITU,

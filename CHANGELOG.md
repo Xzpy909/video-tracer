@@ -8,28 +8,29 @@ Versions follow [Semantic Versioning](https://semver.org).
   (`Codec::CineForm`), Canopus HQ and HQA (`Codec::CanopusHq`), Canopus HQX
   (`Codec::CanopusHqx`), Hap (`Codec::Hap`), DXV (`Codec::Dxv`), NotchLC (`Codec::NotchLc`),
   NewTek SpeedHQ (`Codec::SpeedHq`), vMix Video (`Codec::Vmix`), Media 100 (`Codec::Media100`),
-  JPEG-LS (`Codec::JpegLs`), JPEG 2000 with HTJ2K (`Codec::Jpeg2000`), Dirac and VC-2
-  (`Codec::Dirac`), the formats of consoles THP (`Codec::Thp`), PlayStation MDEC
-  (`Codec::Mdec`), PlayStation 2 IPU (`Codec::Ipu`), MobiClip (`Codec::MobiClip`) and Digital
-  Pictures SGA (`Codec::Sga`), formats that only a few games have (`Codec::AlgMm`,
-  `Codec::ArgonautVideo`, `Codec::GameAvs`, `Codec::BeamVb`, `Codec::BethesdaVid`, `Codec::Bfi`,
-  `Codec::Jv`, `Codec::Dfa`, `Codec::DelphineCin`, `Codec::Bmv`, `Codec::Dxa`,
-  `Codec::GremlinGdv`, `Codec::AmazingStudioPaf`, `Codec::PsygnosisYop`, `Codec::Rl2`,
-  `Codec::SimbiosisImx` and `Codec::TiertexSeq`), Commodore CDXL (`Codec::CommodoreCdxl`), IFF
-  ANIM and ILBM (`Codec::AmigaIff`), 8088flex TMV (`Codec::Tmv`), CD Graphics
-  (`Codec::CdGraphics`), CDToons (`Codec::CdToons`), Kega Game Video (`Codec::KegaGameVideo`),
-  SGI RLE (`Codec::SgiRle`) and SGI Motion Video Compressor 1 and 2 (`Codec::SgiMvc1`,
-  `Codec::SgiMvc2`), Infinity IMM4 (`Codec::Imm4`), Intel H.263 (`Codec::IntelH263`), HuffYUV MT
-  (`Codec::HuffYuvMt`), Snow (`Codec::Snow`), AVS1 (`Codec::Avs1`), AVS2 (`Codec::Avs2`),
-  AVS3 (`Codec::Avs3`), EVC with its Baseline and Main profiles (`Codec::Evc`),
-  uncompressed video in about a hundred layouts (`Codec::Uncompressed`), TARGA CineWave
-  (`Codec::CineWave`), Avid DNxUncompressed (`Codec::DnxUncompressed`), frames that are PNG
-  (`Codec::Png`), TIFF (`Codec::Tiff`), Targa (`Codec::Targa`), BMP (`Codec::Bmp`) or DPX images
-  (`Codec::Dpx`), Motion JPEG B (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV
-  (`Codec::Amv`), Sigmatel Motion Video (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), ASUS V1
-  and V2 (`Codec::AsusV1`, `Codec::AsusV2`), ATI VCR1 (`Codec::AtiVcr1`), Auravision Aura 1 and
-  2 (`Codec::Aura1`, `Codec::Aura2`), Brooktree ProSumer (`Codec::ProSumer`), Cirrus Logic
-  AccuPak (`Codec::AccuPak`), CPiA (`Codec::Cpia`), Creative YUV (`Codec::CreativeYuv`), Mimic
+  JPEG-LS (`Codec::JpegLs`), JPEG 2000 with HTJ2K (`Codec::Jpeg2000`), JPEG XS
+  (`Codec::JpegXs`), Dirac and VC-2 (`Codec::Dirac`), the formats of consoles THP
+  (`Codec::Thp`), PlayStation MDEC (`Codec::Mdec`), PlayStation 2 IPU (`Codec::Ipu`), MobiClip
+  (`Codec::MobiClip`) and Digital Pictures SGA (`Codec::Sga`), formats that only a few games
+  have (`Codec::AlgMm`, `Codec::ArgonautVideo`, `Codec::GameAvs`, `Codec::BeamVb`,
+  `Codec::BethesdaVid`, `Codec::Bfi`, `Codec::Jv`, `Codec::Dfa`, `Codec::DelphineCin`,
+  `Codec::Bmv`, `Codec::Dxa`, `Codec::GremlinGdv`, `Codec::AmazingStudioPaf`,
+  `Codec::PsygnosisYop`, `Codec::Rl2`, `Codec::SimbiosisImx` and `Codec::TiertexSeq`), Commodore
+  CDXL (`Codec::CommodoreCdxl`), IFF ANIM and ILBM (`Codec::AmigaIff`), 8088flex TMV
+  (`Codec::Tmv`), CD Graphics (`Codec::CdGraphics`), CDToons (`Codec::CdToons`), Kega Game Video
+  (`Codec::KegaGameVideo`), SGI RLE (`Codec::SgiRle`) and SGI Motion Video Compressor 1 and 2
+  (`Codec::SgiMvc1`, `Codec::SgiMvc2`), Infinity IMM4 (`Codec::Imm4`), Intel H.263
+  (`Codec::IntelH263`), HuffYUV MT (`Codec::HuffYuvMt`), Snow (`Codec::Snow`), AVS1
+  (`Codec::Avs1`), AVS2 (`Codec::Avs2`), AVS3 (`Codec::Avs3`), EVC with its Baseline and Main
+  profiles (`Codec::Evc`), uncompressed video in about a hundred layouts
+  (`Codec::Uncompressed`), TARGA CineWave (`Codec::CineWave`), Avid DNxUncompressed
+  (`Codec::DnxUncompressed`), frames that are PNG (`Codec::Png`), TIFF (`Codec::Tiff`), Targa
+  (`Codec::Targa`), BMP (`Codec::Bmp`) or DPX images (`Codec::Dpx`), Motion JPEG B
+  (`Codec::MotionJpegB`), SP5X (`Codec::Sp5x`), AMV (`Codec::Amv`), Sigmatel Motion Video
+  (`Codec::SigmatelJpeg`), MxPEG (`Codec::MxPeg`), ASUS V1 and V2 (`Codec::AsusV1`,
+  `Codec::AsusV2`), ATI VCR1 (`Codec::AtiVcr1`), Auravision Aura 1 and 2 (`Codec::Aura1`,
+  `Codec::Aura2`), Brooktree ProSumer (`Codec::ProSumer`), Cirrus Logic AccuPak
+  (`Codec::AccuPak`), CPiA (`Codec::Cpia`), Creative YUV (`Codec::CreativeYuv`), Mimic
   (`Codec::Mimic`), Miro VideoXL (`Codec::VideoXl`), NuppelVideo (`Codec::NuppelVideo`), Winnov
   WNV1 (`Codec::Winnov`), Autodesk RLE (`Codec::AutodeskRle`), ARBC (`Codec::Arbc`), ClearVideo
   (`Codec::ClearVideo`), Deluxe Paint ANM (`Codec::DeluxePaint`), Escape 124 and 130

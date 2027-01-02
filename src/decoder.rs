@@ -27,6 +27,7 @@ use crate::indeo3;
 use crate::indeo5;
 use crate::jpeg2000;
 use crate::jpegls;
+use crate::jpegxs;
 use crate::lagarith;
 use crate::live;
 use crate::lossless;
@@ -282,6 +283,7 @@ impl Decoder {
             Codec::JpegLs => Box::new(jpegls::Decoder),
             Codec::Dirac => Box::new(dirac::Decoder::new(threads)),
             Codec::Jpeg2000 => Box::new(jpeg2000::Decoder::new(threads)),
+            Codec::JpegXs => Box::new(jpegxs::Decoder::new(threads)),
             Codec::MotionJpegB => Box::new(mjpeg::format_b::Decoder::new()),
             Codec::SigmatelJpeg => Box::new(mjpeg::stacked::Decoder::new()),
             Codec::Sp5x => Box::new(mjpeg::bare::Decoder::new(false)),

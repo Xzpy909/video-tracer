@@ -111,6 +111,11 @@ pub enum Codec {
     /// [`configure`](crate::Decoder::configure), if there is one. A packet with an image for each
     /// field gives two frames, and only the first has the timestamp.
     Jpeg2000,
+    /// JPEG XS (ISO/IEC 21122), which is for live pictures. A packet can have boxes before the
+    /// picture, as in files `.jxs`. One with an image for each field gives two frames, and only
+    /// the first has the timestamp. [`configure`](crate::Decoder::configure) takes the box `colr`
+    /// of MP4 files, if there is one.
+    JpegXs,
     /// Dirac from the BBC, and VC-2 (SMPTE ST 2042-1), which is the part of it without prediction.
     Dirac,
     /// Motion JPEG format B of QuickTime, which has no markers.
@@ -580,6 +585,7 @@ impl Codec {
             }
             b"MJLS" => Codec::JpegLs,
             b"MJP2" | b"MJ2C" | b"LJ2C" | b"LJ2K" | b"IPJ2" | b"AVJ2" => Codec::Jpeg2000,
+            b"JXSM" => Codec::JpegXs,
             b"CAVS" => Codec::Avs1,
             b"AVS2" => Codec::Avs2,
             b"AVS3" => Codec::Avs3,
@@ -778,6 +784,7 @@ pub fn packets(codec: Codec, stream: &[u8]) -> impl Iterator<Item = &[u8]> {
         | Codec::MotionJpegB
         | Codec::JpegLs
         | Codec::Jpeg2000
+        | Codec::JpegXs
         | Codec::SigmatelJpeg
         | Codec::Sp5x
         | Codec::Amv
