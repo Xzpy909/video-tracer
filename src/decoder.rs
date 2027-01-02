@@ -309,6 +309,7 @@ impl Decoder {
             Codec::MsMpeg4V3 => Box::new(msmpeg4::Decoder::new(Version::V3)),
             Codec::Wmv1 => Box::new(msmpeg4::Decoder::new(Version::Wmv1)),
             Codec::Wmv2 => Box::new(msmpeg4::Decoder::new(Version::Wmv2)),
+            Codec::ProResRaw => Box::new(prores::raw::Decoder::new(threads)),
             Codec::ProRes => Box::new(prores::Decoder::new(threads)),
             Codec::IntelH263 => Box::new(h263::Decoder::new(Variant::Intel, threads)),
             Codec::SorensonSpark => Box::new(h263::Decoder::new(Variant::SorensonSpark, threads)),

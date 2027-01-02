@@ -5,6 +5,7 @@ mod entropy;
 mod header;
 #[cfg(test)]
 mod random;
+mod sensor;
 mod wavelet;
 
 use std::sync::{Arc, Mutex};
@@ -242,6 +243,13 @@ impl Kind {
             .iter()
             .map(|channel| channel.scale)
             .collect();
+        if header.sensor.is_some() {
+            return Ok(Kind {
+                chroma: ChromaFormat::Gray,
+                has_alpha: false,
+                color: *color,
+            });
+        }
         let (chroma, has_alpha) = match scales[..] {
             [(1, 1)] => (ChromaFormat::Gray, false),
             [(1, 1), (1, 1)] => (ChromaFormat::Gray, true),
@@ -279,6 +287,9 @@ impl Kind {
         bits: u32,
         threads: usize,
     ) -> Result<Picture<S>> {
+        if let Some(pattern) = header.sensor {
+            return sensor::mosaic(header, pattern, grids, bits, threads);
+        }
         let size = (header.width, header.height);
         let count = header.channels.len();
         let mut picture = Picture::tight(size.0, size.1, self.chroma, count, S::from_word(0))?;
@@ -304,7 +315,9 @@ fn decode(
     timestamp: Option<i64>,
 ) -> Result<(Frame, Result<()>)> {
     let header = Header::read(data)?;
-    check_size(header.width, header.height)?;
+    let scale = if header.sensor.is_some() { 2 } else { 1 };
+    let size = (scale * header.width, scale * header.height);
+    check_size(size.0, size.1)?;
     let kind = Kind::new(&header, color)?;
     let mut slices = Vec::new();
     let mut result = read_slices(&header, data, &mut slices);
@@ -314,14 +327,18 @@ fn decode(
     if header.has_differences {
         add_differences(&mut grids)?;
     }
+    if let (Some(pattern), Some(prediction)) = (header.sensor, header.prediction) {
+        grids = prediction.undo(threads, pattern, grids)?;
+    }
     let bits = header.channels.iter().map(|channel| channel.bits);
     let bits = bits.max().unwrap_or(8);
-    let mut info = FrameInfo::new(header.width, header.height, timestamp);
+    let mut info = FrameInfo::new(size.0, size.1, timestamp);
     let samples = match bits {
         8 => Samples::Bytes(Arc::new(kind.picture(&header, &grids, bits, threads)?)),
         _ => Samples::Words(Arc::new(kind.picture(&header, &grids, bits, threads)?)),
     };
     info.color = kind.color;
+    info.sensor = header.sensor;
     info.bit_depth = bits as u8;
     info.alpha_depth = if kind.has_alpha { bits as u8 } else { 0 };
     info.is_key = true;

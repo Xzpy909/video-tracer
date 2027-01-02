@@ -3,7 +3,9 @@
 mod common;
 
 use common::{B_PICTURES_FIRST, STREAMS, Stream, decode};
-use video_tracer::{ChromaFormat, Codec, Decoder, Error, FieldOrder, Frame};
+use video_tracer::{
+    ChromaFormat, Codec, Decoder, Error, FieldOrder, Frame, SensorColor, SensorPattern,
+};
 
 fn stream(name: &str) -> &'static Stream {
     STREAMS.iter().find(|stream| stream.name == name).unwrap()
@@ -625,6 +627,40 @@ fn facts_from_ut_video() {
     decoder.set_fourcc(*b"ULX0");
     let unknown = decoder.decode(stream.packets()[0], None);
     assert!(matches!(unknown, Err(Error::Unsupported(_))));
+}
+
+#[test]
+fn samples_of_a_sensor() {
+    let first = |name| decode_all(name).0.swap_remove(0);
+    for (name, pattern) in [
+        ("random-1.raw.cineform.avi", SensorPattern::Rggb),
+        ("random-4.prores-raw.avi", SensorPattern::Rggb),
+        ("random-18.jxs", SensorPattern::Rggb),
+        ("random-195.jxs", SensorPattern::Bggr),
+        ("random-307.jxs", SensorPattern::Grbg),
+        ("random-391.jxs", SensorPattern::Gbrg),
+    ] {
+        let frame = first(name);
+        assert_eq!(frame.sensor(), Some(pattern), "{name}");
+        assert_eq!(frame.plane_count(), 1);
+        assert_eq!(frame.chroma_format(), ChromaFormat::Gray);
+    }
+    for name in ["random-1.cineform.avi", "random-360.jxs", "422.prores"] {
+        assert_eq!(first(name).sensor(), None, "{name}");
+    }
+    let colors = |pattern: SensorPattern| {
+        let places = [(0, 0), (1, 0), (0, 1), (1, 1), (2, 2), (5, 4)];
+        places.map(|(x, y)| pattern.color_at(x, y))
+    };
+    use SensorColor::{Blue, Green, Red};
+    assert_eq!(
+        colors(SensorPattern::Rggb),
+        [Red, Green, Green, Blue, Red, Green]
+    );
+    assert_eq!(
+        colors(SensorPattern::Gbrg),
+        [Green, Blue, Red, Green, Green, Blue]
+    );
 }
 
 #[test]

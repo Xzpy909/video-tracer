@@ -6,6 +6,7 @@
 
 #[cfg(test)]
 mod random;
+pub(crate) mod raw;
 mod tables;
 
 use std::sync::Arc;
@@ -24,12 +25,37 @@ use tables::*;
 
 const MAGIC: &[u8] = b"icpf";
 
+/// The first column and the width of each slice in a row. They get smaller at the right edge, so
+/// that they fit.
+fn places(columns: usize, widest: u32) -> Vec<(usize, usize)> {
+    let mut places = Vec::new();
+    let mut column = 0;
+    while column < columns {
+        let mut size = 1 << widest;
+        while size > columns - column {
+            size /= 2;
+        }
+        places.push((column, size));
+        column += size;
+    }
+    places
+}
+
 /// Where each frame of a raw stream starts. Every one tells its own size.
 pub(crate) fn packet_starts(stream: &[u8]) -> Vec<usize> {
+    find_frames(stream, MAGIC)
+}
+
+/// The same for ProRes RAW.
+pub(crate) fn raw_packet_starts(stream: &[u8]) -> Vec<usize> {
+    find_frames(stream, raw::MAGIC)
+}
+
+fn find_frames(stream: &[u8], magic: &[u8]) -> Vec<usize> {
     let mut starts = Vec::new();
     let mut at = 0;
     while let Some(header) = stream.get(at..at + 8) {
-        if &header[4..] != MAGIC {
+        if &header[4..] != magic {
             // After damage, look for the next one.
             at += 1;
             continue;
@@ -175,18 +201,7 @@ impl<'a> Part<'a> {
         if widest > 3 || first[7] & 15 != 0 {
             return Err(Error::Invalid("the size of slices"));
         }
-        // Slices get smaller at the right edge, so that they fit.
-        let columns = header.columns();
-        let mut places = Vec::new();
-        let mut column = 0;
-        while column < columns {
-            let mut size = 1 << widest;
-            while size > columns - column {
-                size /= 2;
-            }
-            places.push((column, size));
-            column += size;
-        }
+        let places = places(header.columns(), widest.into());
         // Before the slices there are the sizes of all of them.
         let count = header.rows() * places.len();
         let sizes = data[header_size..].get(..2 * count);

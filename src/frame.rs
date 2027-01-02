@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::error::{Error, Result};
 use crate::picture::{ChromaFormat, Picture};
+use crate::sensor::SensorPattern;
 
 /// How to turn samples into colors, as code points of ITU-T H.273. 2 stands for
 /// unspecified.
@@ -51,6 +52,8 @@ pub(crate) struct FrameInfo {
     pub alpha_depth: u8,
     pub pixel_aspect: Option<(u32, u32)>,
     pub color: Color,
+    /// For samples as a sensor sees them.
+    pub sensor: Option<SensorPattern>,
     pub interlaced: Option<FieldOrder>,
     /// How much longer than usual to show it, in halves of a frame.
     pub extra_fields: u8,
@@ -69,6 +72,7 @@ impl FrameInfo {
             alpha_depth: 0,
             pixel_aspect: None,
             color: Color::default(),
+            sensor: None,
             interlaced: None,
             extra_fields: 0,
             is_key: false,
@@ -110,6 +114,10 @@ impl Samples {
 ///
 /// Some video has red, green and blue instead. Then [`Color::matrix`] is 0, and
 /// the planes are in the order green, blue, red.
+///
+/// Cameras can also store what their sensor sees, before there are colors. Each sample then has only
+/// one of them, and [`Frame::sensor`] tells which one. All samples are in a single plane, as in gray
+/// video, and no colors are computed.
 ///
 /// [`Frame::rows`] gives the samples of video with 8 bits, and
 /// [`Frame::rows_16`] those of video with more.
@@ -266,6 +274,12 @@ impl Frame {
     /// How to turn samples into colors.
     pub fn color(&self) -> Color {
         self.info.color
+    }
+
+    /// For samples as the sensor of a camera sees them, what color each one has. Everything else has
+    /// `None`.
+    pub fn sensor(&self) -> Option<SensorPattern> {
+        self.info.sensor
     }
 
     /// For interlaced video the order of the fields, and `None` if all rows

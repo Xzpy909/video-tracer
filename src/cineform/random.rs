@@ -180,6 +180,7 @@ fn write_frame(
     put(&mut data, tag::PRECISION, bit_depth);
     let format = match colors {
         Colors::Yuv422 => 1,
+        Colors::Raw => 2,
         Colors::Rgb => 3,
         _ => 4,
     };
@@ -213,6 +214,8 @@ fn write_frame(
         let mut data = Vec::new();
         put(&mut data, tag::SAMPLE_TYPE, 1);
         put(&mut data, FRAME_TYPE, 2);
+        // FFmpeg forgets this.
+        put(&mut data, tag::PRECISION, bit_depth);
         put(&mut data, FRAME_INDEX, 1);
         packets.push(data);
     }
@@ -244,4 +247,27 @@ fn random_coefficients_match_ffmpeg() {
         },
         |file| decode_avi(Codec::CineForm, file),
     );
+}
+
+/// What a sensor sees. FFmpeg always gives 16 bits.
+#[test]
+#[ignore = "needs FFmpeg"]
+fn random_raw_samples_match_ffmpeg() {
+    for_each_seed("raw.cineform.avi", |seed, path| {
+        let mut random = Random::new(seed);
+        let low = (3 + random.below(4) as usize, 3 + random.below(4) as usize);
+        let height = 8 * low.1 - random.below(8) as usize;
+        let has_pairs = random.one_in(3);
+        let packets: Vec<_> = (0..1 + random.below(2))
+            .flat_map(|_| write_frame(&mut random, Colors::Raw, low, height, has_pairs))
+            .collect();
+        let file = avi(*b"CFHD", (16 * low.0, 2 * height), &[], &packets);
+        fs::write(path, &file).unwrap();
+        let expected = ffmpeg(path, &[]);
+        let expected = expected.as_chunks().0.iter().flat_map(|&bytes| {
+            let sample = u16::from_le_bytes(bytes) >> 4;
+            sample.to_le_bytes()
+        });
+        (decode_avi(Codec::CineForm, &file), expected.collect())
+    });
 }

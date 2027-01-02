@@ -20,7 +20,8 @@ pub enum ChromaFormat {
     Yuv411,
     /// 4:1:0: a quarter as many as luma in each row, in a quarter as many rows.
     Yuv410,
-    /// There is no color, and so there are no planes for Cb and Cr.
+    /// There is no color, and so there are no planes for Cb and Cr. Samples as the sensor of a
+    /// camera sees them are like that too: [`Frame::sensor`](crate::Frame::sensor).
     Gray,
 }
 
